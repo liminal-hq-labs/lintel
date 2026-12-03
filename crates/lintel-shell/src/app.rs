@@ -43,6 +43,29 @@ use crate::window::{
 	Edge, FrameInfo, Hit, Presenter, Session, WindowConfig, effective_margin, hit_test,
 };
 
+/// The time of a frame on a monotonic clock that starts when the first frame asks for it, which
+/// is what core's frame clock counts from.
+fn frame_time() -> std::time::Duration {
+	static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+	EPOCH.get_or_init(std::time::Instant::now).elapsed()
+}
+
+/// The system's appearance as the event core takes it: what this platform's half reads (the
+/// button layout is for the Linux half to add when its reader lands).
+fn system_appearance() -> lintel_core::appearance::Appearance {
+	#[cfg(target_os = "linux")]
+	let read = crate::linux::appearance::read();
+	#[cfg(windows)]
+	let read = crate::windows::appearance::read();
+	lintel_core::appearance::Appearance {
+		scheme: read.scheme,
+		accent: read.accent,
+		reduced_motion: read.reduced_motion,
+		text_scale: read.text_scale,
+		..Default::default()
+	}
+}
+
 /// Logical pixels one wheel notch scrolls.
 pub const LINE_PIXELS: f64 = 40.0;
 
@@ -293,6 +316,7 @@ impl Surface {
 			.host
 			.set_viewport(Size::new(frame_width, frame_height), self.scale);
 		self.access_dirty |= outcome.access;
+		self.host.advance(frame_time());
 		let title = self.host.title();
 		if title != self.last_title {
 			self.window.set_title(&title);
@@ -324,6 +348,10 @@ impl Surface {
 			}
 		}
 		self.update_ime();
+		// An animation that wants another frame gets one at the next vsync.
+		if self.host.outcome().redraw {
+			self.window.request_redraw();
+		}
 	}
 }
 
@@ -436,7 +464,7 @@ impl<H: WindowHooks> Shell<H> {
 		window.set_visible(true);
 		let scale = window.scale_factor();
 		log!("session: {session:?}, scale {scale}");
-		let surface = Surface {
+		let mut surface = Surface {
 			key,
 			window,
 			host,
@@ -456,6 +484,7 @@ impl<H: WindowHooks> Shell<H> {
 			on_close,
 			native,
 		};
+		surface.feed([Event::Appearance(system_appearance())]);
 		surface.window.request_redraw();
 		if let Some(child) = child {
 			self.modal.opened(child.id, child.parent, child.modal);
@@ -588,10 +617,11 @@ impl<H: WindowHooks> Shell<H> {
 							self.surfaces[index].feed([Event::Paste(text)]);
 						}
 					}
-					Command::Announce(_) => {
-						// Core turns an announcement into a polite live region in its tree and flags
-						// the tree changed, so it never reaches the shell as a command; the redraw
-						// that follows carries it (UIK-99). Kept so the match stays exhaustive.
+					Command::Announce(_) | Command::AnnounceWith(..) | Command::RequestFrame => {
+						// Core turns an announcement into a live region in its tree and flags the
+						// tree changed, and keeps a frame request to itself, so neither reaches the
+						// shell as a command; the redraw that follows carries them (UIK-99). Kept so
+						// the match stays exhaustive.
 					}
 					Command::Quit => quit = true,
 				}

@@ -28,7 +28,8 @@ use lintel_core::element::Element;
 use lintel_core::event::{Key, KeyEvent};
 use lintel_core::geometry::{Point, Rect};
 use lintel_core::id::WidgetId;
-use lintel_core::widget::{EventCx, FocusRequest};
+use lintel_core::overlay::{Anchor, Overlay};
+use lintel_core::widget::EventCx;
 use lintel_i18n::UiText;
 
 use crate::app_menu::AppMenuButton;
@@ -529,8 +530,16 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 	/// The window root: runs the shortcuts, opens menus from the keyboard, and draws the open menu
 	/// over `content`. The view returns this as its root so the open menu covers everything.
 	pub fn host(&self, content: Element<Msg>) -> Element<Msg> {
-		let layer = Element::new(MenuLayer::new(self.clone()));
-		let stacked = lintel_core::layout::stack([content, layer]).grow(1.0);
+		// The layer floats on core's overlay stack while a menu is open, filling the window; core
+		// moves the focus into it as it appears and gives it back as it goes (UIK-174).
+		let mut layers = vec![content];
+		if self.inner.state.is_open() {
+			layers.push(
+				Element::new(MenuLayer::new(self.clone()))
+					.overlay(Overlay::new(Anchor::Fill).take_focus(true)),
+			);
+		}
+		let stacked = lintel_core::layout::stack(layers).grow(1.0);
 		ShortcutHost::new(Rc::new(self.shortcut_table()), Some(self.clone())).wrap(stacked)
 	}
 
@@ -589,20 +598,16 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 
 	/// Sends `session` to the app and moves the focus into the open menu, so its keys reach it.
 	pub(crate) fn open(&self, cx: &mut EventCx<'_, Msg>, session: Session) {
+		// The layer is an overlay that takes the focus when the app's state shows it.
 		cx.emit(self.send(MenuEvent::Set(Some(session))));
-		if let Some(layer) = self.inner.state.anchors().layer {
-			cx.request_focus(FocusRequest::Widget(layer));
-		}
 		cx.request_repaint();
 	}
 
 	/// Closes the open menu and gives the focus back.
 	pub(crate) fn close(&self, cx: &mut EventCx<'_, Msg>, session: &Session) {
+		// Core gives the focus back to what had it when the layer goes.
+		let _ = session;
 		cx.emit(self.send(MenuEvent::Set(None)));
-		match session.return_focus {
-			Some(id) => cx.request_focus(FocusRequest::Widget(id)),
-			None => cx.request_focus(FocusRequest::Clear),
-		}
 		cx.request_repaint();
 	}
 

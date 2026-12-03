@@ -11,6 +11,7 @@
 
 use lintel_i18n::UiText;
 
+use crate::appearance::Appearance;
 use crate::element::Element;
 use crate::task::Task;
 
@@ -28,4 +29,12 @@ pub trait App: 'static {
 	/// The window's title, as assistive technology announces the window. Always from the
 	/// catalogue, except for a document name, which is data.
 	fn title(&self) -> UiText;
+
+	/// The system's appearance changed (the first time is when the window opens): light or dark,
+	/// accent, reduced motion, text scale, the window button layout. Core has already acted on
+	/// what it can; keep what the view needs (the button layout, the accent) in the model. Does
+	/// nothing by default.
+	fn appearance_changed(&mut self, _appearance: &Appearance) -> Task<Self::Msg> {
+		Task::none()
+	}
 }

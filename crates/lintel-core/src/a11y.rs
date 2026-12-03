@@ -37,6 +37,9 @@ pub fn node_id(id: WidgetId) -> NodeId {
 /// a live node's text and a screen reader speaks it again.
 pub const LIVE_NODES: [NodeId; 2] = [NodeId(2), NodeId(3)];
 
+/// The ids of the two assertive live-region nodes (alerts), used like [`LIVE_NODES`].
+pub const ALERT_NODES: [NodeId; 2] = [NodeId(4), NodeId(5)];
+
 /// What the app last announced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Announcement {
@@ -56,6 +59,8 @@ pub(crate) struct Inputs<'a, Msg> {
 	pub title: &'a UiText,
 	/// The last announcement, if there has been one.
 	pub announcement: Option<&'a Announcement>,
+	/// The last assertive announcement, if there has been one.
+	pub alert: Option<&'a Announcement>,
 	/// Include the tree's description: the first update sent to a platform adapter.
 	pub first: bool,
 }
@@ -70,17 +75,23 @@ pub(crate) fn build<Msg: 'static>(inputs: &Inputs<'_, Msg>) -> TreeUpdate {
 	};
 
 	let mut top = top;
-	if let Some(announcement) = inputs.announcement {
+	for (announcement, ids, role, live) in [
+		(inputs.announcement, LIVE_NODES, Role::Status, Live::Polite),
+		(inputs.alert, ALERT_NODES, Role::Alert, Live::Assertive),
+	] {
+		let Some(announcement) = announcement else {
+			continue;
+		};
 		// Both live nodes are present from the first announcement on; only one holds the text.
 		let carrier = (announcement.count % 2) as usize;
-		for (slot, id) in LIVE_NODES.into_iter().enumerate() {
-			let mut live = Node::new(Role::Status);
-			live.set_live(Live::Polite);
+		for (slot, id) in ids.into_iter().enumerate() {
+			let mut region = Node::new(role);
+			region.set_live(live);
 			if slot == carrier {
-				live.set_label(announcement.text.clone());
+				region.set_label(announcement.text.clone());
 			}
-			live.set_bounds(Rect::default());
-			nodes.push((id, live));
+			region.set_bounds(Rect::default());
+			nodes.push((id, region));
 			top.push(id);
 		}
 	}
@@ -140,8 +151,10 @@ fn collect<Msg: 'static>(
 		},
 		theme: inputs.world.theme,
 		direction: inputs.world.direction,
+		appearance: inputs.world.appearance,
 		state: inputs.state,
 		scale: inputs.scale,
+		window: inputs.ui.window,
 	};
 	let Some(Access {
 		node: mut out,
@@ -260,6 +273,17 @@ pub fn live_text(update: &TreeUpdate) -> Vec<String> {
 		.nodes
 		.iter()
 		.filter(|(_, node)| node.live() == Some(Live::Polite))
+		.filter_map(|(_, node)| node.label().filter(|text| !text.is_empty()))
+		.map(str::to_string)
+		.collect()
+}
+
+/// What a screen reader would speak at once from the assertive live regions of `update`.
+pub fn assertive_text(update: &TreeUpdate) -> Vec<String> {
+	update
+		.nodes
+		.iter()
+		.filter(|(_, node)| node.live() == Some(Live::Assertive))
 		.filter_map(|(_, node)| node.label().filter(|text| !text.is_empty()))
 		.map(str::to_string)
 		.collect()

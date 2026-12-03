@@ -15,6 +15,17 @@ use lintel_i18n::UiText;
 use crate::proxy::Proxy;
 use crate::window_controls::WindowAction;
 
+/// How urgently a screen reader should speak an announcement.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Politeness {
+	/// Spoken when the reader is idle: the live region's `polite` setting. The default.
+	#[default]
+	Polite,
+	/// Spoken at once, interrupting what is being read: the `assertive` setting, for an error the
+	/// user must not miss.
+	Assertive,
+}
+
 /// Something an update asks the shell to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -27,6 +38,12 @@ pub enum Command {
 	RequestClipboard,
 	/// Announces text to the screen reader without moving focus (a polite live region).
 	Announce(UiText),
+	/// Announces text at the given [`Politeness`]: `Announce(text)` is `AnnounceWith(text,
+	/// Politeness::Polite)`, and an assertive one is an alert region a reader speaks at once.
+	AnnounceWith(UiText, Politeness),
+	/// Keeps frames coming until the next one is drawn: for an animation the app's model drives.
+	/// Core takes it itself (see [`AnimCx`](crate::anim::AnimCx)); the shell never sees it.
+	RequestFrame,
 	/// Ends the app.
 	Quit,
 }
@@ -40,6 +57,18 @@ pub(crate) enum Action<Msg> {
 /// What an update returns.
 pub struct Task<Msg> {
 	pub(crate) actions: Vec<Action<Msg>>,
+}
+
+impl Command {
+	/// A polite announcement.
+	pub fn announce(text: UiText) -> Command {
+		Command::Announce(text)
+	}
+
+	/// An assertive announcement, for an error.
+	pub fn alert(text: UiText) -> Command {
+		Command::AnnounceWith(text, Politeness::Assertive)
+	}
 }
 
 impl<Msg> Task<Msg> {

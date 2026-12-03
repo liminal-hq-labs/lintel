@@ -232,6 +232,15 @@ impl ButtonLayout {
 		}
 	}
 
+	/// The layout the system reported in core's appearance.
+	pub fn from_setting(setting: &lintel_core::appearance::ButtonLayoutSetting) -> ButtonLayout {
+		use lintel_core::appearance::ButtonLayoutSetting;
+		match setting {
+			ButtonLayoutSetting::Gnome(text) => ButtonLayout::from_gnome(text),
+			ButtonLayoutSetting::Kde { left, right } => ButtonLayout::from_kde(left, right),
+		}
+	}
+
 	/// The buttons the chrome draws on a side, with the always on top pin placed where the layout
 	/// says or, when `show_always_on_top` asks for it and the layout has none, before the first
 	/// window button on the trailing side.
@@ -368,6 +377,22 @@ impl Default for TitlebarActions {
 }
 
 impl TitlebarActions {
+	/// The actions the system reported in core's appearance. A name it does not know keeps that
+	/// gesture's default.
+	pub fn from_setting(
+		setting: &lintel_core::appearance::TitlebarActionSetting,
+	) -> TitlebarActions {
+		let default = TitlebarActions::default();
+		let read = |name: &str, fallback: TitlebarAction| {
+			TitlebarAction::from_name(name).unwrap_or(fallback)
+		};
+		TitlebarActions {
+			double_click: read(&setting.double_click, default.double_click),
+			middle_click: read(&setting.middle_click, default.middle_click),
+			right_click: read(&setting.right_click, default.right_click),
+		}
+	}
+
 	/// What the chrome does for `gesture`: the configured action, or `None` if it cannot.
 	pub fn performed(&self, gesture: Gesture) -> TitlebarAction {
 		match gesture {
@@ -495,10 +520,12 @@ struct WindowButton<Msg> {
 }
 
 impl<Msg> WindowButton<Msg> {
-	fn name(&self) -> UiText {
+	/// The accessible name. The maximise button says Restore when the window is maximised, which
+	/// core reports (`maximised` is a hint that still counts, for a host that sends no events).
+	fn name(&self, window_maximised: bool) -> UiText {
 		match self.kind {
 			Kind::Minimise => t(msg::WINDOW_MINIMISE),
-			Kind::Maximise if self.state.maximised => t(msg::WINDOW_RESTORE),
+			Kind::Maximise if self.state.maximised || window_maximised => t(msg::WINDOW_RESTORE),
 			Kind::Maximise => t(msg::WINDOW_MAXIMISE),
 			Kind::Close => t(msg::COMMON_CLOSE),
 			Kind::KeepAbove => t(msg::WINDOW_ALWAYS_ON_TOP),
@@ -640,9 +667,9 @@ impl<Msg: Clone + 'static> Widget<Msg> for WindowButton<Msg> {
 		}
 	}
 
-	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {
+	fn access(&self, cx: &AccessCx<'_>) -> Option<Access> {
 		let mut node = Node::new(Role::Button);
-		node.set_label(self.name().resolve());
+		node.set_label(self.name(cx.window().maximised).resolve());
 		node.add_action(Action::Click);
 		if self.kind == Kind::KeepAbove {
 			node.set_toggled(if self.state.always_on_top {

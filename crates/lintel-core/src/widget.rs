@@ -15,6 +15,8 @@ use lintel_i18n::Direction;
 use lintel_scene::{Brush, Colour, DisplayList, GlyphRun, Shape};
 use lintel_tokens::{Rgba, Theme};
 
+use crate::anim::{AnimCx, Clock};
+use crate::appearance::Appearance;
 use crate::event::{Modifiers, WidgetEvent};
 use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
@@ -43,6 +45,7 @@ pub struct MeasureCx<'a> {
 	pub(crate) text: &'a dyn TextMeasure,
 	pub(crate) theme: &'a Theme,
 	pub(crate) direction: Direction,
+	pub(crate) appearance: &'a Appearance,
 }
 
 impl MeasureCx<'_> {
@@ -59,7 +62,12 @@ impl MeasureCx<'_> {
 	/// The text style a design token names (`ui-base`, `app-heading`, ...), falling back to the
 	/// base UI style if the theme lacks it.
 	pub fn text_style(&self, token: &str) -> TextStyle {
-		text_style(self.theme, token, self.direction)
+		text_style(self.theme, token, self.direction, self.appearance)
+	}
+
+	/// The system's appearance: text scale, accent, reduced motion.
+	pub fn appearance(&self) -> &Appearance {
+		self.appearance
 	}
 
 	/// The size of `text` in `style`, wrapped at `max_width` when there is one.
@@ -69,7 +77,22 @@ impl MeasureCx<'_> {
 	}
 }
 
-pub(crate) fn text_style(theme: &Theme, token: &str, direction: Direction) -> TextStyle {
+pub(crate) fn text_style(
+	theme: &Theme,
+	token: &str,
+	direction: Direction,
+	appearance: &Appearance,
+) -> TextStyle {
+	let mut style = base_text_style(theme, token, direction);
+	let scale = appearance.clamped_text_scale();
+	if (scale - 1.0).abs() > f32::EPSILON {
+		style.size *= scale;
+		style.line_height *= scale;
+	}
+	style
+}
+
+fn base_text_style(theme: &Theme, token: &str, direction: Direction) -> TextStyle {
 	let rtl = direction == Direction::RightToLeft;
 	match theme
 		.type_style(token)
@@ -105,11 +128,27 @@ pub struct PaintCx<'a> {
 	pub(crate) theme: &'a Theme,
 	pub(crate) text: &'a dyn TextMeasure,
 	pub(crate) direction: Direction,
+	pub(crate) appearance: &'a Appearance,
 	pub(crate) interaction: Interaction,
 	pub(crate) window: WindowState,
 	pub(crate) state: &'a StateMap,
 	pub(crate) id: WidgetId,
 	pub(crate) scroll: Option<ScrollInfo>,
+	pub(crate) clock: Clock<'a>,
+}
+
+impl AnimCx for PaintCx<'_> {
+	fn frame_time(&self) -> std::time::Duration {
+		self.clock.now
+	}
+
+	fn request_frame(&mut self) {
+		self.clock.wanted.set(true);
+	}
+
+	fn reduced_motion(&self) -> bool {
+		self.clock.reduced_motion
+	}
 }
 
 impl PaintCx<'_> {
@@ -160,7 +199,27 @@ impl PaintCx<'_> {
 
 	/// The text style a design token names.
 	pub fn text_style(&self, token: &str) -> TextStyle {
-		text_style(self.theme, token, self.direction)
+		text_style(self.theme, token, self.direction, self.appearance)
+	}
+
+	/// The system's appearance: text scale, accent, reduced motion.
+	pub fn appearance(&self) -> &Appearance {
+		self.appearance
+	}
+
+	/// The accent: the system's when it has one, else the theme's.
+	pub fn accent(&self) -> Rgba {
+		self.appearance
+			.accent_colour()
+			.unwrap_or(self.theme.chrome.accent)
+	}
+
+	/// The size of `text` in `style`, wrapped at `max_width` when there is one: what
+	/// [`MeasureCx::measure_text`] answers while painting, so a widget can fit or shorten text to the
+	/// box it was given (an ellipsis) without having measured it in layout.
+	pub fn measure_text(&self, text: &str, style: &TextStyle, max_width: Option<f32>) -> Size {
+		let (width, height) = self.text.measure_styled(text, style, max_width);
+		Size::new(f64::from(width), f64::from(height))
 	}
 
 	/// Fills a shape with a token colour.
@@ -246,6 +305,7 @@ pub(crate) struct Effects<Msg> {
 	pub consumed: bool,
 	pub focus: Option<FocusRequest>,
 	pub repaint: bool,
+	pub frame: bool,
 	pub relayout: bool,
 	pub replace: bool,
 }
@@ -258,6 +318,7 @@ impl<Msg> Default for Effects<Msg> {
 			consumed: false,
 			focus: None,
 			repaint: false,
+			frame: false,
 			relayout: false,
 			replace: false,
 		}
@@ -275,6 +336,9 @@ pub enum FocusRequest {
 	Previous,
 	/// Focus nothing.
 	Clear,
+	/// Give the focus back to what had it before the most recent overlay that took it (see
+	/// [`Overlay::take_focus`](crate::overlay::Overlay::take_focus)) opened, if that is still there.
+	Restore,
 }
 
 /// What a widget can read and ask for while it handles an event.
@@ -283,6 +347,7 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) rect: Rect,
 	pub(crate) theme: &'a Theme,
 	pub(crate) direction: Direction,
+	pub(crate) appearance: &'a Appearance,
 	pub(crate) interaction: Interaction,
 	pub(crate) window: WindowState,
 	pub(crate) modifiers: Modifiers,
@@ -290,7 +355,25 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) children: &'a [WidgetId],
 	pub(crate) scroll: Option<ScrollInfo>,
 	pub(crate) text: &'a dyn TextMeasure,
+	pub(crate) focused: Option<WidgetId>,
+	pub(crate) rects: &'a dyn Fn(WidgetId) -> Option<Rect>,
+	pub(crate) now: std::time::Duration,
+	pub(crate) reduced_motion: bool,
 	pub(crate) out: &'a mut Effects<Msg>,
+}
+
+impl<Msg> AnimCx for EventCx<'_, Msg> {
+	fn frame_time(&self) -> std::time::Duration {
+		self.now
+	}
+
+	fn request_frame(&mut self) {
+		self.out.frame = true;
+	}
+
+	fn reduced_motion(&self) -> bool {
+		self.reduced_motion
+	}
 }
 
 impl<Msg> EventCx<'_, Msg> {
@@ -343,6 +426,22 @@ impl<Msg> EventCx<'_, Msg> {
 	/// The modifier keys held now: Shift and Ctrl for a click that extends or toggles a selection.
 	pub fn modifiers(&self) -> Modifiers {
 		self.modifiers
+	}
+
+	/// The system's appearance: text scale, accent, reduced motion.
+	pub fn appearance(&self) -> &Appearance {
+		self.appearance
+	}
+
+	/// The widget with the keyboard focus, whoever it is: a layer can give it back later.
+	pub fn focused(&self) -> Option<WidgetId> {
+		self.focused
+	}
+
+	/// The box of another widget in window coordinates, as of the last layout: an opener can
+	/// anchor a popup to a widget it does not own.
+	pub fn rect_of(&self, id: WidgetId) -> Option<Rect> {
+		(self.rects)(id)
 	}
 
 	/// The text measurer, for widgets that place a caret.
@@ -410,8 +509,10 @@ pub struct AccessCx<'a> {
 	pub(crate) interaction: Interaction,
 	pub(crate) theme: &'a Theme,
 	pub(crate) direction: Direction,
+	pub(crate) appearance: &'a Appearance,
 	pub(crate) state: &'a StateMap,
 	pub(crate) scale: f64,
+	pub(crate) window: WindowState,
 }
 
 impl AccessCx<'_> {
@@ -448,6 +549,17 @@ impl AccessCx<'_> {
 	/// The reading direction.
 	pub fn direction(&self) -> Direction {
 		self.direction
+	}
+
+	/// The system's appearance: text scale, accent, reduced motion.
+	pub fn appearance(&self) -> &Appearance {
+		self.appearance
+	}
+
+	/// The window's own state (focused, maximised, as the shell last reported it), so a widget
+	/// can name itself by it: the maximise button reads "Restore" while the window is maximised.
+	pub fn window(&self) -> WindowState {
+		self.window
 	}
 
 	/// This widget's remembered state of type `T`, if it has any yet.

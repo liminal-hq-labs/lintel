@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use accesskit::{AriaCurrent, Node, Role};
+use lintel_core::anim::AnimCx;
 use lintel_core::element::Element;
 use lintel_core::geometry::{BezPath, Rect, Size};
 use lintel_core::task::Task;
@@ -124,6 +125,7 @@ pub struct ProgressBar {
 	label: UiText,
 	fraction: Option<f32>,
 	phase: Phase,
+	clocked: bool,
 	tone: ProgressTone,
 	show_label: bool,
 }
@@ -139,6 +141,7 @@ impl ProgressBar {
 				fraction.clamp(0.0, 1.0)
 			}),
 			phase: Phase::START,
+			clocked: false,
 			tone: ProgressTone::Accent,
 			show_label: true,
 		}
@@ -150,6 +153,7 @@ impl ProgressBar {
 			label,
 			fraction: None,
 			phase: Phase::START,
+			clocked: false,
 			tone: ProgressTone::Accent,
 			show_label: true,
 		}
@@ -158,6 +162,14 @@ impl ProgressBar {
 	/// Where the indeterminate segment is. Ignored by a determinate bar and under reduced motion.
 	pub fn phase(mut self, phase: Phase) -> ProgressBar {
 		self.phase = phase;
+		self
+	}
+
+	/// Moves the indeterminate segment by core's frame clock instead of a [`Phase`] the app
+	/// advances: the bar asks for frames while it paints, and holds still under reduced motion.
+	/// The app needs no ticker.
+	pub fn clocked(mut self) -> ProgressBar {
+		self.clocked = true;
 		self
 	}
 
@@ -221,7 +233,8 @@ impl<Msg: 'static> Widget<Msg> for ProgressBar {
 		let theme = cx.theme();
 		let track_h = track_height(theme);
 		let gap = f64::from(theme.spacing.s1);
-		let reduced = motion_reduced(theme);
+		let reduced = motion_reduced(theme) || (self.clocked && cx.reduced_motion());
+		let theme = cx.theme();
 		let fill = self.tone.colour(theme);
 		let track_colour = theme.border.subtle.mix(60.0, theme.border.default);
 		let secondary = theme.text.secondary;
@@ -248,13 +261,18 @@ impl<Msg: 'static> Widget<Msg> for ProgressBar {
 			}
 			None => {
 				let segment = track.width() * 0.4;
+				let sweep = if self.clocked && !reduced {
+					cx.cycle(SWEEP_MS)
+				} else {
+					self.phase.fraction()
+				};
 				// Travels from fully before the track to fully past it; still in the middle under
 				// reduced motion.
 				let travel = track.width() + segment;
 				let along = if reduced {
 					(track.width() - segment) / 2.0
 				} else {
-					f64::from(self.phase.fraction()) * travel - segment
+					f64::from(sweep) * travel - segment
 				};
 				let start = if rtl {
 					track.x1 - along - segment

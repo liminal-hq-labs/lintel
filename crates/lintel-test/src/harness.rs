@@ -367,6 +367,13 @@ impl<A: App> Harness<A> {
 		self
 	}
 
+	/// Passes the frame clock `ms` milliseconds on from where it was, as the shell does before it
+	/// draws, and returns what changed.
+	pub fn advance(&mut self, ms: u64) -> Outcome {
+		let now = self.runtime.frame_time() + std::time::Duration::from_millis(ms);
+		self.runtime.advance(now)
+	}
+
 	// --- Finding widgets by the name a screen reader reads --------------------------------
 
 	/// The names the accessibility tree gives its nodes, in tree order, for a failure message.

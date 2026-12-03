@@ -10,6 +10,7 @@
 //! pointer events to the widget under the pointer, keys and IME to the focused widget, and a click
 //! once a press and a release land on the same widget.
 
+use crate::appearance::Appearance;
 use crate::geometry::{Point, Vec2};
 
 /// A pointer button.
@@ -206,6 +207,8 @@ pub enum Event {
 	WindowFocused(bool),
 	/// The window was maximised or restored.
 	WindowMaximised(bool),
+	/// The system's appearance, when the window opens and whenever it changes.
+	Appearance(Appearance),
 }
 
 /// What a widget receives.

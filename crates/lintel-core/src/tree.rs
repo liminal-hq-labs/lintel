@@ -12,11 +12,14 @@ use lintel_i18n::Direction;
 use lintel_scene::{DisplayList, Shape};
 use lintel_tokens::Theme;
 
+use crate::anim::Clock;
+use crate::appearance::Appearance;
 use crate::element::Element;
 use crate::focus;
 use crate::geometry::{Point, Rect, Size};
 use crate::id::{IdMap, WidgetId};
 use crate::layout::{Engine, LayoutNode, LayoutStyle, mirror};
+use crate::overlay::{self, Anchor, Overlay};
 use crate::state::{Interaction, ScrollState, StateMap, UiState};
 use crate::text_measure::TextMeasure;
 use crate::widget::{Bounds, MeasureCx, PaintCx, ScrollInfo, Widget};
@@ -36,6 +39,18 @@ pub(crate) struct Node<Msg> {
 	/// The part of the window this node may be seen and hit in.
 	pub clip: Rect,
 	pub scroll: Option<ScrollInfo>,
+	/// Set when the node floats above the content.
+	pub overlay: Option<Box<Overlay<Msg>>>,
+	/// The children that take part in layout and placement (not the overlays among them), when
+	/// that is not all of them.
+	pub flow: Option<Box<[usize]>>,
+}
+
+impl<Msg> Node<Msg> {
+	/// The children laid out and placed with this node.
+	pub fn flow_children(&self) -> &[usize] {
+		self.flow.as_deref().unwrap_or(&self.children)
+	}
 }
 
 /// What a pass needs to know about the world outside the tree.
@@ -43,10 +58,13 @@ pub(crate) struct World<'a> {
 	pub theme: &'a Theme,
 	pub text: &'a dyn TextMeasure,
 	pub direction: Direction,
+	pub appearance: &'a Appearance,
 }
 
 pub(crate) struct Tree<Msg> {
 	pub nodes: Vec<Node<Msg>>,
+	/// The overlays' root nodes, in tree order: the stack, bottom first.
+	pub overlays: Vec<usize>,
 	locals: Vec<Rect>,
 	by_id: IdMap<usize>,
 	engine: Engine,
@@ -56,6 +74,7 @@ impl<Msg: 'static> Tree<Msg> {
 	pub fn new() -> Tree<Msg> {
 		Tree {
 			nodes: Vec::new(),
+			overlays: Vec::new(),
 			locals: Vec::new(),
 			by_id: IdMap::default(),
 			engine: Engine::default(),
@@ -65,6 +84,7 @@ impl<Msg: 'static> Tree<Msg> {
 	/// Replaces the tree with `root`, flattened. Every widget in it is touched in `state`.
 	pub fn rebuild(&mut self, root: Element<Msg>, state: &mut StateMap) {
 		self.nodes.clear();
+		self.overlays.clear();
 		self.by_id.clear();
 		state.begin_rebuild();
 		self.push(root, NO_PARENT, WidgetId::ROOT, false, state);
@@ -83,6 +103,7 @@ impl<Msg: 'static> Tree<Msg> {
 			widget,
 			style,
 			disabled,
+			overlay,
 			children,
 			..
 		} = element;
@@ -100,7 +121,12 @@ impl<Msg: 'static> Tree<Msg> {
 			rect: Rect::ZERO,
 			clip: Rect::ZERO,
 			scroll: None,
+			overlay,
+			flow: None,
 		});
+		if self.nodes[index].overlay.is_some() {
+			self.overlays.push(index);
+		}
 		for (position, child) in children.into_iter().enumerate() {
 			let child_id = match child.key {
 				Some(key) => id.keyed(key),
@@ -108,6 +134,20 @@ impl<Msg: 'static> Tree<Msg> {
 			};
 			let child_index = self.push(child, index, child_id, disabled, state);
 			self.nodes[index].children.push(child_index);
+		}
+		let node = &self.nodes[index];
+		if node
+			.children
+			.iter()
+			.any(|child| self.nodes[*child].overlay.is_some())
+		{
+			let flow = node
+				.children
+				.iter()
+				.copied()
+				.filter(|child| self.nodes[*child].overlay.is_none())
+				.collect();
+			self.nodes[index].flow = Some(flow);
 		}
 		index
 	}
@@ -122,6 +162,7 @@ impl<Msg: 'static> Tree<Msg> {
 			nodes,
 			locals,
 			engine,
+			overlays,
 			..
 		} = self;
 		if nodes.is_empty() {
@@ -131,18 +172,24 @@ impl<Msg: 'static> Tree<Msg> {
 			text: world.text,
 			theme: world.theme,
 			direction: world.direction,
+			appearance: world.appearance,
 		};
 		engine.compute(
 			nodes.len(),
 			|index| LayoutNode {
 				style: &nodes[index].style,
-				children: &nodes[index].children,
+				children: nodes[index].flow_children(),
 				parent: Some(nodes[index].parent)
-					.filter(|parent| *parent != NO_PARENT)
+					.filter(|parent| *parent != NO_PARENT && nodes[index].overlay.is_none())
 					.map(|parent| nodes[parent].style.kind),
+				fill: nodes[index]
+					.overlay
+					.as_ref()
+					.is_some_and(|overlay| overlay.anchor == Anchor::Fill),
 			},
 			world.theme,
 			viewport,
+			overlays,
 			|index, known, space| {
 				let max_width = known.width.or(match space.width {
 					taffy::AvailableSpace::Definite(width) => Some(width),
@@ -175,40 +222,71 @@ impl<Msg: 'static> Tree<Msg> {
 		self.nodes[0].rect = window;
 		self.nodes[0].clip = window;
 		for index in 0..self.nodes.len() {
-			let (rect, clip) = (self.nodes[index].rect, self.nodes[index].clip);
-			let mut offset = 0.0_f64;
-			let mut child_clip = clip;
-			if self.nodes[index].widget.scrolls() {
-				let content = self.nodes[index]
-					.children
-					.iter()
-					.map(|child| self.locals[*child].y1)
-					.fold(0.0_f64, f64::max)
-					+ f64::from(self.nodes[index].style.padding.bottom.px(world.theme));
-				let info = ScrollInfo {
-					viewport: rect.height() as f32,
-					content: content as f32,
-				};
-				let wanted = state
-					.get::<ScrollState>(self.nodes[index].id)
-					.map_or(0.0, |scroll| scroll.offset);
-				offset = f64::from(wanted.clamp(0.0, info.max_offset()));
-				self.nodes[index].scroll = Some(info);
-				child_clip = clip.intersect(rect);
-			} else {
-				self.nodes[index].scroll = None;
+			self.place_children(index, state, world);
+		}
+		// The overlays go on top, bottom of the stack first, each placed by its anchor against
+		// boxes that are final by now, and then its own subtree inside it.
+		for position in 0..self.overlays.len() {
+			let root = self.overlays[position];
+			let (anchor, gap) = {
+				let overlay = self.nodes[root].overlay.as_ref().expect("an overlay root");
+				(overlay.anchor, overlay.gap)
+			};
+			let target = match anchor {
+				Anchor::Parent { .. } => Some(self.nodes[self.nodes[root].parent].rect),
+				Anchor::Widget { id, .. } => self.index_of(id).map(|at| self.nodes[at].rect),
+				_ => None,
+			};
+			let local = self.locals[root];
+			let size = Size::new(local.width(), local.height());
+			self.nodes[root].rect =
+				overlay::place(&anchor, gap, size, window, target, world.direction);
+			self.nodes[root].clip = window;
+			let mut end = root + 1;
+			while end < self.nodes.len() && self.nodes[end].parent >= root {
+				end += 1;
 			}
-			for position in 0..self.nodes[index].children.len() {
-				let child = self.nodes[index].children[position];
-				let local = mirror(self.locals[child], rect.width(), world.direction);
-				self.nodes[child].rect = Rect::new(
-					rect.x0 + local.x0,
-					rect.y0 + local.y0 - offset,
-					rect.x0 + local.x1,
-					rect.y0 + local.y1 - offset,
-				);
-				self.nodes[child].clip = child_clip;
+			for index in root..end {
+				self.place_children(index, state, world);
 			}
+		}
+	}
+
+	/// Places the children of `index` that take part in its layout, inside its box.
+	fn place_children(&mut self, index: usize, state: &StateMap, world: &World<'_>) {
+		let (rect, clip) = (self.nodes[index].rect, self.nodes[index].clip);
+		let mut offset = 0.0_f64;
+		let mut child_clip = clip;
+		if self.nodes[index].widget.scrolls() {
+			let content = self.nodes[index]
+				.flow_children()
+				.iter()
+				.map(|child| self.locals[*child].y1)
+				.fold(0.0_f64, f64::max)
+				+ f64::from(self.nodes[index].style.padding.bottom.px(world.theme));
+			let info = ScrollInfo {
+				viewport: rect.height() as f32,
+				content: content as f32,
+			};
+			let wanted = state
+				.get::<ScrollState>(self.nodes[index].id)
+				.map_or(0.0, |scroll| scroll.offset);
+			offset = f64::from(wanted.clamp(0.0, info.max_offset()));
+			self.nodes[index].scroll = Some(info);
+			child_clip = clip.intersect(rect);
+		} else {
+			self.nodes[index].scroll = None;
+		}
+		for position in 0..self.nodes[index].flow_children().len() {
+			let child = self.nodes[index].flow_children()[position];
+			let local = mirror(self.locals[child], rect.width(), world.direction);
+			self.nodes[child].rect = Rect::new(
+				rect.x0 + local.x0,
+				rect.y0 + local.y0 - offset,
+				rect.x0 + local.x1,
+				rect.y0 + local.y1 - offset,
+			);
+			self.nodes[child].clip = child_clip;
 		}
 	}
 
@@ -217,7 +295,60 @@ impl<Msg: 'static> Tree<Msg> {
 		if self.nodes.is_empty() {
 			return None;
 		}
+		// The overlays are above everything, the last one on top.
+		for root in self.overlays.iter().rev() {
+			if let Some(found) = self.hit_node(*root, pos) {
+				return Some(found);
+			}
+		}
+		// A modal overlay shuts the content out, whether or not the pointer is over it.
+		if self.topmost_modal().is_some() {
+			return None;
+		}
 		self.hit_node(0, pos)
+	}
+
+	/// The topmost overlay that is modal.
+	pub fn topmost_modal(&self) -> Option<usize> {
+		self.overlays.iter().rev().copied().find(|root| {
+			self.nodes[*root]
+				.overlay
+				.as_ref()
+				.is_some_and(|overlay| overlay.modal)
+		})
+	}
+
+	/// The topmost overlay that asks to be closed by an outside press or Escape (one with a dismiss
+	/// message), or that is modal.
+	pub fn topmost_closable(&self) -> Option<usize> {
+		self.overlays.iter().rev().copied().find(|root| {
+			self.nodes[*root]
+				.overlay
+				.as_ref()
+				.is_some_and(|overlay| overlay.modal || overlay.dismiss.is_some())
+		})
+	}
+
+	/// Whether `index` is `root` or inside it, following parents (so a nested overlay counts).
+	pub fn is_within(&self, index: usize, root: usize) -> bool {
+		let mut at = index;
+		while at != NO_PARENT {
+			if at == root {
+				return true;
+			}
+			at = self.nodes[at].parent;
+		}
+		false
+	}
+
+	/// The first enabled, focusable node of the subtree at `root`, root included.
+	pub fn first_focusable_within(&self, root: usize) -> Option<usize> {
+		(root..self.nodes.len())
+			.take_while(|index| *index == root || self.nodes[*index].parent >= root)
+			.find(|index| {
+				let node = &self.nodes[*index];
+				node.widget.focusable() && !node.disabled
+			})
 	}
 
 	fn hit_node(&self, index: usize, pos: Point) -> Option<usize> {
@@ -226,6 +357,10 @@ impl<Msg: 'static> Tree<Msg> {
 			return None;
 		}
 		for child in node.children.iter().rev() {
+			// An overlay is hit as a root of its own, not through its parent.
+			if self.nodes[*child].overlay.is_some() {
+				continue;
+			}
 			if let Some(found) = self.hit_node(*child, pos) {
 				return Some(found);
 			}
@@ -246,9 +381,12 @@ impl<Msg: 'static> Tree<Msg> {
 
 	/// The focusable, enabled nodes in tree order: the Tab order.
 	pub fn focus_order(&self) -> Vec<usize> {
+		// A modal overlay keeps Tab inside it.
+		let modal = self.topmost_modal();
 		self.nodes
 			.iter()
 			.enumerate()
+			.filter(|(index, _)| modal.is_none_or(|root| self.is_within(*index, root)))
 			.filter(|(_, node)| node.widget.focusable() && !node.disabled)
 			.map(|(index, _)| index)
 			.collect()
@@ -256,10 +394,19 @@ impl<Msg: 'static> Tree<Msg> {
 
 	/// The nearest enabled, focusable node from `index` up through its ancestors.
 	pub fn focusable_from(&self, index: usize) -> Option<usize> {
-		self.chain(index).into_iter().find(|candidate| {
-			let node = &self.nodes[*candidate];
-			node.widget.focusable() && !node.disabled
-		})
+		let mut at = index;
+		while at != NO_PARENT {
+			let node = &self.nodes[at];
+			if node.widget.focusable() && !node.disabled {
+				return Some(at);
+			}
+			// An overlay's own widgets are its own: do not reach for its parent's focus.
+			if node.overlay.is_some() {
+				return None;
+			}
+			at = node.parent;
+		}
+		None
 	}
 
 	/// Paints the whole tree into `list`.
@@ -270,13 +417,19 @@ impl<Msg: 'static> Tree<Msg> {
 		state: &StateMap,
 		ui: &UiState,
 		hover_chain: &[usize],
+		clock: Clock<'_>,
 	) {
 		list.clear();
 		if !self.nodes.is_empty() {
-			self.paint_node(0, list, world, state, ui, hover_chain);
+			self.paint_node(0, list, world, state, ui, hover_chain, clock);
+			// The overlays, bottom of the stack first, over everything.
+			for root in &self.overlays {
+				self.paint_node(*root, list, world, state, ui, hover_chain, clock);
+			}
 		}
 	}
 
+	#[allow(clippy::too_many_arguments)]
 	fn paint_node(
 		&self,
 		index: usize,
@@ -285,6 +438,7 @@ impl<Msg: 'static> Tree<Msg> {
 		state: &StateMap,
 		ui: &UiState,
 		hover_chain: &[usize],
+		clock: Clock<'_>,
 	) {
 		let node = &self.nodes[index];
 		let visible = node.rect.intersect(node.clip);
@@ -305,18 +459,23 @@ impl<Msg: 'static> Tree<Msg> {
 			theme: world.theme,
 			text: world.text,
 			direction: world.direction,
+			appearance: world.appearance,
 			interaction,
 			window: ui.window,
 			state,
 			id: node.id,
 			scroll: node.scroll,
+			clock,
 		});
 		let scrolls = node.scroll.is_some();
 		if scrolls {
 			list.push_clip(Shape::Rect(node.rect));
 		}
 		for child in &node.children {
-			self.paint_node(*child, list, world, state, ui, hover_chain);
+			if self.nodes[*child].overlay.is_some() {
+				continue;
+			}
+			self.paint_node(*child, list, world, state, ui, hover_chain, clock);
 		}
 		if scrolls {
 			list.pop_clip();
@@ -335,8 +494,13 @@ impl<Msg: 'static> Tree<Msg> {
 	pub fn scroll_into_view(&self, index: usize, state: &mut StateMap) -> bool {
 		let target = self.nodes[index].rect;
 		let mut changed = false;
+		let mut child = index;
 		let mut at = self.nodes[index].parent;
 		while at != NO_PARENT {
+			// An overlay floats outside the scroll containers around its parent.
+			if self.nodes[child].overlay.is_some() {
+				break;
+			}
 			let node = &self.nodes[at];
 			if let Some(info) = node.scroll {
 				let view = node.rect;
@@ -356,6 +520,7 @@ impl<Msg: 'static> Tree<Msg> {
 					}
 				}
 			}
+			child = at;
 			at = node.parent;
 		}
 		changed

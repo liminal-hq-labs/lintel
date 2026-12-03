@@ -20,6 +20,26 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 - Core follow-up: a way to set the first focus (UIK-165), and a description line in `a11y::dump` so the goldens cover the dialog's description.
 - WP-UIK-14 shows the dialogs on gallery pages.
 
+## 2026-12-03 — Core gaps (WP-UIK-CORE2)
+
+### Done
+
+- A frame clock (UIK-167, UIK-168): `Runtime::advance`, `request_frame`, `anim::AnimCx` with `animate` and `cycle`, `Command::RequestFrame`, reduced motion; the shell passes the time in; `ProgressBar::clocked()`.
+- `PaintCx::measure_text` and a title that ends in an ellipsis (UIK-169); window state in `AccessCx`, so the maximise button names itself Restore (UIK-170).
+- Assertive announcements for error toasts (UIK-171).
+- The appearance event and `App::appearance_changed` (UIK-172), delivered once from the shell's `app.rs`.
+- The overlay layer, focus on open and restore (UIK-173, UIK-174); menus and toasts migrated (UIK-175).
+
+### Not verified
+
+- A real window: the frame clock's pacing against a compositor, the appearance event from a real desktop, assertive speech with a screen reader.
+- The dropdown's list still sits in the field's box (UIK-175 has the proposed interface).
+
+### Next
+
+- A change notification for appearance in each shell half, and the Linux reader (WP-UIK-16) filling the button layout.
+- The dropdown popup on the overlay layer, with re-taken goldens.
+
 ## 2026-12-03 — Progress, log view and toasts (WP-UIK-12)
 
 ### Done

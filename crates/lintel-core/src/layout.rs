@@ -548,8 +548,11 @@ fn to_taffy(style: &LayoutStyle, parent: Option<Kind>, theme: &Theme) -> taffy::
 /// What the layout engine reads of a node.
 pub(crate) struct LayoutNode<'a> {
 	pub style: &'a LayoutStyle,
+	/// The children that take part in this node's layout: not the overlays among them.
 	pub children: &'a [usize],
 	pub parent: Option<Kind>,
+	/// The node is the root of an overlay that fills the window.
+	pub fill: bool,
 }
 
 /// A reusable taffy tree, so a rebuild reuses its allocations.
@@ -574,12 +577,14 @@ impl Engine {
 	/// Lays out `count` nodes in tree order (parents before children) inside `viewport`, writing
 	/// each node's box relative to its parent, unmirrored, into `out`. `measure` sizes a leaf:
 	/// it gets the node's index, the width and height it is already given, and the space on offer.
+	#[allow(clippy::too_many_arguments)]
 	pub(crate) fn compute<'a>(
 		&mut self,
 		count: usize,
 		node: impl Fn(usize) -> LayoutNode<'a>,
 		theme: &Theme,
 		viewport: Size,
+		overlays: &[usize],
 		mut measure: impl FnMut(
 			usize,
 			taffy::Size<Option<f32>>,
@@ -597,9 +602,10 @@ impl Engine {
 				style,
 				children,
 				parent,
+				fill,
 			} = node(index);
 			let mut taffy_style = to_taffy(style, parent, theme);
-			if index == 0 {
+			if index == 0 || fill {
 				taffy_style.size = taffy::Size {
 					width: Dimension::length(viewport.width as f32),
 					height: Dimension::length(viewport.height as f32),
@@ -619,23 +625,49 @@ impl Engine {
 			width: AvailableSpace::Definite(viewport.width as f32),
 			height: AvailableSpace::Definite(viewport.height as f32),
 		};
+		let mut leaf =
+			|inputs: taffy::LayoutInput, context: Option<&mut usize>, style: &taffy::Style| {
+				taffy::compute_leaf_layout(
+					inputs,
+					style,
+					|_, _| 0.0,
+					|known, space| match context {
+						Some(index) => measure(*index, known, space),
+						None => taffy::Size::ZERO,
+					},
+				)
+			};
 		self.taffy
 			.compute_layout_with_measure(
 				self.handles[0],
 				available,
-				|inputs, _node, context, style| {
-					taffy::compute_leaf_layout(
-						inputs,
-						style,
-						|_, _| 0.0,
-						|known, space| match context {
-							Some(index) => measure(*index, known, space),
-							None => taffy::Size::ZERO,
-						},
-					)
-				},
+				|inputs, _node, context, style| leaf(inputs, context, style),
 			)
 			.expect("taffy lays out the tree");
+		// Each overlay is laid out as a tree of its own, at its content's size (the whole window
+		// for one that fills it), narrowed to the window when it would be wider.
+		for index in overlays {
+			let handle = self.handles[*index];
+			let fits = taffy::Size {
+				width: AvailableSpace::MaxContent,
+				height: AvailableSpace::MaxContent,
+			};
+			self.taffy
+				.compute_layout_with_measure(handle, fits, |inputs, _node, context, style| {
+					leaf(inputs, context, style)
+				})
+				.expect("taffy lays out the overlay");
+			let size = self.taffy.layout(handle).expect("laid out").size;
+			if size.width > viewport.width as f32 || size.height > viewport.height as f32 {
+				self.taffy
+					.compute_layout_with_measure(
+						handle,
+						available,
+						|inputs, _node, context, style| leaf(inputs, context, style),
+					)
+					.expect("taffy lays out the overlay");
+			}
+		}
 		out.clear();
 		out.extend((0..count).map(|index| {
 			let layout = self

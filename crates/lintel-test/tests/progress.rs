@@ -601,6 +601,14 @@ fn a_pushed_toast_is_announced_by_core() {
 	// An error is an alert node as well as an announcement.
 	ui.dispatch(Msg::Notify(ToastTone::Error));
 	assert_eq!(ui.app().toasts.len(), 2);
+	// ...and it is spoken at once, by the assertive region, without disturbing the polite one.
+	let update = ui.runtime().accessibility();
+	// (The lab's toasts all say "Build finished"; the regions are told apart by where it sits.)
+	assert_eq!(
+		a11y::assertive_text(&update),
+		vec!["Build finished".to_string()]
+	);
+	assert_eq!(a11y::live_text(&update), vec!["Build finished".to_string()]);
 }
 
 #[test]

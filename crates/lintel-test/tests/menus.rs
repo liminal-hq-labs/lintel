@@ -11,7 +11,7 @@
 
 use lintel_core::app::App;
 use lintel_core::element::Element;
-use lintel_core::event::{Event, Key, Modifiers, PointerButton};
+use lintel_core::event::{Event, Key, KeyEvent, Modifiers, PointerButton};
 use lintel_core::geometry::Point;
 use lintel_core::layout::{Align, Padding, Space, column, row};
 use lintel_core::task::Task;
@@ -631,6 +631,47 @@ fn the_focus_goes_back_to_the_bar_when_the_menu_closes() {
 		Some((Source::Bar { menu: 2 }, vec![Some(0)])),
 		"the bar had the focus again and moved on from Edit"
 	);
+}
+
+#[test]
+fn a_menu_opened_from_f10_or_a_lone_alt_gives_the_focus_back_to_what_had_it() {
+	for open_with in ["f10", "alt"] {
+		let mut ui = shown(Demo::new());
+		// The first Tab stop has the focus, and the menu opens over it.
+		ui.tab();
+		let before = ui.runtime().focused();
+		assert!(before.is_some());
+		if open_with == "f10" {
+			ui.press(Key::Function(10));
+		} else {
+			ui.event(Event::Key(KeyEvent::press(Key::Alt)));
+			ui.event(Event::Key(KeyEvent {
+				pressed: false,
+				..KeyEvent::press(Key::Alt)
+			}));
+		}
+		assert!(open(&mut ui).is_some(), "{open_with} opened a menu");
+		assert_ne!(ui.runtime().focused(), before, "the layer has the keys");
+		ui.press(Key::Escape);
+		assert_eq!(open(&mut ui), None);
+		assert_eq!(
+			ui.runtime().focused(),
+			before,
+			"{open_with}: focus restored"
+		);
+		assert!(ui.runtime().focus_visible());
+	}
+}
+
+#[test]
+fn a_menu_opened_with_nothing_focused_leaves_nothing_focused() {
+	let mut ui = shown(Demo::new());
+	assert_eq!(ui.runtime().focused(), None);
+	ui.press(Key::Function(10));
+	assert!(open(&mut ui).is_some());
+	ui.press(Key::Escape);
+	assert_eq!(open(&mut ui), None);
+	assert_eq!(ui.runtime().focused(), None);
 }
 
 #[test]
