@@ -7,7 +7,7 @@
 # Runs the `dialogs` example in a private headless mutter's Xwayland and sends pointer and key input
 # through mutter's RemoteDesktop interface (see x11.sh).
 # Usage: dialog.sh PATH_TO_DIALOGS_EXAMPLE [SCREENSHOT_DIR]
-# The example's four buttons are 140 by 36 at (20, 20), 12 apart: Confirm, Danger, About, Close.
+# The example's four buttons are 140 by 36 at (20, 48), 12 apart: Confirm, Danger, About, Close.
 
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -42,7 +42,7 @@ lines() { grep -c "$1" "$out"; }
 # The button at index N (0 Confirm, 1 Danger, 2 About, 3 Close) of the parent, as pointer commands.
 press_parent() {
 	read -r xp yp _ _ <<<"$(geometry "$win")"
-	printf 'goto %s %s\nmove 3 0\nmove -3 0\nsleep 0.4\nclick\nsleep 1.5\n' $((xp + 20 + 70 + $1 * 152)) $((yp + 38)) | drive
+	printf 'goto %s %s\nmove 3 0\nmove -3 0\nsleep 0.4\nclick\nsleep 1.5\n' $((xp + 20 + 70 + $1 * 152)) $((yp + 66)) | drive
 }
 
 (ulimit -v 8000000; exec "$example" >"$out" 2>"$err") &
@@ -63,7 +63,7 @@ echo "dialog: $xd,$yd ${wd}x${hd}"
 check "the dialog is 420 by 220 logical pixels" "$([ "$wd" = 420 ] && [ "$hd" = 220 ] && echo yes || echo no)"
 dx=$(( (xd + wd / 2) - (xp + wp / 2) )); dy=$(( (yd + hd / 2) - (yp + hp / 2) ))
 check "the dialog is centred over its parent (within 2 px)" "$([ "${dx#-}" -le 2 ] && [ "${dy#-}" -le 2 ] && echo yes || echo no)"
-check "the dialog is a dialog-type window" "$(xprop -id "$dialog" _NET_WM_WINDOW_TYPE | grep -q DIALOG && echo yes || echo no)"
+check "the dialog is a dialog-type window" "$(grep -q DIALOG <<<"$(xprop -id "$dialog" _NET_WM_WINDOW_TYPE)" && echo yes || echo no)"
 shot 02-confirm "$dialog"
 shot 02-confirm-parent
 

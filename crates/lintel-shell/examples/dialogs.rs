@@ -8,7 +8,7 @@
 //! a line for each thing that happens (`open: confirm`, `answer: Button(3)`) so `scripts/shell-linux/
 //! dialog.sh` can check what the real input did.
 //!
-//! The four buttons are 140 by 36 logical pixels in a row at (20, 20), 12 apart, in a 640 by 400
+//! The four buttons are 140 by 36 logical pixels in a row at (20, 48), 12 apart, in a 640 by 400
 //! window, with room below for a dialog to sit over without covering them.
 
 use std::sync::{Arc, OnceLock};
@@ -152,7 +152,13 @@ impl App for Demo {
 			),
 			button(t(msg::COMMON_CLOSE), ButtonVariant::Ghost, Msg::Quit),
 		])
-		.padding(Padding::all(Space::S5))
+		// The top 48 px stay clear: on Windows the shell treats the top of the window as its caption.
+		.padding(Padding {
+			start: Space::S5,
+			end: Space::S5,
+			top: Space::S12,
+			bottom: Space::S5,
+		})
 		.gap(Space::S3)
 	}
 
