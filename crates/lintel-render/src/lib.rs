@@ -6,8 +6,11 @@
 //! Rendering for Lintel. One display list, two backends: `cpu` (vello_cpu through softbuffer, used
 //! for goldens and as the fallback) and `gpu` (vello on wgpu, behind the default `gpu` feature).
 //!
-//! A stub: the modules below are registered so the work packages that fill them do not contend over
-//! this file.
+//! - [`backend`]: the [`Backend`] trait and the [`Frame`] a backend hands back.
+//! - [`cpu`]: [`CpuBackend`] (scene to a vello_cpu pixmap, golden and fast modes) and the softbuffer
+//!   [`Presenter`](cpu::Presenter).
+//! - [`shadow`]: the nine-slice shadow images and their cache.
+//! - [`choose`]: the `auto`, `cpu` and `gpu` choice.
 
 pub mod backend;
 pub mod choose;
@@ -16,4 +19,7 @@ pub mod cpu;
 pub mod gpu;
 pub mod shadow;
 
-pub use backend::{Backend, BackendKind, RenderError, Target};
+pub use backend::{Backend, BackendKind, Frame, RenderError, Target};
+pub use choose::{ChooseError, Decision, GpuProbe, RendererChoice, choose, probe_gpu};
+pub use cpu::{CpuBackend, CpuMode};
+pub use shadow::{ShadowCache, ShadowSpec};
