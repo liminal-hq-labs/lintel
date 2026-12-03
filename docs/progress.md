@@ -2,6 +2,28 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — core (WP-UIK-4)
+
+### Done
+
+- `lintel-scene`: the display list (fills, strokes, glyph runs, images, nine-slice images, clips, opacity layers) on peniko and kurbo, with a text dump and a balance check. Its `GlyphRun` has the fields of `lintel-text`'s (UIK-60, UIK-70).
+- `lintel-core`: `App`, `Element`, `Task`, `Command`, `Proxy`, widget ids and the state map, and a headless `Runtime` that rebuilds the view after each message, routes pointer, keyboard, IME, paste and window events, orders focus and paints the ring, lays out through taffy with right-to-left mirroring (`row`, `column`, `stack`, `grid`, `scroll`, `spacer`), builds the AccessKit tree, and exposes `WindowControls` and `WindowAction`.
+- `Label` and `Button` as reference widgets, and `FakeMeasure`, a deterministic text measurer for tests.
+- `TextMeasure` gained two methods with default bodies (UIK-69).
+- Tests: focus order, Tab wrap and disabled skipping, ring visibility, right-to-left mirroring of rows, padding, grids and stacks, accessibility-tree text for the reference widgets (golden), state surviving rebuilds (keyed and path ids, scroll offset), event routing, IME and paste to the focused widget, idle events that change nothing, tasks, proxy and commands.
+- Budget: 501 elements rebuilt and laid out in a median of 0.49 ms against 2 ms (UIK-76).
+
+### Not verified
+
+- Core has not been driven with `lintel-text`'s real shaping: that needs `Measurer` (or a sibling) to override `measure_styled` and `glyph_runs`, mapping core's `TextStyle` onto its own.
+- No pixels were drawn; the display list is checked as text only.
+- Wire-up to winit, accesskit_winit and a real IME is the shells' work (WP-UIK-7, WP-UIK-15).
+
+### Next
+
+- Adapt `lintel-text`'s `Measurer` to the two new `TextMeasure` methods.
+- WP-UIK-6 (CPU renderer and test harness), WP-UIK-7 (Linux platform shell) and WP-UIK-15 (Windows platform shell).
+
 ## 2026-12-03 — text and fonts (WP-UIK-5)
 
 ### Done
