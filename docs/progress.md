@@ -2,6 +2,29 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Linux platform shell (WP-UIK-7)
+
+### Done
+
+- `lintel-shell` cross-platform core: `app::run` (a winit loop that feeds core pointer, keyboard, wheel, input method, clipboard, focus and maximise events, applies core's commands, bridges AccessKit through `accesskit_winit`), `WindowHooks` for what differs by operating system, `window` (the shadow margin, resize hit-testing, the `Presenter` seam), `proxy` (`ShellProxy` over `EventLoopProxy`), `ime`, `clipboard` and `child` (child windows, the `Host` trait, the modal stack).
+- The Linux half: `LinuxPlatform` as `WindowHooks` (Wayland `app_id`, X11 class and window type), the clipboard (arboard, and smithay-clipboard on pure Wayland), file dialogs through the XDG portal (`rfd`, no GTK), and a stand-in presenter (UIK-81) until `lintel-render` can put pixels on a window.
+- The `probe` example, and scripts that drive it with real input in a private headless mutter: `scripts/shell-linux/{session,x11,wayland}.sh`, `tests/x11.rs` (set `LINTEL_X11_TEST=1`).
+- Decisions UIK-77 to UIK-86 and the Linux shell section of `SPEC.md`.
+- Evidence and the owner's list for GNOME and KDE: `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-7/`.
+
+### Not verified
+
+- Real GNOME or KDE, fractional scale, a real input method, a screen reader, the file chooser portal, the pure Wayland clipboard (it fails in the headless mutter).
+- The soft shadow and a transparent surface: the stand-in's softbuffer presents XRGB (UIK-46), so the margin is exercised only by geometry (`LINTEL_STANDIN_MARGIN=1`).
+- Windows: `cargo check --target x86_64-pc-windows-msvc` passes; nothing runs.
+
+### Next
+
+- WP-UIK-6 merges: write one `impl Presenter` over its CPU backend and delete `linux/present.rs` (UIK-81).
+- WP-UIK-15 (Windows platform shell) implements `WindowHooks` for `WindowsPlatform` and calls `app::run`.
+- Core: `Command::Announce` and describing the tree again after a screen reader reconnects (UIK-86); the title bar's double-click and cursor shapes (UIK-75).
+- WP-UIK-8 (window chrome) uses `WindowAction::StartDragging`; WP-UIK-13 (dialogs) builds `ChildRequest`s.
+
 ## 2026-12-03 — core (WP-UIK-4)
 
 ### Done

@@ -52,6 +52,18 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 - A lost GPU device switches to the CPU backend and redraws.
 - Committed goldens are CPU f32 PNGs. GPU output is never committed; it is compared with the CPU goldens by the parity metric.
 
+### Linux shell
+
+`lintel_shell::linux::run` opens the app in an undecorated winit window and drives it: pointer, keyboard, wheel, input method, clipboard and accessibility events go to core, and the commands core returns (drag, maximise, minimise, close, always on top, clipboard, quit) are applied to the window. Each frame goes through a `Presenter`.
+
+- **Shadow margin.** On Wayland, when the presenter can show a transparent surface and the window is neither maximised nor fullscreen, the window is the frame plus a transparent 8 px margin on every side, and the frame is what core lays out. Everywhere else there is no margin.
+- **Resize.** The shell, not the app, finds the edges: the margin when there is one, otherwise the 6 px just inside the edge, with 12 px corners. A press there starts `drag_resize_window` and never reaches core. Nothing resizes while maximised.
+- **Clipboard.** `arboard` on X11, and on a Wayland window whenever an X display exists (through Xwayland); `smithay-clipboard` on a Wayland connection with no X display. `LINTEL_CLIPBOARD=x11|wayland` overrides.
+- **Input method.** Allowed while the focused widget takes text; the candidate window follows that widget's box.
+- **Child windows.** A dialog is a top-level window of the dialog type with its own runtime, centred over its parent where the window system lets a client place a window (X11). A modal child makes the shell drop its parent's pointer, key and input method events. winit 0.30 cannot parent windows on Wayland, so the compositor decides where a dialog goes there.
+- **File dialogs.** `rfd` through the XDG desktop portal.
+- `LINTEL_SHELL_LOG=1` prints the shell's decisions on standard error.
+
 ### Window chrome (not built yet)
 
 See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window.
@@ -68,9 +80,12 @@ Every interactive widget exposes an AccessKit role, name, state and actions. Eve
 
 - `Backend` (in `lintel-render`): `kind`, `describe` and `render(&DisplayList, Target)`.
 - `Platform` (in `lintel-shell`): `kind` and `appearance`, with `Appearance { scheme, reduced_motion, text_scale }`.
+- `WindowHooks` (in `lintel-shell::app`): what differs by operating system for the shared event loop (session, extra window attributes, presenter, clipboard). `LinuxPlatform` implements it; so does the Windows half.
+- `Presenter` (in `lintel-shell::window`): puts a display list on a window; the renderer package supplies the real one.
+- `Host` (in `lintel-shell::child`): what a window shows; implemented for core's `Runtime`.
 - `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
 - `cargo xtask check-i18n`, `check-tokens` and `size`: the repository's checks.
-- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`: environment variables.
+- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`: environment variables.
 
 ## Settings and defaults
 
