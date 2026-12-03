@@ -42,4 +42,3 @@ The window has an 8 px transparent margin for the shadow and the resize zones. s
 - `TitleBar::new().title(..).controls_style(..).button_layout(..).titlebar_actions(..)` becomes an `Element`; `StatusBar` and `WindowMenu` are built the same way. `examples/chrome.rs` in the gallery shows all three.
 - The Windows shell's `ChromeLayout` default matches the `win11` style; `TitleBar::metrics` gives the numbers for another layout. Parts of the bar that take the pointer on Windows (an app menu, say) must be listed as `interactive` areas.
 - Limits: no transitions, no ellipsis, no shadow on the menu, and the app passes the window size to place the menu (UIK-129, UIK-131, UIK-132).
-

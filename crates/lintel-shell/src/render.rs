@@ -9,8 +9,8 @@
 //!
 //! The app's list never paints the window's ground, so the presenter paints it first, over the
 //! whole window. The backend comes from `lintel-render`'s `choose` and `create`, so
-//! `LINTEL_RENDERER` is honoured; until the GPU backend lands `create` says it is unimplemented and
-//! the presenter falls back to the CPU backend with a line in the log.
+//! `LINTEL_RENDERER` is honoured; a GPU choice draws on the CPU backend, with a line in the log,
+//! because softbuffer shows CPU frames and the GPU window path is not wired into the shell yet.
 //!
 //! softbuffer 0.4.8 presents a Wayland surface as XRGB, with no alpha, so this presenter cannot
 //! show the transparent shadow margin (UIK-36, UIK-46). It says so through `can_be_transparent`,
@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use lintel_render::backend::{Backend, Target};
+use lintel_render::backend::{Backend, BackendKind, Target};
 use lintel_render::choose::{Decision, RendererChoice, choose, create, probe_gpu};
 use lintel_render::cpu::{CpuBackend, Presenter as FramePresenter};
 use lintel_scene::{Brush, Colour, DisplayList, Rect};
@@ -61,6 +61,17 @@ fn pick_backend() -> Result<(Box<dyn Backend>, String), String> {
 }
 
 fn make_backend(decision: &Decision) -> (Box<dyn Backend>, String) {
+	// A GPU frame cannot be read back for softbuffer; the shell presents the GPU backend through
+	// `attach_window` when that is wired in, so until then a GPU choice draws on the CPU backend.
+	if decision.kind != BackendKind::Cpu {
+		return (
+			Box::new(CpuBackend::fast()),
+			format!(
+				"{}; the shell does not present GPU frames yet, so the CPU backend",
+				decision.reason
+			),
+		);
+	}
 	match create(decision) {
 		Ok(backend) => (backend, decision.reason.clone()),
 		Err(error) => (
