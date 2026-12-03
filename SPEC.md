@@ -66,7 +66,7 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 
 ### Window chrome (not built yet)
 
-See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window.
+See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window. Menus are described in [docs/menus.md](docs/menus.md): one model feeds the app menu's flat list and the menu bar, with context menus, a shortcuts table, F10, a lone Alt, mnemonics, ticks, separators and disabled items kept visible.
 
 ### Text and locales (not built yet)
 

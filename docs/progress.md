@@ -2,6 +2,24 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Menus (WP-UIK-10)
+
+### Done
+
+- The menu model (`MenuModel`, `Menu`, `MenuItem` with check and radio kinds, separators, submenus, shortcuts, mnemonics), declared once and shown by the menu bar and the app menu's flat list (`menu_model.rs`, `menu_bar.rs`, `app_menu.rs`), a context menu (`context_menu.rs`) and the shortcuts table and host with F10, a lone Alt and Alt-letter (`shortcuts.rs`). The open menu draws in a window-sized layer (`menu_popup.rs`, UIK-134 to UIK-136); the overlay core should grow is proposed in UIK-137.
+- Goldens in `tests/golden/menus/` at 1x and 2x (bar, File with a submenu, Edit, View with ticks and dots, the app menu, a context menu, a clamped context menu, light and dark samples, an Arabic mirrored menu) and accessibility goldens. Keyboard and pointer tests walk every menu, mnemonics, type-ahead, shortcuts, focus return and right-to-left keys (`crates/lintel-test/tests/menus.rs`).
+- The catalogue gained the menu strings (`menu.*`) and sample menu labels (`menus.*`), with an Arabic sample.
+
+### Not verified
+
+- A real window: input from the shell, a screen reader reading the open menu, and the focus handover with the shell's focus events (the harness stands in).
+- A menu taller than the window (it is pulled inside and clipped; there is no scrolling), and mnemonics in scripts other than Latin and Arabic.
+
+### Next
+
+- WP-UIK-8 plugs `Menus::app_button` into the title bar's `start` slot and the app builds its root with `Menus::host`.
+- When core grows the overlay layer (UIK-137), the layer and the dropdown list move into it.
+
 ## 2026-12-03 — Form controls (WP-UIK-9)
 
 ### Done
