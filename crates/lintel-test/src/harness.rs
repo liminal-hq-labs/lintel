@@ -36,8 +36,8 @@ use lintel_render::{Backend, CpuBackend, Frame, Target};
 use lintel_scene::{Brush, Colour, DisplayList};
 use lintel_tokens::{Theme, ThemeId};
 
-use crate::golden;
 use crate::text::SharedText;
+use crate::{golden, parity};
 
 static LOCALE: Mutex<()> = Mutex::new(());
 
@@ -423,6 +423,11 @@ impl<A: App> Harness<A> {
 
 	/// Draws the window at `scale` and returns the pixels, over the theme's app ground.
 	pub fn frame(&mut self, scale: f64) -> Frame {
+		self.frame_and_list(scale).0
+	}
+
+	/// The window's display list at `scale`, over the theme's app ground, and its CPU frame.
+	fn frame_and_list(&mut self, scale: f64) -> (Frame, DisplayList) {
 		apply_locale(&self.locale);
 		self.runtime.set_viewport(self.size, scale);
 		// The window's ground is the shell's to paint, as it is here.
@@ -441,13 +446,16 @@ impl<A: App> Harness<A> {
 			.expect("the CPU backend draws the frame");
 		let frame = self.backend.read_frame().expect("a frame was drawn");
 		self.runtime.set_viewport(self.size, 1.0);
-		frame
+		(frame, list)
 	}
 
-	/// Checks the window drawn at `scale` against `tests/golden/<name>.<scale>x.png`.
+	/// Checks the window drawn at `scale` against `tests/golden/<name>.<scale>x.png`. With
+	/// `LINTEL_GPU_PARITY=1` it also checks the GPU backend's frame against that golden, within the
+	/// parity tolerance.
 	pub fn assert_png(&mut self, name: &str, scale: f32) -> &mut Self {
-		let frame = self.frame(f64::from(scale));
+		let (frame, list) = self.frame_and_list(f64::from(scale));
 		golden::assert_frame(name, scale, &frame);
+		parity::assert_gpu_parity_if_enabled(name, &list, self.size.width, self.size.height, scale);
 		self
 	}
 
@@ -477,10 +485,13 @@ pub fn render_list(list: &DisplayList, width: f64, height: f64, scale: f64) -> F
 }
 
 /// Checks a display list drawn at `scale` against `tests/golden/<name>.<scale>x.png`.
+///
+/// With `LINTEL_GPU_PARITY=1` it also checks the GPU backend's frame against that golden.
 pub fn assert_list_png(name: &str, list: &DisplayList, width: f64, height: f64, scale: f32) {
 	golden::assert_frame(
 		name,
 		scale,
 		&render_list(list, width, height, f64::from(scale)),
 	);
+	parity::assert_gpu_parity_if_enabled(name, list, width, height, scale);
 }

@@ -17,7 +17,7 @@ workspace = true
 [features]
 # The GPU backend (vello on wgpu). Turn off default features for a CPU-only build.
 default = ["gpu"]
-gpu = []
+gpu = ["dep:vello", "dep:wgpu", "dep:pollster"]
 
 [dependencies]
 lintel-scene = { path = "../lintel-scene" }
@@ -28,3 +28,8 @@ vello_cpu = { version = "=0.4.0", default-features = false, features = ["std", "
 # Presents the CPU frame in a window.
 softbuffer = "=0.4.8"
 raw-window-handle = "0.6"
+# The GPU backend: vello on wgpu. vello and wgpu move together, so both are pinned `=`, wgpu at the
+# version vello 0.12.0 requires. `pollster` blocks on wgpu's async set-up.
+vello = { version = "=0.12.0", optional = true }
+wgpu = { version = "=30.0.2", optional = true }
+pollster = { version = "=0.4.0", optional = true }

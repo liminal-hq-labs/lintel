@@ -3,7 +3,7 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test budget headers i18n tokens size markdown banner deny goldens gpu-parity
+.PHONY: validate fmt clippy test budget headers i18n tokens size markdown banner deny goldens parity gpu-parity gpu-budget parity-docker
 
 validate: fmt clippy test budget headers i18n tokens size deny markdown banner
 
@@ -47,9 +47,31 @@ markdown:
 banner:
 	bash scripts/check-banner.sh
 
-# Stubs until WP-UIK-6 (CPU goldens) and WP-UIK-17 (GPU parity) land.
+# A stub: the goldens are checked inside the tests.
 goldens:
 	@echo "goldens: stub, no goldens exist yet"
 
-gpu-parity:
-	@echo "gpu-parity: stub, the GPU backend does not exist yet"
+# The GPU backend against the CPU goldens: every golden page is drawn again on the GPU and held to
+# the parity tolerance (crates/lintel-test/src/parity.rs), and the GPU backend's own tests run. It
+# uses the adapter wgpu picks (`WGPU_ADAPTER_NAME` or `WGPU_BACKEND` choose another; lavapipe
+# counts) and fails if there is none. Every comparison is written to target/parity/report.txt, with
+# its heat map beside it; a failing one also goes to target/golden-failures/. The runs are capped
+# at 16 GB of address space (Vulkan drivers map a lot) and 15 minutes.
+parity:
+	rm -rf target/parity
+	mkdir -p target/parity
+	ulimit -v 16000000 && LINTEL_GPU_PARITY=1 LINTEL_GPU_REQUIRED=1 LINTEL_PARITY_REPORT=$(CURDIR)/target/parity/report.txt LINTEL_PARITY_HEAT=$(CURDIR)/target/parity timeout 900 cargo nextest run -p lintel-render -p lintel-test --locked --profile ci
+	@echo "parity report and heat maps: target/parity/"
+
+# The GPU frame-time budget (UIK-115): p95 of 4 ms at 1x and 8 ms at 2x for a busy 1280 by 800 window.
+# It needs a release build and a hardware adapter, so it is not part of CI; run it on the machine
+# whose speed matters. `WGPU_ADAPTER_NAME=<part of a name>` picks the adapter.
+gpu-budget:
+	ulimit -v 16000000 && LINTEL_GPU_BUDGET=1 LINTEL_GPU_REQUIRED=1 timeout 900 cargo test --release --locked -p lintel-test --test gpu_budget -- --nocapture
+
+# The name CI's `GPU parity` job calls.
+gpu-parity: parity
+
+# The same check on lavapipe in a Docker image: the machine-independent half of the evidence.
+parity-docker:
+	bash scripts/parity-docker.sh

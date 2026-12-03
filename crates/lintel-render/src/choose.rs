@@ -14,8 +14,8 @@
 //!   path. If there is no adapter at all it is an error, not a quiet fall back.
 //!
 //! The function [`choose`] is pure: it takes what [`probe_gpu`] found and returns a [`Decision`]
-//! with a one-line reason fit for the log. The GPU half of the probe is a stub until WP-UIK-17
-//! (GPU backend and parity checks) replaces [`probe_gpu`]'s body.
+//! with a one-line reason fit for the log. [`probe_gpu`] starts vello on the best adapter, and
+//! [`create`] reuses that start.
 
 use std::fmt;
 use std::str::FromStr;
@@ -94,11 +94,18 @@ pub enum GpuProbe {
 	},
 }
 
-/// Looks for a GPU. A stub until WP-UIK-17 lands the GPU backend: it says there is none, so `auto`
-/// picks the CPU backend.
+/// Looks for a GPU: starts vello on the best wgpu adapter and says what it found. The backend it
+/// started is kept for [`create`] to take, so vello starts once.
+#[cfg(feature = "gpu")]
+pub fn probe_gpu() -> GpuProbe {
+	crate::gpu::probe()
+}
+
+/// Looks for a GPU. This build has no GPU backend.
+#[cfg(not(feature = "gpu"))]
 pub fn probe_gpu() -> GpuProbe {
 	GpuProbe::Unavailable {
-		reason: "the GPU backend is not built yet".to_string(),
+		reason: "this build has no GPU renderer".to_string(),
 	}
 }
 
@@ -180,12 +187,29 @@ pub fn choose(choice: RendererChoice, probe: &GpuProbe) -> Result<Decision, Choo
 }
 
 /// Makes the backend a decision names. The CPU backend is in its fast mode, for the screen. The
-/// GPU arm is a stub until WP-UIK-17.
+/// GPU backend comes wrapped in a [`RecoveringBackend`](crate::gpu::RecoveringBackend), which
+/// switches to the CPU if the device is lost; an app that presents to a window makes the
+/// backend itself with [`GpuBackend::new`](crate::gpu::GpuBackend::new) to attach one.
 pub fn create(decision: &Decision) -> Result<Box<dyn Backend>, RenderError> {
 	match decision.kind {
 		BackendKind::Cpu => Ok(Box::new(CpuBackend::fast())),
-		BackendKind::Gpu => Err(RenderError::Unimplemented),
+		BackendKind::Gpu => create_gpu(),
 	}
+}
+
+#[cfg(feature = "gpu")]
+fn create_gpu() -> Result<Box<dyn Backend>, RenderError> {
+	use crate::gpu::{AdapterPolicy, GpuBackend, RecoveringBackend, take_probed};
+	let gpu = match take_probed() {
+		Some(gpu) => gpu,
+		None => GpuBackend::new(AdapterPolicy::Any).map_err(RenderError::Failed)?,
+	};
+	Ok(Box::new(RecoveringBackend::new(gpu)))
+}
+
+#[cfg(not(feature = "gpu"))]
+fn create_gpu() -> Result<Box<dyn Backend>, RenderError> {
+	Err(RenderError::Unimplemented)
 }
 
 #[cfg(test)]
@@ -275,17 +299,29 @@ mod tests {
 	}
 
 	#[test]
-	fn the_stub_probe_makes_auto_pick_the_cpu() {
-		let decision = choose(RendererChoice::Auto, &probe_gpu()).unwrap();
-		assert_eq!(decision.kind, BackendKind::Cpu);
+	fn auto_with_the_real_probe_makes_a_backend_that_matches_the_decision() {
+		let probe = probe_gpu();
+		let decision = choose(RendererChoice::Auto, &probe).unwrap();
+		let expected = match probe {
+			GpuProbe::Hardware { .. } => BackendKind::Gpu,
+			_ => BackendKind::Cpu,
+		};
+		assert_eq!(decision.kind, expected);
 		let backend = create(&decision).unwrap();
-		assert_eq!(backend.kind(), BackendKind::Cpu);
-		assert_eq!(backend.describe(), "CPU");
+		assert_eq!(backend.kind(), expected);
 	}
 
+	#[cfg(feature = "gpu")]
 	#[test]
-	fn the_gpu_arm_is_a_stub() {
-		let decision = choose(RendererChoice::Gpu, &hardware()).unwrap();
-		assert!(matches!(create(&decision), Err(RenderError::Unimplemented)));
+	fn a_forced_gpu_works_on_whatever_adapter_there_is_or_says_why_not() {
+		match choose(RendererChoice::Gpu, &probe_gpu()) {
+			Ok(decision) => {
+				let backend = create(&decision).unwrap();
+				assert_eq!(backend.kind(), BackendKind::Gpu);
+				assert!(backend.describe().starts_with("GPU, "));
+			}
+			Err(ChooseError::GpuUnavailable(reason)) => assert!(!reason.is_empty()),
+			Err(other) => panic!("unexpected {other}"),
+		}
 	}
 }
