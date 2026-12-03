@@ -259,7 +259,12 @@ impl Surface {
 		if outcome.redraw {
 			self.window.request_redraw();
 		}
-		self.access_dirty |= outcome.access;
+		// A new tree is sent on the next frame, so an announcement or a change only the tree has
+		// still reaches a screen reader when nothing needs drawing.
+		if outcome.access {
+			self.access_dirty = true;
+			self.window.request_redraw();
+		}
 	}
 
 	fn update_ime(&mut self) {
@@ -307,7 +312,16 @@ impl Surface {
 		if self.access_dirty {
 			self.access_dirty = false;
 			let host = &mut self.host;
-			self.adapter.update_if_active(|| host.accessibility());
+			let mut sent = false;
+			self.adapter.update_if_active(|| {
+				sent = true;
+				host.accessibility()
+			});
+			if !sent {
+				// No screen reader: the tree is described afresh when one connects, so the
+				// pending change is dropped and does not keep asking for frames.
+				host.discard_accessibility();
+			}
 		}
 		self.update_ime();
 	}
@@ -551,7 +565,9 @@ impl<H: WindowHooks> Shell<H> {
 						}
 					}
 					Command::Announce(_) => {
-						// Needs a live-region node in core's accessibility tree: core's to add.
+						// Core turns an announcement into a polite live region in its tree and flags
+						// the tree changed, so it never reaches the shell as a command; the redraw
+						// that follows carries it (UIK-99). Kept so the match stays exhaustive.
 					}
 					Command::Quit => quit = true,
 				}
@@ -785,6 +801,9 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 					accesskit_winit::WindowEvent::InitialTreeRequested => {
 						let surface = &mut self.surfaces[index];
 						let host = &mut surface.host;
+						// A reader that connects after another one left starts with no tree, so
+						// the first update must describe the whole tree again (UIK-100).
+						host.reset_accessibility();
 						surface.adapter.update_if_active(|| host.accessibility());
 						surface.access_dirty = false;
 					}
@@ -801,7 +820,9 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 						surface.note(outcome);
 						self.finish(event_loop, index);
 					}
-					accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
+					accesskit_winit::WindowEvent::AccessibilityDeactivated => {
+						self.surfaces[index].host.reset_accessibility();
+					}
 				}
 			}
 			ShellEvent::OpenChild(request) => self.open_child(event_loop, *request),

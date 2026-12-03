@@ -73,6 +73,11 @@ pub trait Host {
 	fn frame(&mut self) -> &DisplayList;
 	/// The accessibility tree for the current state.
 	fn accessibility(&mut self) -> TreeUpdate;
+	/// Makes the next [`accessibility`](Host::accessibility) call describe the whole tree again, for
+	/// a screen reader that connects after another one left.
+	fn reset_accessibility(&mut self);
+	/// Drops the pending tree change because no screen reader is connected.
+	fn discard_accessibility(&mut self);
 	/// What an assistive technology asked for.
 	fn access_action(
 		&mut self,
@@ -111,6 +116,14 @@ impl<A: App> Host for Runtime<A> {
 
 	fn accessibility(&mut self) -> TreeUpdate {
 		Runtime::accessibility(self)
+	}
+
+	fn reset_accessibility(&mut self) {
+		Runtime::reset_accessibility(self);
+	}
+
+	fn discard_accessibility(&mut self) {
+		Runtime::discard_accessibility(self);
 	}
 
 	fn access_action(

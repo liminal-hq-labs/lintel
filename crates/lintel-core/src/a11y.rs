@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use accesskit::{Action, Node, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate};
+use accesskit::{Action, Live, Node, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate};
 use lintel_i18n::UiText;
 
 use crate::geometry::Size;
@@ -32,6 +32,20 @@ pub fn node_id(id: WidgetId) -> NodeId {
 	NodeId(id.get())
 }
 
+/// The ids of the two polite live-region nodes that carry announcements. An announcement is written
+/// to one and the other is emptied, then they swap, so announcing the same text twice still changes
+/// a live node's text and a screen reader speaks it again.
+pub const LIVE_NODES: [NodeId; 2] = [NodeId(2), NodeId(3)];
+
+/// What the app last announced.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Announcement {
+	/// The text.
+	pub text: String,
+	/// How many announcements there have been; its parity picks the node that carries the text.
+	pub count: u64,
+}
+
 pub(crate) struct Inputs<'a, Msg> {
 	pub tree: &'a Tree<Msg>,
 	pub world: &'a World<'a>,
@@ -40,6 +54,8 @@ pub(crate) struct Inputs<'a, Msg> {
 	pub scale: f64,
 	pub viewport: Size,
 	pub title: &'a UiText,
+	/// The last announcement, if there has been one.
+	pub announcement: Option<&'a Announcement>,
 	/// Include the tree's description: the first update sent to a platform adapter.
 	pub first: bool,
 }
@@ -52,6 +68,22 @@ pub(crate) fn build<Msg: 'static>(inputs: &Inputs<'_, Msg>) -> TreeUpdate {
 	} else {
 		collect(inputs, 0, &mut nodes)
 	};
+
+	let mut top = top;
+	if let Some(announcement) = inputs.announcement {
+		// Both live nodes are present from the first announcement on; only one holds the text.
+		let carrier = (announcement.count % 2) as usize;
+		for (slot, id) in LIVE_NODES.into_iter().enumerate() {
+			let mut live = Node::new(Role::Status);
+			live.set_live(Live::Polite);
+			if slot == carrier {
+				live.set_label(announcement.text.clone());
+			}
+			live.set_bounds(Rect::default());
+			nodes.push((id, live));
+			top.push(id);
+		}
+	}
 
 	let mut window = Node::new(Role::Window);
 	window.set_label(inputs.title.resolve());
@@ -182,6 +214,9 @@ fn dump_node(
 	if node.is_disabled() {
 		out.push_str(" disabled");
 	}
+	if let Some(live) = node.live() {
+		let _ = write!(out, " live={live:?}");
+	}
 	if update.focus == id {
 		out.push_str(" focused");
 	}
@@ -207,6 +242,18 @@ fn dump_node(
 	for child in node.children() {
 		dump_node(update, by_id, *child, depth + 1, out);
 	}
+}
+
+/// What a screen reader would speak from the polite live regions of `update`: the text of every
+/// live node that has some. Empty when nothing has been announced.
+pub fn live_text(update: &TreeUpdate) -> Vec<String> {
+	update
+		.nodes
+		.iter()
+		.filter(|(_, node)| node.live() == Some(Live::Polite))
+		.filter_map(|(_, node)| node.label().filter(|text| !text.is_empty()))
+		.map(str::to_string)
+		.collect()
 }
 
 /// The nodes a keyboard user can reach but a screen reader cannot name: any node that supports

@@ -5,7 +5,8 @@
 - Every interactive widget exposes an AccessKit role, a name (always from `t()`), its state (checked, selected, expanded, disabled) and its actions.
 - Everything works without a mouse. Tab order is the visual order. Focus is always a visible 2 px accent ring. Arrows move within composites (lists, menus, radio groups, tabs).
 - Text fields expose their value, caret and selection as a text run with per-character lengths.
-- Toasts and log errors are polite live regions.
+- Toasts and log errors are polite live regions: `Command::Announce` (or `Runtime::announce`) writes one of two live-region nodes in the window (UIK-99).
+- A screen reader that connects after another one left is sent the whole tree again (UIK-100).
 - Reduced motion is honoured, and a text-scale factor applies.
 
 ## Bridges
