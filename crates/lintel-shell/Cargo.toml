@@ -41,3 +41,6 @@ smithay-clipboard = "=0.7.3"
 
 [dev-dependencies]
 lintel-i18n = { path = "../lintel-i18n" }
+lintel-widgets = { path = "../lintel-widgets" }
+# Real text for the dialog example and its test.
+lintel-test = { path = "../lintel-test" }

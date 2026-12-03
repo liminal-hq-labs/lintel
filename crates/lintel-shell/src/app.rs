@@ -393,6 +393,17 @@ impl<H: WindowHooks> Shell<H> {
 			attributes = attributes.with_position(PhysicalPosition::new(at.0, at.1));
 		}
 		let attributes = self.hooks.configure(attributes, config, child);
+		// On Windows a dialog is owned by its parent (a no-op elsewhere).
+		let attributes = match child {
+			Some(child) => crate::dialog_window::own(
+				attributes,
+				self.surfaces
+					.iter()
+					.find(|surface| surface.key == child.parent)
+					.map(|surface| &*surface.window),
+			),
+			None => attributes,
+		};
 		let window = Arc::new(
 			event_loop
 				.create_window(attributes)
@@ -448,6 +459,12 @@ impl<H: WindowHooks> Shell<H> {
 		surface.window.request_redraw();
 		if let Some(child) = child {
 			self.modal.opened(child.id, child.parent, child.modal);
+			if child.modal
+				&& let Some(parent) = self.index_of(child.parent)
+			{
+				// On Windows the system itself refuses the parent's input (a no-op elsewhere).
+				crate::dialog_window::set_parent_enabled(&self.surfaces[parent].window, false);
+			}
 		}
 		self.surfaces.push(surface);
 		Ok(())
@@ -503,6 +520,13 @@ impl<H: WindowHooks> Shell<H> {
 		};
 		let mut surface = self.surfaces.remove(index);
 		self.modal.closed(id);
+		// A parent no modal child blocks any more takes input again, before the dialog is destroyed
+		// so the system activates the parent and not another program's window.
+		for other in &self.surfaces {
+			if !self.modal.blocks(other.key) {
+				crate::dialog_window::set_parent_enabled(&other.window, true);
+			}
+		}
 		if let Some(on_close) = surface.on_close.take() {
 			on_close();
 		}
@@ -726,8 +750,15 @@ impl<H: WindowHooks> Shell<H> {
 				}]);
 				self.finish(event_loop, index);
 			}
-			WindowEvent::KeyboardInput { event, .. } => {
-				if blocked {
+			WindowEvent::KeyboardInput {
+				event,
+				is_synthetic,
+				..
+			} => {
+				// A window that gains the focus while a key is held is told of the key as a fresh
+				// press. Enter on a dialog's OK closes the dialog and would press the parent's
+				// focused button again, so synthetic presses are not typed (UIK-137).
+				if blocked || is_synthetic {
 					return;
 				}
 				let surface = &mut self.surfaces[index];
