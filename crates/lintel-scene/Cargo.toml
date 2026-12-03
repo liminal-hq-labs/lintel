@@ -15,3 +15,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Linebender's paint and geometry types, which both renderers take. peniko re-exports kurbo and color.
+peniko = { version = "=0.6.1", default-features = false, features = ["std"] }

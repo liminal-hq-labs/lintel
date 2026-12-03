@@ -507,6 +507,9 @@ dependencies = [
 [[package]]
 name = "lintel-scene"
 version = "0.0.0"
+dependencies = [
+ "peniko",
+]
 
 [[package]]
 name = "lintel-shell"
