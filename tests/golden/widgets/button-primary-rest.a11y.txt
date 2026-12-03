@@ -1,0 +1,2 @@
+Window name="Settings" focused bounds=(0,0 120x52)
+  Button name="Save" actions=[Click,Focus] bounds=(8,8 63x36)

@@ -1,0 +1,6 @@
+Window name="Settings" bounds=(0,0 244x200)
+  ComboBox name="Country" focused actions=[Click,Focus] bounds=(8,8 220x160)
+    ListBoxOption name="Canada" bounds=(12,54 212x28)
+    ListBoxOption name="Ireland" bounds=(12,81 212x28)
+    ListBoxOption name="Japan" bounds=(12,108 212x28)
+    ListBoxOption name="Norway" disabled bounds=(12,136 212x28)

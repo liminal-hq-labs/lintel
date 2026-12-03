@@ -1,0 +1,2 @@
+Window name="Settings" bounds=(0,0 244x52)
+  ComboBox name="Country" focused actions=[Click,Focus] bounds=(8,8 220x38)

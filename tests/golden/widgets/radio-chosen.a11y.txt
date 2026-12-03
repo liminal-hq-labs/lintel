@@ -1,0 +1,5 @@
+Window name="Settings" bounds=(0,0 140x100)
+  RadioGroup name="Size" bounds=(8,8 74x76)
+    RadioButton name="Small" toggled=False actions=[Click] bounds=(8,8 74x20)
+    RadioButton name="Medium" toggled=True focused actions=[Click,Focus] bounds=(8,36 74x20)
+    RadioButton name="Large" toggled=False actions=[Click] bounds=(8,64 74x20)

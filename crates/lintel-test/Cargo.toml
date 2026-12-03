@@ -24,3 +24,7 @@ lintel-render = { path = "../lintel-render" }
 lintel-widgets = { path = "../lintel-widgets" }
 # PNG goldens. Pinned: the encoder's output is compared byte for byte.
 png = "=0.17.16"
+
+[dev-dependencies]
+# For the assistive technology's set-value request in the form tests; the version core uses.
+accesskit = "=0.25.2"

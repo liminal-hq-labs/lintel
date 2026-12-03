@@ -1,0 +1,2 @@
+Window name="Settings" focused bounds=(0,0 190x40)
+  CheckBox name="Send me updates" toggled=False disabled actions=[Click] bounds=(8,8 132x20)

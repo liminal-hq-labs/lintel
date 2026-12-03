@@ -14,3 +14,17 @@
 "files.count.few" = "{count} ملفات"
 "files.count.many" = "{count} ملفًا"
 "files.count.other" = "{count} ملف"
+
+"forms.name" = "الاسم"
+
+"forms.name.placeholder" = "اكتب اسمك الكامل"
+
+"forms.save" = "حفظ"
+
+"forms.size" = "الحجم"
+
+"forms.size.small" = "صغير"
+
+"forms.size.medium" = "متوسط"
+
+"forms.size.large" = "كبير"
