@@ -474,3 +474,54 @@
 
 # translator: One paragraph of sample text in a scrolling area. {number} is the paragraph's position.
 "lists.demo.paragraph" = "Paragraph {number}, a line of sample text."
+
+# translator: Label of the button next to a file path field that opens the system's file chooser.
+"file_picker.browse" = "Browse…"
+
+# translator: Accessible name of a file path field and its Browse button taken together.
+"file_picker.group" = "{label}, file chooser"
+
+# translator: Placeholder inside an empty file path field.
+"file_picker.placeholder" = "No file chosen"
+
+# translator: Title of the sample About dialog.
+"dialogs.about.title" = "About Lintel"
+
+# translator: Main line of the sample About dialog.
+"dialogs.about.message" = "Themeable interfaces from one Rust toolkit."
+
+# translator: Second line of the sample About dialog. {version} is a version number.
+"dialogs.about.detail" = "Version {version}. Renderer: CPU."
+
+# translator: Title of the sample confirmation dialog.
+"dialogs.confirm.title" = "Replace file?"
+
+# translator: Main line of the sample confirmation dialog.
+"dialogs.confirm.message" = "A file named report.pdf is already in this folder."
+
+# translator: Second line of the sample confirmation dialog.
+"dialogs.confirm.detail" = "Replacing it overwrites its contents."
+
+# translator: Label of the button that goes ahead in the sample confirmation dialog.
+"dialogs.confirm.action" = "Replace"
+
+# translator: Title of the sample destructive confirmation dialog.
+"dialogs.danger.title" = "Cancel the build?"
+
+# translator: Main line of the sample destructive confirmation dialog.
+"dialogs.danger.message" = "The build is half done and will have to start again."
+
+# translator: Second line of the sample destructive confirmation dialog.
+"dialogs.danger.detail" = "Files already written stay where they are."
+
+# translator: Label of the button that cancels the build in the sample destructive dialog.
+"dialogs.danger.action" = "Cancel build"
+
+# translator: Title of the sample dialog with a form inside.
+"dialogs.form.title" = "New project"
+
+# translator: Label of the button that creates the project in the sample form dialog.
+"dialogs.form.create" = "Create"
+
+# translator: Label of the file path field in the sample form dialog, which asks where a project goes.
+"dialogs.form.folder" = "Project folder"

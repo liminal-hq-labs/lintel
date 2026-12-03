@@ -90,3 +90,21 @@
 "menus.help" = "مساعدة (&H)"
 
 "menus.help.about" = "حول… (&A)"
+
+"file_picker.browse" = "استعراض…"
+
+"dialogs.about.title" = "عن لينتل"
+
+"dialogs.about.message" = "واجهات قابلة للتخصيص من أداة روست واحدة."
+
+"dialogs.confirm.title" = "استبدال الملف؟"
+
+"dialogs.confirm.message" = "يوجد ملف باسم report.pdf في هذا المجلد."
+
+"dialogs.confirm.action" = "استبدال"
+
+"dialogs.form.title" = "مشروع جديد"
+
+"dialogs.form.create" = "إنشاء"
+
+"dialogs.form.folder" = "مجلد المشروع"

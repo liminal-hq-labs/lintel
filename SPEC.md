@@ -61,16 +61,28 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 - **Clipboard.** `arboard` on X11, and on a Wayland window whenever an X display exists (through Xwayland); `smithay-clipboard` on a Wayland connection with no X display. `LINTEL_CLIPBOARD=x11|wayland` overrides.
 - **Input method.** Allowed while the focused widget takes text; the candidate window follows that widget's box.
 - **Child windows.** A dialog is a top-level window of the dialog type with its own runtime, centred over its parent where the window system lets a client place a window (X11). A modal child makes the shell drop its parent's pointer, key and input method events. winit 0.30 cannot parent windows on Wayland, so the compositor decides where a dialog goes there.
-- **File dialogs.** `rfd` through the XDG desktop portal.
+- **File dialogs.** `rfd`: the XDG desktop portal on Linux, the Win32 common item dialogs on Windows. `dialog_window::pick_in_background` runs one on a thread of its own and calls back with the path.
+- **Dialog windows.** `dialog_window::open` puts an app in a modal child window and reports one answer, or a dismissal if the window closes with none. On Windows the dialog is owned by its parent and the parent is disabled while it is open. A dialog opens with the focus on its default button. Synthetic key presses (a window gaining the focus while a key is held) are not typed.
 - `LINTEL_SHELL_LOG=1` prints the shell's decisions on standard error.
 
 ### Window chrome
 
 Built in `lintel-widgets` (`title_bar`, `window_buttons`, `window_menu`, `status_bar`; decisions UIK-126 to UIK-133). See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window.
 
+### Dialogs and the file picker
+
+Built in `lintel-widgets` (`dialog`, `file_picker`) and `lintel-shell` (`dialog_window`); decisions UIK-160 to UIK-166.
+
+- **Message boxes.** `DialogSpec::info`, `about`, `confirm` and `danger` draw a title bar with only Close, a message, an optional muted detail and buttons at the end, at 420 by 200, 440 by 300, 420 by 220 and 420 by 220 logical pixels. `DialogSpec::custom` frames the app's own content (500 by 420) and takes its buttons from the app.
+- **Answers.** Every way out is one `DialogAnswer`: `Button(id)` or `Dismissed`. `confirmed()` is true only for OK and the action button.
+- **Keys.** Escape dismisses. Enter presses the focused button, or the default button when the focus is on something that ignores Enter. A destructive confirmation defaults to Cancel. Tab wraps among the dialog's own controls; the parent takes no input while a dialog is open.
+- **Names.** The root is an alert dialog (a custom dialog is a dialog), named by its title, described by its message and detail, and modal.
+- **File picker.** A path field and a Browse button in a named group. Browse sends the app a message; the app opens the native chooser. There is no in-app file browser.
+
 ### Progress, log view and toasts
 
 Built in `lintel-widgets` (`progress`, `log_view`, `toast`; decisions UIK-138 to UIK-146). A progress bar is determinate (a fraction) or indeterminate (a segment at a phase the app advances); a phase list shows steps as waiting, current, done or failed. The log view takes a `LogBuffer` the app appends to, draws only the lines in view, follows the tail until scrolled away, selects whole lines and copies them. Toasts are queued by the app, drawn at the bottom end of the window, announced through core's polite live region, and expire on the app's ticks; errors stay until dismissed. Animation and timers are the app's until core has a frame clock.
+
 ### Lists and navigation
 
 Built in `lintel-widgets` (`list`, `selection`, `filter`, `tabs`, `sidebar`, `scroll`; decisions UIK-149 to UIK-159). See [docs/lists.md](docs/lists.md). One list widget draws, scrolls and describes every row, so 10,000 rows cost what a screenful does; it selects one row, several (Shift and Ctrl ranges) or ticks rows, finds by typed prefix, and shows a tree when rows carry a depth. Tabs have a 2 px accent underline, the sidebar is 220 px with step states, and the scroll view scrolls from the keyboard. The app owns the selection, the filter text, what is expanded and which tab or step is chosen.

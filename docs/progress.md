@@ -2,6 +2,24 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Dialogs and file picker (WP-UIK-13)
+
+### Done
+
+- `dialog.rs`, `file_picker.rs` and `dialog_window.rs` (UIK-160 to UIK-166): information, About, confirmation and destructive confirmation dialogs and a frame for form dialogs; a path field with Browse; modal dialog windows with one answer each, the focus on the default button, the owner window and a disabled parent on Windows, and `rfd` file dialogs on a thread of their own.
+- Tests: 18 in `lintel-test/tests/dialogs.rs` with PNG goldens at 1x and 2x (three themes, `ar-XB` and `ar` mirrored), accessibility goldens, Escape, Enter, Tab-wrap and click answers; 4 unit tests in `dialog_window.rs`; `scripts/shell-linux/dialog.sh` (16 checks with real input in headless mutter, `LINTEL_X11_TEST=1`).
+- Fixed in the shell: synthetic key presses are not typed (UIK-164), so Enter on a dialog's OK no longer presses the parent's focused button.
+- Windows: `cargo check` and `clippy` on `x86_64-pc-windows-msvc`; and the Windows 11 VM run (`scripts/windows/dialogs-check.ps1`): the dialog opens owned by its parent, the parent is `WS_DISABLED` while it is open and enabled after Enter, and the answers arrive.
+
+### Not verified
+
+- The Windows parent ignoring a click and the Tab wrap, Narrator and Orca, a chooser opened through a real portal or the Win32 dialogs, the chooser being modal to one window (it has no parent yet), a Wayland session.
+
+### Next
+
+- Core follow-up: a way to set the first focus (UIK-165), and a description line in `a11y::dump` so the goldens cover the dialog's description.
+- WP-UIK-14 shows the dialogs on gallery pages.
+
 ## 2026-12-03 — Progress, log view and toasts (WP-UIK-12)
 
 ### Done
