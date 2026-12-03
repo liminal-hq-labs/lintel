@@ -1,0 +1,12 @@
+# The repository's own tooling, run as `cargo xtask <command>`.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "xtask"
+version = "0.0.0"
+description = "Repository checks for Lintel"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true

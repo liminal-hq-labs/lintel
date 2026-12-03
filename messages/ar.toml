@@ -1,0 +1,16 @@
+# A small Arabic catalogue. It exercises Arabic's six plural forms; a native speaker has not
+# reviewed it, so it is a test sample and not a shipped translation.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+"common.ok" = "موافق"
+
+"common.cancel" = "إلغاء"
+
+"files.count.zero" = "لا ملفات"
+"files.count.one" = "ملف واحد"
+"files.count.two" = "ملفان"
+"files.count.few" = "{count} ملفات"
+"files.count.many" = "{count} ملفًا"
+"files.count.other" = "{count} ملف"

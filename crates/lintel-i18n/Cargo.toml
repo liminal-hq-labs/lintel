@@ -1,0 +1,18 @@
+# The message catalogue: compile-time keys, run-time locales and pseudo-locales.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-i18n"
+version = "0.0.0"
+description = "Message catalogue for the Lintel UI toolkit"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+# Plural rules come from the ICU4X family, which parley (Lintel's text layout) shares.
+icu_locale_core = "=2.4.0"
+icu_plurals = "=2.4.0"

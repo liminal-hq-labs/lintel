@@ -1,0 +1,29 @@
+# The source message catalogue (Canadian English). Every other locale falls back to this one.
+#
+# Keys are quoted `area.thing`; a value is plain text with `{name}` tokens. A plural is a `.one`
+# and an `.other` entry (more forms are allowed in other locales). Every entry carries a
+# `# translator:` comment directly above it.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+# translator: Label of a button that accepts a dialog.
+"common.ok" = "OK"
+
+# translator: Label of a button that dismisses a dialog without changing anything.
+"common.cancel" = "Cancel"
+
+# translator: Accessible name of a button that closes a window or dialog.
+"common.close" = "Close"
+
+# translator: A greeting. {name} is a person's name.
+"greeting" = "Hello, {name}."
+
+# translator: A confirmation question. {name} is the name of a file or folder.
+"question.delete" = "Delete {name}?"
+
+# translator: Count of files, singular. {count} is always 1 in English; other languages may use it for more numbers.
+"files.count.one" = "{count} file"
+
+# translator: Count of files, plural. {count} is a whole number.
+"files.count.other" = "{count} files"
