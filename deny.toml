@@ -1,0 +1,36 @@
+# cargo-deny: the dependency licence allowlist, and where crates may come from.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+# Run with `cargo deny check licenses bans sources`. Advisories need the network and are left to
+# a scheduled run.
+
+[graph]
+all-features = true
+
+[licenses]
+# Apache-2.0, MIT, BSD-3-Clause, OFL-1.1, Unicode-3.0 and Zlib. Raising this list is a recorded
+# decision (docs/decisions.md, UIK-19).
+allow = [
+	"Apache-2.0",
+	"MIT",
+	"BSD-3-Clause",
+	"OFL-1.1",
+	"Unicode-3.0",
+	"Zlib",
+]
+confidence-threshold = 0.9
+# The list is the policy, so entries that no current dependency needs are not a warning.
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace members depend on each other by path.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

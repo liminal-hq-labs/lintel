@@ -1,0 +1,32 @@
+# The Lintel demo gallery: every widget, every theme, every locale.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-gallery"
+version = "0.0.0"
+description = "The Lintel demo gallery: every widget, every theme, every locale"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "lintel-gallery"
+path = "src/main.rs"
+
+[features]
+# The same switch as `lintel-render`: turn off default features for a CPU-only build.
+default = ["gpu"]
+gpu = ["lintel-render/gpu", "lintel-shell/gpu"]
+
+[dependencies]
+lintel-tokens = { path = "../../crates/lintel-tokens" }
+lintel-i18n = { path = "../../crates/lintel-i18n" }
+lintel-core = { path = "../../crates/lintel-core" }
+lintel-widgets = { path = "../../crates/lintel-widgets" }
+lintel-render = { path = "../../crates/lintel-render", default-features = false }
+lintel-shell = { path = "../../crates/lintel-shell", default-features = false }

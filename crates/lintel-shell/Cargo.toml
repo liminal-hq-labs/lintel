@@ -1,0 +1,25 @@
+# The platform shell for Lintel: windows, input, clipboard and appearance.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-shell"
+version = "0.0.0"
+description = "The platform shell for Lintel: windows, input, clipboard and appearance"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Passed to `lintel-render`: turn off default features for a CPU-only build.
+default = ["gpu"]
+gpu = ["lintel-render/gpu"]
+
+[dependencies]
+lintel-tokens = { path = "../lintel-tokens" }
+lintel-core = { path = "../lintel-core" }
+lintel-render = { path = "../lintel-render", default-features = false }

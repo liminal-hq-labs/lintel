@@ -101,6 +101,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "lintel-core"
+version = "0.0.0"
+dependencies = [
+ "lintel-i18n",
+ "lintel-scene",
+ "lintel-tokens",
+]
+
+[[package]]
+name = "lintel-gallery"
+version = "0.0.0"
+dependencies = [
+ "lintel-core",
+ "lintel-i18n",
+ "lintel-render",
+ "lintel-shell",
+ "lintel-tokens",
+ "lintel-widgets",
+]
+
+[[package]]
 name = "lintel-i18n"
 version = "0.0.0"
 dependencies = [
@@ -109,11 +130,62 @@ dependencies = [
 ]
 
 [[package]]
+name = "lintel-render"
+version = "0.0.0"
+dependencies = [
+ "lintel-scene",
+]
+
+[[package]]
+name = "lintel-scene"
+version = "0.0.0"
+
+[[package]]
+name = "lintel-shell"
+version = "0.0.0"
+dependencies = [
+ "lintel-core",
+ "lintel-render",
+ "lintel-tokens",
+]
+
+[[package]]
+name = "lintel-test"
+version = "0.0.0"
+dependencies = [
+ "lintel-core",
+ "lintel-i18n",
+ "lintel-render",
+ "lintel-scene",
+ "lintel-text",
+ "lintel-tokens",
+ "lintel-widgets",
+]
+
+[[package]]
+name = "lintel-text"
+version = "0.0.0"
+dependencies = [
+ "lintel-scene",
+]
+
+[[package]]
 name = "lintel-tokens"
 version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "lintel-widgets"
+version = "0.0.0"
+dependencies = [
+ "lintel-core",
+ "lintel-i18n",
+ "lintel-scene",
+ "lintel-text",
+ "lintel-tokens",
 ]
 
 [[package]]
