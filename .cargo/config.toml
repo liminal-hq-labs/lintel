@@ -1,0 +1,7 @@
+# Cargo aliases: `cargo xtask <command>` runs the repository's own tooling.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[alias]
+xtask = "run --quiet --package xtask --"
