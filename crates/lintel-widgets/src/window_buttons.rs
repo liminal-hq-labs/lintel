@@ -495,10 +495,12 @@ struct WindowButton<Msg> {
 }
 
 impl<Msg> WindowButton<Msg> {
-	fn name(&self) -> UiText {
+	/// The accessible name. The maximise button says Restore when the window is maximised, which
+	/// core reports (`maximised` is a hint that still counts, for a host that sends no events).
+	fn name(&self, window_maximised: bool) -> UiText {
 		match self.kind {
 			Kind::Minimise => t(msg::WINDOW_MINIMISE),
-			Kind::Maximise if self.state.maximised => t(msg::WINDOW_RESTORE),
+			Kind::Maximise if self.state.maximised || window_maximised => t(msg::WINDOW_RESTORE),
 			Kind::Maximise => t(msg::WINDOW_MAXIMISE),
 			Kind::Close => t(msg::COMMON_CLOSE),
 			Kind::KeepAbove => t(msg::WINDOW_ALWAYS_ON_TOP),
@@ -640,9 +642,9 @@ impl<Msg: Clone + 'static> Widget<Msg> for WindowButton<Msg> {
 		}
 	}
 
-	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {
+	fn access(&self, cx: &AccessCx<'_>) -> Option<Access> {
 		let mut node = Node::new(Role::Button);
-		node.set_label(self.name().resolve());
+		node.set_label(self.name(cx.window().maximised).resolve());
 		node.add_action(Action::Click);
 		if self.kind == Kind::KeepAbove {
 			node.set_toggled(if self.state.always_on_top {

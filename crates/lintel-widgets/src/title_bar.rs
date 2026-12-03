@@ -56,9 +56,6 @@ pub const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 /// How far apart two clicks may be, in logical pixels, and still be a double click.
 pub const DOUBLE_CLICK_SLOP: f64 = 6.0;
 
-/// The width of the fade at the edge of a title that is too long, in logical pixels.
-const FADE_WIDTH: f64 = 16.0;
-
 /// Where the title sits.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum TitleAlign {
@@ -123,6 +120,50 @@ impl TitleText {
 	}
 }
 
+/// How many ems of the title must fit beside a subtitle for the subtitle to stay.
+const MIN_TITLE_EMS: f64 = 6.0;
+
+/// `text` shortened at a character to fit `max_width` with an ellipsis after it, and its width. A
+/// text that fits comes back whole.
+fn ellipsise(
+	cx: &PaintCx<'_>,
+	text: &str,
+	style: &lintel_core::text_measure::TextStyle,
+	max_width: f64,
+) -> (String, f64) {
+	let width_of = |candidate: &str| cx.measure_text(candidate, style, None).width;
+	let whole = width_of(text);
+	if whole <= max_width {
+		return (text.to_string(), whole);
+	}
+	let ends: Vec<usize> = text
+		.char_indices()
+		.map(|(at, ch)| at + ch.len_utf8())
+		.collect();
+	// The most characters that still fit with the ellipsis: widths only grow with length.
+	let (mut low, mut high) = (0, ends.len());
+	while low < high {
+		let middle = (low + high).div_ceil(2);
+		let candidate = format!("{}{ELLIPSIS}", text[..ends[middle - 1]].trim_end());
+		if width_of(&candidate) <= max_width {
+			low = middle;
+		} else {
+			high = middle - 1;
+		}
+	}
+	let kept = if low == 0 {
+		""
+	} else {
+		text[..ends[low - 1]].trim_end()
+	};
+	let shortened = format!("{kept}{ELLIPSIS}");
+	let width = width_of(&shortened);
+	(shortened, width)
+}
+
+/// The mark that ends a shortened title.
+const ELLIPSIS: &str = "…"; // check-i18n: allow
+
 impl<Msg: 'static> Widget<Msg> for TitleText {
 	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
 		let title_style = cx.text_style("ui-base");
@@ -150,15 +191,36 @@ impl<Msg: 'static> Widget<Msg> for TitleText {
 			(f64::from(title), f64::from(subtitle))
 		};
 		let gap = TitleText::gap(cx.theme());
+		let title_style = cx.text_style("ui-base");
+		let subtitle_style = cx.text_style("ui-sm");
 		let total = if self.subtitle.is_some() {
 			title_width + gap + subtitle_width
 		} else {
 			title_width
 		};
 		let fits = total <= rect.width();
+		// What is drawn. A text that does not fit is cut at a character and ends in an ellipsis;
+		// the subtitle goes first, and stays only while the title keeps room for a few
+		// characters beside it.
+		let mut title = self.title.resolve().to_string();
+		let mut title_width = title_width;
+		let mut subtitle = self.subtitle.as_ref().map(|subtitle| subtitle.resolve());
+		if !fits {
+			let beside = rect.width() - gap - subtitle_width;
+			if subtitle.is_some() && beside >= f64::from(title_style.size) * MIN_TITLE_EMS {
+				(title, title_width) = ellipsise(cx, &title, &title_style, beside);
+			} else {
+				subtitle = None;
+				(title, title_width) = ellipsise(cx, &title, &title_style, rect.width());
+			}
+		}
+		let total = match &subtitle {
+			Some(_) => title_width + gap + subtitle_width,
+			None => title_width,
+		};
 		// Where the text starts, as a distance in from the leading edge.
-		let lead = if fits && self.align == TitleAlign::Center {
-			(rect.width() - total) / 2.0
+		let lead = if self.align == TitleAlign::Center {
+			((rect.width() - total) / 2.0).max(0.0)
 		} else {
 			0.0
 		};
@@ -179,55 +241,21 @@ impl<Msg: 'static> Widget<Msg> for TitleText {
 				(chrome.text_muted, chrome.text_muted)
 			}
 		};
-		if !fits {
-			cx.push_clip(Shape::Rect(rect));
-		}
-		let title_style = cx.text_style("ui-base");
 		cx.draw_text(
-			&self.title.resolve(),
+			&title,
 			&title_style,
 			span(lead, title_width),
 			title_colour,
 			TextAlign::Start,
 		);
-		if let Some(subtitle) = &self.subtitle {
-			let style = cx.text_style("ui-sm");
+		if let Some(subtitle) = subtitle {
 			cx.draw_text(
-				&subtitle.resolve(),
-				&style,
+				&subtitle,
+				&subtitle_style,
 				span(lead + title_width + gap, subtitle_width),
 				subtitle_colour,
 				TextAlign::Start,
 			);
-		}
-		if !fits {
-			cx.pop_clip();
-			// A text that does not fit fades out at its trailing edge, over the bar's own ground.
-			let ground = if focused {
-				cx.theme().chrome.bg_chrome
-			} else {
-				cx.theme().chrome.bg_chrome_unfocused
-			};
-			let strips = 8;
-			let strip = FADE_WIDTH / f64::from(strips);
-			for step in 0..strips {
-				let alpha = (f64::from(step + 1) / f64::from(strips)).powf(1.5);
-				let from = f64::from(step) * strip;
-				// The strongest strip is at the trailing edge: the right, or the left when mirrored.
-				let (x0, x1) = if rtl {
-					(
-						rect.x0 + FADE_WIDTH - from - strip,
-						rect.x0 + FADE_WIDTH - from,
-					)
-				} else {
-					(
-						rect.x1 - FADE_WIDTH + from,
-						rect.x1 - FADE_WIDTH + from + strip,
-					)
-				};
-				let area = Rect::new(x0, rect.y0, x1, rect.y1);
-				cx.fill(Shape::Rect(area), ground.with_opacity(alpha as f32));
-			}
 		}
 	}
 
@@ -515,7 +543,8 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 	}
 
 	/// Whether the window is maximised, for the maximise button's accessible name (Maximise or
-	/// Restore). The buttons' icons follow the window's own state and need no hint.
+	/// Restore). A hint only: the buttons read the window's own state from core, and so do their
+	/// icons, so an app that sends core the shell's window events needs none.
 	pub fn maximised(mut self, maximised: bool) -> Self {
 		self.state.maximised = maximised;
 		self

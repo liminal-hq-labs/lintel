@@ -142,6 +142,7 @@ fn collect<Msg: 'static>(
 		direction: inputs.world.direction,
 		state: inputs.state,
 		scale: inputs.scale,
+		window: inputs.ui.window,
 	};
 	let Some(Access {
 		node: mut out,

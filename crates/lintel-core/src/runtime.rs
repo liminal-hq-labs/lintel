@@ -479,12 +479,14 @@ impl<A: App> Runtime<A> {
 						self.ui.pressed = None;
 					}
 					self.dirty.paint = true;
+					self.dirty.access = true;
 				}
 			}
 			Event::WindowMaximised(maximised) => {
 				if self.ui.window.maximised != maximised {
 					self.ui.window.maximised = maximised;
 					self.dirty.paint = true;
+					self.dirty.access = true;
 				}
 			}
 		}

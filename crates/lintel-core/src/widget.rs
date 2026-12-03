@@ -173,6 +173,14 @@ impl PaintCx<'_> {
 		text_style(self.theme, token, self.direction)
 	}
 
+	/// The size of `text` in `style`, wrapped at `max_width` when there is one: what
+	/// [`MeasureCx::measure_text`] answers while painting, so a widget can fit or shorten text to the
+	/// box it was given (an ellipsis) without having measured it in layout.
+	pub fn measure_text(&self, text: &str, style: &TextStyle, max_width: Option<f32>) -> Size {
+		let (width, height) = self.text.measure_styled(text, style, max_width);
+		Size::new(f64::from(width), f64::from(height))
+	}
+
 	/// Fills a shape with a token colour.
 	pub fn fill(&mut self, shape: impl Into<Shape>, colour: Rgba) {
 		self.list.fill(shape, brush(colour));
@@ -434,6 +442,7 @@ pub struct AccessCx<'a> {
 	pub(crate) direction: Direction,
 	pub(crate) state: &'a StateMap,
 	pub(crate) scale: f64,
+	pub(crate) window: WindowState,
 }
 
 impl AccessCx<'_> {
@@ -470,6 +479,12 @@ impl AccessCx<'_> {
 	/// The reading direction.
 	pub fn direction(&self) -> Direction {
 		self.direction
+	}
+
+	/// The window's own state (focused, maximised, as the shell last reported it), so a widget
+	/// can name itself by it: the maximise button reads "Restore" while the window is maximised.
+	pub fn window(&self) -> WindowState {
+		self.window
 	}
 
 	/// This widget's remembered state of type `T`, if it has any yet.

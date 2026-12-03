@@ -281,6 +281,27 @@ fn a_title_and_subtitle_and_a_title_too_long_to_fit() {
 	long.size = (320.0, 128.0);
 	let mut ui = harness(long, ThemeId::Afterglow);
 	ui.assert_png("chrome/gnome/overflow", 1.0);
+	// The title is cut at a character and ends in an ellipsis, not clipped and faded: no glyph run
+	// carries the whole title, and one ends in the ellipsis.
+	let whole =
+		"A title that is much too long to fit between the window buttons of a narrow window";
+	let ends: Vec<usize> = glyph_run_ends(&ui.display_list());
+	assert!(!ends.contains(&whole.len()), "the whole title was drawn");
+	assert!(
+		ends.iter().any(|end| (10..whole.len()).contains(end)),
+		"a shortened title was drawn: {ends:?}"
+	);
+}
+
+/// Where the text of each glyph run in `list` ends, in bytes.
+fn glyph_run_ends(list: &lintel_scene::DisplayList) -> Vec<usize> {
+	list.items()
+		.iter()
+		.filter_map(|item| match item {
+			lintel_scene::Item::Glyphs(run) => Some(run.text_range.end),
+			_ => None,
+		})
+		.collect()
 }
 
 #[test]
@@ -468,6 +489,21 @@ fn the_maximise_button_reads_restore_once_the_app_says_the_window_is_maximised()
 	let mut ui = harness(app, ThemeId::Afterglow);
 	assert!(ui.names().contains(&"Restore".to_string()));
 	assert!(!ui.names().contains(&"Maximise".to_string()));
+}
+
+#[test]
+fn the_maximise_button_follows_the_window_with_no_hint_from_the_app() {
+	let mut ui = harness(Demo::new(ControlsStyle::Gnome), ThemeId::Afterglow);
+	assert!(ui.names().contains(&"Maximise".to_string()));
+	ui.window_maximised(true);
+	assert!(
+		ui.names().contains(&"Restore".to_string()),
+		"{:?}",
+		ui.names()
+	);
+	assert!(!ui.names().contains(&"Maximise".to_string()));
+	ui.window_maximised(false);
+	assert!(ui.names().contains(&"Maximise".to_string()));
 }
 
 #[test]
