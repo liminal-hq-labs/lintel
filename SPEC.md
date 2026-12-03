@@ -1,0 +1,103 @@
+# Lintel specification
+
+The source of truth for Lintel's behaviour. A change that alters behaviour updates this file in the same change. Sections marked "Not built yet" describe the contract the work packages build to.
+
+## Purpose
+
+Liminal HQ's apps are Tauri and React today. Lintel is a native Rust toolkit for small desktop apps in the Liminal HQ style, so an app such as the ReactOS remix builder can ship as one native binary with the shared chrome, deterministic tests and a screen-reader tree, on Linux and Windows from the same code.
+
+## Users and scenarios
+
+- An app author builds an Elm-style app (`update` and `view`) from Lintel's widgets and gets the title bar, menus, theme and locale handling for free.
+- A tester renders any gallery page headless on the CPU backend and compares it with a committed PNG, byte for byte, at 1x and 2x.
+- A user on a machine with no usable GPU gets the CPU backend automatically, with one log line saying why.
+- A user of a screen reader tabs through every window and hears each control's name and state.
+- A translator reads one catalogue file and sees every string, with a note for each.
+
+## Non-goals
+
+- macOS in v0. When it comes, native traffic lights sit in their platform position in the real app; illustrated art never shows them.
+- Web, mobile and touch.
+- Rich text, multi-line text editing (except the log view) and high-contrast themes in v0.
+- Publishing to crates.io. The Studio stays React and Tauri in v0.
+- A third GL-only backend (vello_hybrid) in v0.
+
+## Components
+
+| Crate | Role |
+| --- | --- |
+| `lintel-tokens` | Resolved themes and semantic roles from the vendored design-system export |
+| `lintel-i18n` | `t()`, `tn()` and `UiText`, generated keys and pseudo-locales |
+| `lintel-scene` | The display list: shapes, text runs, images, clips and layers |
+| `lintel-text` | parley and fontique behind core's `TextMeasure` trait, with the bundled fonts |
+| `lintel-core` | The app loop, element tree, events, focus, layout (taffy) and AccessKit tree |
+| `lintel-render` | The `Backend` trait with a CPU backend and a GPU backend, and the backend choice |
+| `lintel-widgets` | The widgets and the window chrome |
+| `lintel-shell` | The `Platform` trait with a Linux half and a Windows half |
+| `lintel-test` | The headless harness |
+| `apps/gallery` | The demo gallery and the source of evidence shots |
+
+Dependency rule: everything except `lintel-shell` has no platform dependency. `lintel-render`'s `gpu` feature is on by default; `--no-default-features` gives a CPU-only build.
+
+## Behaviour
+
+### App model (not built yet)
+
+An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Element<Msg>`. The view is rebuilt after each message. Widget state (focus, caret, scroll, open menus) is kept in core, keyed by path and an optional `.key()`. `Proxy<Msg>` is a cloneable sender any thread can post through.
+
+### Rendering (not built yet)
+
+- Core paints into a display list. Both backends draw the same list, so there is one paint path.
+- `auto` is the default renderer choice: a low-power hardware adapter if vello starts on it, otherwise the CPU backend. Software adapters (lavapipe, llvmpipe, WARP) count as no GPU under `auto`. `LINTEL_RENDERER=auto|gpu|cpu` or `--renderer` overrides it, and `gpu` accepts a software adapter, which is how CI tests the GPU path.
+- A lost GPU device switches to the CPU backend and redraws.
+- Committed goldens are CPU f32 PNGs. GPU output is never committed; it is compared with the CPU goldens by the parity metric.
+
+### Window chrome (not built yet)
+
+See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window.
+
+### Text and locales (not built yet)
+
+Every visible string comes from the catalogue. The gallery renders en-CA, en-XA (accented, 30% longer, bracketed) and ar-XB (right to left). Text is shaped by parley with the bundled fonts; no system font lookup by default.
+
+### Accessibility (not built yet)
+
+Every interactive widget exposes an AccessKit role, name, state and actions. Everything works without a mouse, and focus is always a visible 2 px accent ring. See [docs/accessibility.md](docs/accessibility.md).
+
+## Interfaces
+
+- `Backend` (in `lintel-render`): `kind`, `describe` and `render(&DisplayList, Target)`.
+- `Platform` (in `lintel-shell`): `kind` and `appearance`, with `Appearance { scheme, reduced_motion, text_scale }`.
+- `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
+- `cargo xtask check-i18n`, `check-tokens` and `size`: the repository's checks.
+- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`: environment variables.
+
+## Settings and defaults
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Theme | `afterglow`, following the system's light or dark setting to `afterglow-light` | Other themes: `afterglow-dark`, `afterglow-classic` |
+| Base font size | 13 px | Inter body, Space Grotesk headings, JetBrains Mono code |
+| Renderer | `auto` | `LINTEL_RENDERER` or `--renderer` |
+| Window controls style | `gnome` on Linux (or the desktop's own layout), `win11` on Windows | |
+| Window radius | 12 px on Linux, the OS's rounding on Windows 11 | `window-radius` role |
+| Locale | the system's, falling back to en-CA | |
+
+## Security and privacy
+
+Lintel reads the system's appearance settings and the clipboard on request, opens native file dialogs and talks to no network. It collects nothing.
+
+## Limits
+
+| Budget | Value |
+| --- | --- |
+| Gallery release binary, GPU and CPU | Spike measurement plus 25%, ceiling 24 MB |
+| Gallery release binary, CPU only | Ceiling 12 MB |
+| Cold start to first frame | 250 ms on CPU, 300 ms on GPU |
+| Full redraw at 1280 × 800, CPU | p95 8 ms at 1x, 16 ms at 2x |
+| Full redraw at 1280 × 800, GPU | p95 4 ms at 1x, 8 ms at 2x |
+| Idle | No redraws when nothing animates; RSS 100 MB or less |
+| CI wall time | 10 minutes |
+| Platforms | Linux (Wayland and X11); Windows 10 1809 and Windows 11 |
+
+Raising a budget is a recorded decision with the measured cost.

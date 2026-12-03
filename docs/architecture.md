@@ -1,0 +1,58 @@
+# Architecture
+
+## Crates and the dependency rule
+
+```text
+lintel-tokens   lintel-i18n   lintel-scene
+        \            |            |
+         +--------- lintel-core --+------ lintel-text (implements core's TextMeasure)
+                       |
+                lintel-widgets            lintel-render (scene -> cpu | gpu)
+                       |                        |
+                  lintel-test  <----------------+          lintel-shell (winit, OS)
+                                                                 |
+                                                         apps/gallery
+```
+
+- `lintel-tokens`, `lintel-i18n`, `lintel-scene`, `lintel-text` and `lintel-core` have no platform dependency: no winit, wgpu, softbuffer or OS crate.
+- Only `lintel-shell` touches the OS window. It hands `lintel-render` a raw window handle for presenting.
+- `lintel-render`'s `gpu` feature (on by default) pulls in wgpu and vello. `--no-default-features` gives a CPU-only build. `lintel-shell` and the gallery pass the feature through.
+- `lintel-test` depends on everything except `lintel-shell`, so every widget test runs headless.
+
+## App model
+
+Elm style: an app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Element<Msg>`. The view is rebuilt after each message. Widget state (focus, caret, scroll, open menus) is kept in core, keyed by path and an optional `.key()`. `Proxy<Msg>` is a cloneable sender any thread can post through, over winit's `EventLoopProxy`. Small trees make a full rebuild cheap.
+
+## Layout
+
+Taffy behind core's own `Row`, `Column`, `Stack`, `Grid`, `Scroll` and `Spacer`. Padding and gap take token names, not pixels. Right-to-left mirrors `Row` and alignment.
+
+## Rendering
+
+One display list (`lintel-scene`, on kurbo and peniko), two backends behind the `Backend` trait.
+
+- **CPU** (`cpu`): vello_cpu, presented through softbuffer. On screen it may use the fast u8 pipeline. Goldens always use the f32 pipeline, single-threaded, at the baseline SIMD level.
+- **GPU** (`gpu`): vello on wgpu, rendered to a texture and blitted to the window surface. Linux tries Vulkan then GL; Windows tries DX12, Vulkan then GL. vello needs compute shaders, so a GL-only adapter fails set-up and `auto` falls to the CPU.
+- **Shared:** shadows are nine-slice images, blurred once per theme load on the CPU and drawn as images by both backends. Glyph outlines come from the same bundled fonts on both paths.
+
+### Choosing a backend
+
+`auto` is the default:
+
+1. Request a wgpu adapter with `PowerPreference::LowPower`.
+2. Reject it if there is none, if its device type is `Cpu` (lavapipe, llvmpipe, WARP), or if vello's set-up fails.
+3. On any rejection, use the CPU backend and log one line saying why.
+
+If the GPU device is lost at run time, Lintel switches to the CPU backend, redraws and logs it. `LINTEL_RENDERER=auto|gpu|cpu` or `--renderer` overrides the choice, and `gpu` accepts a software adapter. wgpu's `WGPU_BACKEND` and `WGPU_ADAPTER_NAME` are honoured. Pick the adapter in our own code: a name that matches nothing is "no usable GPU", never a panic. The chosen backend and adapter go in the log and are available to an app's About dialog.
+
+## Popups and windows
+
+Menus, dropdowns, tooltips and toasts draw inside the window, clipped to it, because winit has no `xdg_popup`. Dialogs are child windows: parented, centred and modal by disabling the parent.
+
+## The shell seam
+
+`lintel-shell` has cross-platform modules (`app`, `window`, `proxy`, `clipboard`, `ime`, `child`) over the `Platform` trait. `src/linux/**` and `src/windows/**` implement it and are compiled only on their own operating system, so two builders can work on them at once.
+
+## Icons
+
+16 px stroke paths ported from the chrome's `icons.tsx` (viewBox 16, 1.25 stroke, round caps). Their SVG masters live in `assets/icons/`; everything raster is rendered down from an SVG master by script.

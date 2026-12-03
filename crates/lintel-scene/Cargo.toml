@@ -1,0 +1,17 @@
+# The display list both Lintel renderers draw.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-scene"
+version = "0.0.0"
+description = "The display list both Lintel renderers draw"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

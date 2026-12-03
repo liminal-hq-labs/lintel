@@ -1,0 +1,23 @@
+# The CPU and GPU backends that draw a Lintel display list.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-render"
+version = "0.0.0"
+description = "The CPU and GPU backends that draw a Lintel display list"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The GPU backend (vello on wgpu). Turn off default features for a CPU-only build.
+default = ["gpu"]
+gpu = []
+
+[dependencies]
+lintel-scene = { path = "../lintel-scene" }

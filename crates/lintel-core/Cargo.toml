@@ -1,0 +1,20 @@
+# Widget tree, app loop, events, focus and layout for Lintel.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-core"
+version = "0.0.0"
+description = "Widget tree, app loop, events, focus and layout for Lintel"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lintel-tokens = { path = "../lintel-tokens" }
+lintel-i18n = { path = "../lintel-i18n" }
+lintel-scene = { path = "../lintel-scene" }

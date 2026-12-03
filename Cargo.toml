@@ -6,8 +6,16 @@
 [workspace]
 resolver = "3"
 members = [
+	"apps/gallery",
+	"crates/lintel-core",
 	"crates/lintel-i18n",
+	"crates/lintel-render",
+	"crates/lintel-scene",
+	"crates/lintel-shell",
+	"crates/lintel-test",
+	"crates/lintel-text",
 	"crates/lintel-tokens",
+	"crates/lintel-widgets",
 	"xtask",
 ]
 
@@ -15,3 +23,19 @@ members = [
 edition = "2024"
 license = "Apache-2.0 OR MIT"
 publish = false
+rust-version = "1.98"
+
+# New crates opt in with `[lints] workspace = true`. 0.x dependencies are pinned with `=` when they
+# arrive, so a minor release never changes pixels under the goldens.
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1

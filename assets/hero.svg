@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Lintel hero banner: a doorway with a lintel beam over it and Afterglow classic's gold light inside.
+
+	(c) Copyright 2026 Liminal HQ, Scott Morris
+	SPDX-License-Identifier: Apache-2.0 OR MIT
+
+	Palette: Afterglow classic, the navy #121741, cream #fff3de and gold #e89930 of the boot screen,
+	so the repository reads apart from the other Labs banners. Rules from the template still hold:
+	1200 x 320 viewBox, SMIL only, .motion and .static pairs for reduced motion, data-loop on the
+	root and animations whose dur divides it. Check every change with scripts/check-banner.sh and
+	its shots option, and look at the frames.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="hero-title hero-desc" data-loop="9">
+	<title id="hero-title">Lintel</title>
+	<desc id="hero-desc">Lintel: a Rust UI toolkit for Liminal HQ apps. A Liminal HQ Labs experiment. An animated banner shows a doorway under a lintel beam, with a warm gold light glowing inside it, on a navy background.</desc>
+
+	<style>
+		.ui { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Adwaita Sans', Inter, sans-serif; }
+		.mono { font-family: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace; }
+		.bg-a { stop-color: #1f2554; }
+		.bg-b { stop-color: #121741; }
+		.edge { fill: none; stroke: #2e3670; }
+		.static { display: none; }
+		@media (prefers-color-scheme: dark) {
+			.bg-a { stop-color: #181d4a; }
+			.bg-b { stop-color: #0c102e; }
+			.edge { stroke: #232a5c; }
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.motion { display: none; }
+			.static { display: inline; }
+		}
+	</style>
+
+	<defs>
+		<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+			<stop class="bg-a" offset="0"/>
+			<stop class="bg-b" offset="1"/>
+		</linearGradient>
+		<linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="0">
+			<stop offset="0" stop-color="#fff3de"/>
+			<stop offset="0.6" stop-color="#fff3de"/>
+			<stop offset="1" stop-color="#e89930"/>
+		</linearGradient>
+		<linearGradient id="light" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#e89930" stop-opacity="0.55"/>
+			<stop offset="1" stop-color="#fff3de" stop-opacity="0.95"/>
+		</linearGradient>
+		<linearGradient id="spill" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#e89930" stop-opacity="0.38"/>
+			<stop offset="1" stop-color="#e89930" stop-opacity="0"/>
+		</linearGradient>
+		<radialGradient id="wash">
+			<stop offset="0" stop-color="#42396c" stop-opacity="0.55"/>
+			<stop offset="1" stop-color="#42396c" stop-opacity="0"/>
+		</radialGradient>
+		<filter id="haze" x="-60%" y="-60%" width="220%" height="220%">
+			<feGaussianBlur stdDeviation="20"/>
+		</filter>
+		<clipPath id="frame"><rect width="1200" height="320" rx="18"/></clipPath>
+	</defs>
+
+	<g clip-path="url(#frame)">
+		<rect data-bg="" width="1200" height="320" fill="url(#bg)"/>
+		<circle cx="70" cy="330" r="260" fill="url(#wash)"/>
+
+		<!-- Left: title, description, status chip -->
+		<!-- hero-text:start (system font; outline it for the final wordmark) -->
+		<text class="ui" x="56" y="128" font-size="60" font-weight="800" letter-spacing="-1" fill="url(#wordmark)">Lintel</text>
+		<!-- hero-text:end -->
+		<text class="ui" x="56" y="172" font-size="18" font-weight="500" fill="#fff3de">A Rust UI toolkit for Liminal HQ apps</text>
+		<g class="ui" font-size="13" font-weight="600" fill="#fff3de">
+			<rect id="chip-status" data-box="" x="56" y="200" width="134" height="28" rx="14" fill="#e89930" fill-opacity="0.1" stroke="#e89930" stroke-opacity="0.55"/>
+			<circle class="motion" cx="74" cy="214" r="4" fill="#e89930">
+				<animate attributeName="opacity" dur="3s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1" values="1;0.35;1"/>
+			</circle>
+			<circle class="static" cx="74" cy="214" r="4" fill="#e89930"/>
+			<text data-for="chip-status" x="86" y="219">experimental</text>
+		</g>
+		<text class="mono" x="56" y="266" font-size="12" fill="#b9b4d6">Liminal HQ Labs</text>
+
+		<!-- Right: a doorway, its lintel beam and the light inside -->
+		<rect x="860" y="257" width="300" height="2" fill="#fff3de" opacity="0.35"/>
+		<g class="motion">
+			<ellipse cx="1010" cy="200" rx="80" ry="60" fill="#e89930" opacity="0.22" filter="url(#haze)">
+				<animate attributeName="opacity" dur="4.5s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1" values="0.16;0.34;0.16"/>
+			</ellipse>
+		</g>
+		<ellipse class="static" cx="1010" cy="200" rx="80" ry="60" fill="#e89930" opacity="0.26" filter="url(#haze)"/>
+		<path d="M974 257H1046L1100 296H920Z" fill="url(#spill)"/>
+		<rect x="974" y="124" width="72" height="133" fill="url(#light)"/>
+		<g class="motion">
+			<rect x="974" y="124" width="72" height="133" fill="#fff3de" opacity="0">
+				<animate attributeName="opacity" dur="9s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1" values="0;0.22;0"/>
+			</rect>
+		</g>
+		<rect x="942" y="124" width="32" height="133" fill="#42396c" stroke="#fff3de" stroke-opacity="0.45" stroke-width="2"/>
+		<rect x="1046" y="124" width="32" height="133" fill="#42396c" stroke="#fff3de" stroke-opacity="0.45" stroke-width="2"/>
+		<rect x="918" y="96" width="184" height="28" rx="3" fill="#7a4562" stroke="#fff3de" stroke-opacity="0.6" stroke-width="2"/>
+		<path d="M926 104H1094" stroke="#fff3de" stroke-opacity="0.28" stroke-width="3" stroke-linecap="round"/>
+	</g>
+	<rect class="edge" x="0.5" y="0.5" width="1199" height="319" rx="18"/>
+</svg>
