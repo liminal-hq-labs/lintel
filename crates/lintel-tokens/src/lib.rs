@@ -1,0 +1,30 @@
+//! Design tokens for Lintel.
+//!
+//! Loads the vendored Liminal HQ Design System export (`themes/tokens.json`), resolves its
+//! `{reference}` values and per-theme overrides, and returns a typed [`Theme`] for each of the four
+//! shipped themes: `afterglow`, `afterglow-dark`, `afterglow-light` and `afterglow-classic`.
+//!
+//! Widgets read roles (`theme.surface.app`, `theme.text.primary`, `theme.chrome.accent`), never hex
+//! values, so changing the theme changes data only.
+//!
+//! (c) Copyright 2026 Liminal HQ, Scott Morris
+//! SPDX-License-Identifier: Apache-2.0 OR MIT
+
+mod colour;
+mod error;
+mod metrics;
+mod roles;
+mod source;
+mod theme;
+
+pub use colour::{Rgba, contrast};
+pub use error::TokenError;
+pub use metrics::{
+	Blur, Easing, FontSizes, Fonts, Layout, Motion, Radius, Shadow, Shadows, Spacing, TypeStyle,
+	WindowMetrics,
+};
+pub use roles::{Accents, Borders, Chrome, Editor, Status, Surfaces, Syntax, TextColours};
+pub use theme::{Scheme, Theme, ThemeId};
+
+/// The theme every unthemed token value belongs to.
+pub const BASE_THEME: &str = "afterglow";

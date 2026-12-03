@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base-size": 13,
+  "rem": 16,
+  "window": {
+    "radius": 12,
+    "control-size": 28,
+    "control-gap": 2,
+    "unfocused-control-opacity": 0.55
+  },
+  "motion": {
+    "fast": 120,
+    "base": 200,
+    "slow": 320,
+    "ease-out": [0, 0, 0.58, 1],
+    "ease-in-out": [0.42, 0, 0.58, 1]
+  },
+  "chrome": {
+    "bg-chrome": "{bg-sidebar}",
+    "bg-chrome-unfocused": "{bg-sidebar}",
+    "bg-raised": "{bg-modal}",
+    "bg-menu": "{bg-modal}",
+    "bg-shell": "{bg-app}",
+    "bg-settings-pane": "{bg-app}",
+    "bg-settings-nav": "{bg-sidebar}",
+    "text-primary": "{text-primary}",
+    "text-secondary": "{text-secondary}",
+    "text-muted": "{text-muted}",
+    "border-subtle": "{border-default}",
+    "accent": "{accent}",
+    "accent-soft": "mix({accent} 10%, transparent)",
+    "accent-contrast": "{text-inverse}",
+    "danger": "{colour-error}",
+    "danger-fg": "{text-inverse}",
+    "focus-ring": "{focus-ring}",
+    "focus-ring-on-accent": "{text-inverse}",
+    "control-bg": "{bg-hover-strong}",
+    "control-bg-hover": "mix({text-bright} 12%, transparent)",
+    "window-close-hover-bg": "#c42b1c",
+    "window-close-hover-fg": "#ffffff",
+    "scrim": "mix({bg-app} 60%, transparent)",
+    "field-bg": "{bg-input}",
+    "switch-off": "mix({text-primary} 30%, {bg-app})",
+    "switch-thumb": "{text-bright}"
+  },
+  "editor": {
+    "keyword": { "afterglow": "{brand-purple}", "afterglow-light": "{purple-400}" },
+    "function": { "afterglow": "{brand-blue}", "afterglow-light": "{blue-400}" },
+    "string": { "afterglow": "{brand-green}", "afterglow-light": "{green-400}" },
+    "number": { "afterglow": "{syntax-number}", "afterglow-light": "#b4236b" },
+    "atom": { "afterglow": "{brand-orange}", "afterglow-light": "{orange-400}" },
+    "comment": "{text-muted}",
+    "definition": { "afterglow": "{brand-cyan}", "afterglow-light": "{cyan-500}" },
+    "property": "{text-secondary}",
+    "punct": "{text-secondary}",
+    "error": "{colour-error}"
+  }
+}
