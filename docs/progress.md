@@ -2,6 +2,23 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Progress, log view and toasts (WP-UIK-12)
+
+### Done
+
+- `progress.rs`, `log_view.rs` and `toast.rs` (UIK-138 to UIK-146): determinate and indeterminate bars (four tones), a phase list, a shared-buffer log view (virtualised, follows the tail, selects lines and copies, colours warnings and errors) and toasts composed over the window with an action, a dismiss button and a queue the app ticks. `progress::ticker` is the app-side clock until core has one.
+- Tests: 28 in `lintel-test/tests/progress.rs` with PNG goldens at 1x and 2x (afterglow, light and dark sheets, an ar-XB mirrored sheet, the log and the toasts), accessibility goldens, keyboard and pointer tests, a log streamed through a `Proxy`, and the announcements core speaks. `make log-budget`: 100,000 lines append in 22 ms, scroll at about 5 ms a frame, 33 lines a frame stream at about 6 ms.
+- `a11y::dump` prints `now`, `min` and `max` for nodes that have them.
+
+### Not verified
+
+- A real window (no shell run), Orca and Narrator, a build's output streamed from a real `rl`, GPU parity of the new pages, the toast layer's corner margin (its small area takes pointer events), pause on hover for toasts, character-level selection and a find box in the log.
+
+### Next
+
+- WP-UIK-14 shows these on gallery pages and adds the CI gate for `make log-budget`.
+- Core follow-ups: a frame clock (to retire `ticker`), an assertive announcement for error toasts, the overlay layer in UIK-137.
+
 ## 2026-12-03 — Window chrome (WP-UIK-8)
 
 ### Done

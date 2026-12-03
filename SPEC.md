@@ -68,6 +68,10 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 
 Built in `lintel-widgets` (`title_bar`, `window_buttons`, `window_menu`, `status_bar`; decisions UIK-126 to UIK-133). See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window.
 
+### Progress, log view and toasts
+
+Built in `lintel-widgets` (`progress`, `log_view`, `toast`; decisions UIK-138 to UIK-146). A progress bar is determinate (a fraction) or indeterminate (a segment at a phase the app advances); a phase list shows steps as waiting, current, done or failed. The log view takes a `LogBuffer` the app appends to, draws only the lines in view, follows the tail until scrolled away, selects whole lines and copies them. Toasts are queued by the app, drawn at the bottom end of the window, announced through core's polite live region, and expire on the app's ticks; errors stay until dismissed. Animation and timers are the app's until core has a frame clock.
+
 ### Text and locales (not built yet)
 
 Every visible string comes from the catalogue. The gallery renders en-CA, en-XA (accented, 30% longer, bracketed) and ar-XB (right to left). Text is shaped by parley with the bundled fonts; no system font lookup by default.

@@ -279,3 +279,78 @@
 
 # translator: Menu item that opens the about dialog, with an ellipsis because it opens a dialog. An ampersand marks its mnemonic letter.
 "menus.help.about" = "&About…"
+
+# translator: The value of a progress bar. {percent} is a whole number from 0 to 100.
+"progress.value" = "{percent}%"
+
+# translator: The value of a progress bar that cannot say how far along the work is.
+"progress.working" = "Working…"
+
+# translator: The state of a step in a list of steps that has not started yet.
+"progress.step.waiting" = "Waiting"
+
+# translator: The state of the step in a list of steps that is running now.
+"progress.step.current" = "In progress"
+
+# translator: The state of a step in a list of steps that has finished.
+"progress.step.done" = "Done"
+
+# translator: The state of a step in a list of steps that stopped with an error.
+"progress.step.failed" = "Failed"
+
+# translator: The value of a log view, singular. {count} is 1 in English.
+"log.lines.one" = "{count} line"
+
+# translator: The value of a log view, plural. {count} is a whole number.
+"log.lines.other" = "{count} lines"
+
+# translator: Label of a small button over a log view that scrolls it to the newest line and follows new ones.
+"log.jump" = "Jump to latest"
+
+# translator: Announced to a screen reader when new error lines arrive in a log, singular. {count} is 1 in English.
+"log.new_errors.one" = "{count} new error in the log"
+
+# translator: Announced to a screen reader when new error lines arrive in a log, plural. {count} is a whole number.
+"log.new_errors.other" = "{count} new errors in the log"
+
+# translator: Label of the button on a toast that closes it.
+"toast.dismiss" = "Dismiss"
+
+# translator: Sample name of a progress bar that shows an image build.
+"progress.sample.build" = "Building the image"
+
+# translator: Sample name of a list of build steps.
+"progress.sample.steps" = "Build steps"
+
+# translator: Sample step name: getting the source files.
+"progress.sample.fetch" = "Fetch sources"
+
+# translator: Sample step name: compiling.
+"progress.sample.compile" = "Compile"
+
+# translator: Sample step name: putting the result into an image.
+"progress.sample.package" = "Package"
+
+# translator: Sample step name: checking the finished image.
+"progress.sample.verify" = "Verify"
+
+# translator: Sample name of a log view that shows the output of a build.
+"log.sample.name" = "Build log"
+
+# translator: Sample toast: a build ended well.
+"toast.sample.finished" = "Build finished"
+
+# translator: Sample toast: a pinned version moved.
+"toast.sample.pin" = "Pin moved to the newest version"
+
+# translator: Sample toast: some packages are old.
+"toast.sample.warning" = "Two packages are out of date"
+
+# translator: Sample toast: a build failed.
+"toast.sample.error" = "The build failed"
+
+# translator: Sample label of a toast's button that shows the build log.
+"toast.sample.open_log" = "Open log"
+
+# translator: Sample label of a toast's button that undoes what it reports.
+"toast.sample.undo" = "Undo"

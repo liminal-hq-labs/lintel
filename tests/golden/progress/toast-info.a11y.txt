@@ -1,0 +1,5 @@
+Window name="Building the image" focused bounds=(0,0 600x160)
+  Heading name="Building the image" level=2 bounds=(16,16 568x24)
+  Status name="Pin moved to the newest version" bounds=(182,108 228x20)
+  Button name="Undo" actions=[Click,Focus] bounds=(418,100 66x36)
+  Button name="Dismiss" actions=[Click,Focus] bounds=(492,100 80x36)

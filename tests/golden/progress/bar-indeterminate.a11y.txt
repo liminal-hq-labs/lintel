@@ -1,0 +1,2 @@
+Window name="Building the image" focused bounds=(0,0 360x76)
+  ProgressIndicator name="Building the image" value="Working…" min=0 max=100 bounds=(16,16 328x30)

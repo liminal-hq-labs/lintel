@@ -205,6 +205,15 @@ fn dump_node(
 	if let Some(value) = node.value() {
 		let _ = write!(out, " value={value:?}");
 	}
+	if let Some(now) = node.numeric_value() {
+		let _ = write!(out, " now={now}");
+	}
+	if let Some(min) = node.min_numeric_value() {
+		let _ = write!(out, " min={min}");
+	}
+	if let Some(max) = node.max_numeric_value() {
+		let _ = write!(out, " max={max}");
+	}
 	if let Some(toggled) = node.toggled() {
 		let _ = write!(out, " toggled={toggled:?}");
 	}

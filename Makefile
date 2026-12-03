@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test budget headers i18n tokens size markdown banner deny goldens parity gpu-parity gpu-budget parity-docker
+.PHONY: validate fmt clippy test budget log-budget headers i18n tokens size markdown banner deny goldens parity gpu-parity gpu-budget parity-docker
 
-validate: fmt clippy test budget headers i18n tokens size deny markdown banner
+validate: fmt clippy test budget log-budget headers i18n tokens size deny markdown banner
 
 fmt:
 	cargo fmt --all -- --check
@@ -25,6 +25,12 @@ headers:
 budget:
 	cargo test --release --locked -p lintel-core --test budget --no-run
 	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-core --test budget -- --nocapture
+
+# The log view budget (UIK-12): appending to and scrolling a 100,000-line log, and a log streamed at
+# 1,000 lines a second. Release only, like the core budget, and capped the same way.
+log-budget:
+	cargo test --release --locked -p lintel-test --test log_budget --no-run
+	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test log_budget -- --nocapture
 
 i18n:
 	cargo xtask check-i18n
