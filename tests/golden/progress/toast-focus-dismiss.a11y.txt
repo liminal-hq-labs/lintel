@@ -1,0 +1,5 @@
+Window name="Building the image" bounds=(0,0 600x160)
+  Heading name="Building the image" level=2 bounds=(16,16 568x24)
+  Status name="Build finished" bounds=(277,108 111x20)
+  Button name="Open log" actions=[Click,Focus] bounds=(396,100 88x36)
+  Button name="Dismiss" focused actions=[Click,Focus] bounds=(492,100 80x36)

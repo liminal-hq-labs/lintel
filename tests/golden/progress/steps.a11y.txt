@@ -1,0 +1,6 @@
+Window name="Building the image" focused bounds=(0,0 360x150)
+  List name="Build steps" bounds=(16,16 328x116)
+    ListItem name="Fetch sources" value="Done" bounds=(16,16 328x32)
+    ListItem name="Compile" value="In progress" bounds=(16,48 328x32)
+    ListItem name="Package" value="Waiting" bounds=(16,80 328x32)
+    ListItem name="Verify" value="Failed" bounds=(16,112 328x32)
