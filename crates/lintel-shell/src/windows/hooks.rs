@@ -22,7 +22,7 @@ use super::{Chrome, ChromeLayout, WindowsPlatform};
 use crate::app::{NativeWindow, ShellError, ShellOptions, WindowHooks};
 use crate::child::ChildSpec;
 use crate::clipboard::{ArboardClipboard, Clipboard};
-use crate::standin::StandInPresenter;
+use crate::render::BackendPresenter;
 use crate::window::{Presenter, Session, WindowConfig};
 
 /// The window's `HWND` from its raw handle, or `None` for any other kind of window.
@@ -84,7 +84,7 @@ impl WindowHooks for WindowsPlatform {
 		window: Arc<Window>,
 		ground: [u8; 3],
 	) -> Result<Box<dyn Presenter>, String> {
-		Ok(Box::new(StandInPresenter::new(window, ground)?))
+		Ok(Box::new(BackendPresenter::new(window, ground)?))
 	}
 
 	fn clipboard(&self, _window: &Window) -> Box<dyn Clipboard> {

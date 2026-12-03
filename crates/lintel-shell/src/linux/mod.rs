@@ -13,8 +13,6 @@ pub mod appearance;
 pub mod clipboard;
 pub mod dialog;
 
-pub use crate::standin as present;
-
 use std::sync::Arc;
 
 use lintel_core::app::App;
@@ -28,6 +26,7 @@ use crate::app::{ShellError, ShellOptions, WindowHooks};
 use crate::child::ChildSpec;
 use crate::clipboard::Clipboard;
 use crate::platform::{Appearance, Platform, PlatformKind};
+use crate::render::BackendPresenter;
 use crate::window::{Presenter, Session, WindowConfig};
 
 /// The Linux platform.
@@ -80,7 +79,7 @@ impl WindowHooks for LinuxPlatform {
 		window: Arc<Window>,
 		ground: [u8; 3],
 	) -> Result<Box<dyn Presenter>, String> {
-		Ok(Box::new(present::StandInPresenter::new(window, ground)?))
+		Ok(Box::new(BackendPresenter::new(window, ground)?))
 	}
 
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard> {

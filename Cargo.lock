@@ -1330,7 +1330,6 @@ dependencies = [
  "raw-window-handle",
  "rfd",
  "smithay-clipboard",
- "softbuffer",
  "winit",
 ]
 

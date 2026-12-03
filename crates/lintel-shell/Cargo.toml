@@ -29,7 +29,6 @@ lintel-scene = { path = "../lintel-scene" }
 winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 accesskit = "=0.25.2"
 accesskit_winit = { version = "=0.34.2", default-features = false, features = ["rwh_06"] }
-softbuffer = { version = "=0.4.8", default-features = false, features = ["x11", "wayland"] }
 raw-window-handle = "0.6"
 # The X11 clipboard (also reaches Wayland desktops through Xwayland). The Wayland path is
 # smithay-clipboard on Linux, below.

@@ -52,7 +52,7 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 
 ### Next
 
-- WP-UIK-6 merges: swap `standin.rs` for a presenter over the renderer, on both halves.
+- WP-UIK-6 merges: swap `standin.rs` for a presenter over the renderer, on both halves (done in WP-UIK-8's first step, UIK-114).
 - Run the shared loop on the Windows VM when it is free (the probe example is a Windows build target).
 
 ## 2026-12-03 — Windows platform shell (WP-UIK-15)
