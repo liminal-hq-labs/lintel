@@ -1,0 +1,2 @@
+Window name="Settings" focused bounds=(0,0 220x44)
+  Switch name="Use the dark theme" toggled=False actions=[Click,Focus] bounds=(8,8 169x22)

@@ -27,3 +27,93 @@
 
 # translator: Count of files, plural. {count} is a whole number.
 "files.count.other" = "{count} files"
+
+# translator: Label of a text field that asks for a person's name.
+"forms.name" = "Name"
+
+# translator: Placeholder inside the empty name field.
+"forms.name.placeholder" = "Your full name"
+
+# translator: Label of a text field that asks for an email address.
+"forms.email" = "Email address"
+
+# translator: Hint under an email field whose value is not an address.
+"forms.email.hint" = "Use the form name@example.com."
+
+# translator: Label of a checkbox that opts in to update emails.
+"forms.updates" = "Send me updates"
+
+# translator: Label of a switch that turns the dark theme on.
+"forms.dark" = "Use the dark theme"
+
+# translator: Question above a group of radio buttons that choose a size.
+"forms.size" = "Size"
+
+# translator: The smallest size in a group of radio buttons.
+"forms.size.small" = "Small"
+
+# translator: The middle size in a group of radio buttons.
+"forms.size.medium" = "Medium"
+
+# translator: The largest size in a group of radio buttons.
+"forms.size.large" = "Large"
+
+# translator: Label of a dropdown that chooses a country.
+"forms.country" = "Country"
+
+# translator: Text a country dropdown shows before anything is chosen.
+"forms.country.placeholder" = "Choose a country"
+
+# translator: A country in a dropdown.
+"forms.country.canada" = "Canada"
+
+# translator: A country in a dropdown.
+"forms.country.ireland" = "Ireland"
+
+# translator: A country in a dropdown.
+"forms.country.japan" = "Japan"
+
+# translator: A country in a dropdown that cannot be chosen.
+"forms.country.norway" = "Norway"
+
+# translator: Label of a button that saves the form.
+"forms.save" = "Save"
+
+# translator: Label of a button that deletes something for good.
+"forms.delete" = "Delete"
+
+# translator: Label of a quiet button that skips a step.
+"forms.skip" = "Skip"
+
+# translator: Label of a button that goes on to the next step.
+"forms.continue" = "Continue"
+
+# translator: Text of a badge for something new.
+"forms.badge.new" = "New"
+
+# translator: Text of a badge for something that is ready.
+"forms.badge.ready" = "Ready"
+
+# translator: Text of a badge for something that needs a second look.
+"forms.badge.check" = "Check"
+
+# translator: Text of a badge for something that failed.
+"forms.badge.failed" = "Failed"
+
+# translator: Text of a badge for a piece of information.
+"forms.badge.note" = "Note"
+
+# translator: The title of a page of settings.
+"forms.title" = "Settings"
+
+# translator: The heading of a section of settings.
+"forms.section" = "Profile"
+
+# translator: The heading of a subsection of settings.
+"forms.subsection" = "Contact"
+
+# translator: The title of a card that shows account details.
+"forms.card.title" = "Account"
+
+# translator: A sentence inside a card that shows account details.
+"forms.card.body" = "Changes are saved as you type."

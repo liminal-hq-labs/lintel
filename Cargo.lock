@@ -1166,6 +1166,7 @@ dependencies = [
 name = "lintel-test"
 version = "0.0.0"
 dependencies = [
+ "accesskit",
  "lintel-core",
  "lintel-i18n",
  "lintel-render",
@@ -1201,6 +1202,7 @@ dependencies = [
 name = "lintel-widgets"
 version = "0.0.0"
 dependencies = [
+ "accesskit",
  "lintel-core",
  "lintel-i18n",
  "lintel-scene",

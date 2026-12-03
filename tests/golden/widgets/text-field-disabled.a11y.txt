@@ -1,0 +1,2 @@
+Window name="Settings" focused bounds=(0,0 244x52)
+  TextInput name="Name" value="" disabled actions=[SetValue] bounds=(8,8 220x38)

@@ -1,6 +1,61 @@
-// The card.
+// The card: a padded surface with a hairline border.
 //
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The card.
+//! The card: a padded surface with a hairline border.
+//!
+//! A card is a `stack` of its own surface (drawn first) and a `column` of its content on top, so
+//! the content lays out and receives events as ordinary children. The surface is the Studio's:
+//! the card colour, the 16 px card radius and the card border.
+
+use lintel_core::element::Element;
+use lintel_core::geometry::Size;
+use lintel_core::layout::{Padding, Space, column, stack};
+use lintel_core::widget::{Bounds, MeasureCx, PaintCx, Widget};
+use lintel_scene::Shape;
+
+use crate::control::HAIRLINE;
+
+/// The surface drawn behind a card's content.
+struct Surface;
+
+impl<Msg: 'static> Widget<Msg> for Surface {
+	fn measure(&self, _cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
+		Size::ZERO
+	}
+
+	fn paint(&self, cx: &mut PaintCx<'_>) {
+		let rect = cx.rect();
+		let theme = cx.theme();
+		let radius = f64::from(theme.radius.card);
+		let (fill, border) = (theme.surface.card, theme.border.card);
+		cx.fill(Shape::rounded(rect, radius), fill);
+		cx.stroke(
+			Shape::rounded(rect.inflate(-HAIRLINE / 2.0, -HAIRLINE / 2.0), radius - 0.5),
+			HAIRLINE,
+			border,
+		);
+	}
+
+	fn hit_testable(&self) -> bool {
+		false
+	}
+}
+
+/// A card holding `children` in a column, padded by `space-4` with `space-3` between them.
+pub fn card<Msg: 'static>(children: impl IntoIterator<Item = Element<Msg>>) -> Element<Msg> {
+	card_with(Space::S4, Space::S3, children)
+}
+
+/// A card with its own padding and gap.
+pub fn card_with<Msg: 'static>(
+	padding: Space,
+	gap: Space,
+	children: impl IntoIterator<Item = Element<Msg>>,
+) -> Element<Msg> {
+	stack([
+		Element::new(Surface),
+		column(children).padding(Padding::all(padding)).gap(gap),
+	])
+}

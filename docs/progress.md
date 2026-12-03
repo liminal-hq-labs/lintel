@@ -2,6 +2,19 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Form controls (WP-UIK-9)
+
+### Done
+
+- Button (primary, secondary, danger, ghost), text field, checkbox, radio group, switch, dropdown, heading, card, badge and separator in `lintel-widgets`; `label` re-exports core's `Label` (UIK-114 to UIK-118).
+- The text field edits, selects, scrolls, copies and pastes through core's commands, shows IME composition, and follows what is on screen in right-to-left text.
+- Goldens in `tests/golden/widgets/`: each control at rest, hover, focus, pressed, disabled and invalid at 1x and 2x, a sheet in three themes and in `ar-XB`, text field cases in `ar`, `ar-XB` and `en-XA`, and accessibility trees. Keyboard tests are in `crates/lintel-test/tests/forms.rs`.
+
+### Next
+
+- WP-UIK-11 (lists and navigation) and WP-UIK-12 (progress, log view and toasts) build on these.
+- When core grows an overlay layer, the dropdown list floats (UIK-115).
+
 ## 2026-12-03 — Join-up fixes between waves 4 and 5 (WP-UIK-GAPS)
 
 ### Done

@@ -20,3 +20,5 @@ lintel-i18n = { path = "../lintel-i18n" }
 lintel-scene = { path = "../lintel-scene" }
 lintel-text = { path = "../lintel-text" }
 lintel-core = { path = "../lintel-core" }
+# The accessibility nodes widgets describe themselves with; the version core uses.
+accesskit = "=0.25.2"
