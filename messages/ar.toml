@@ -28,3 +28,65 @@
 "forms.size.medium" = "متوسط"
 
 "forms.size.large" = "كبير"
+
+"menu.bar" = "شريط القوائم"
+
+"menu.app" = "القائمة الرئيسية"
+
+"menu.context" = "قائمة السياق"
+
+"menu.shortcut.ctrl" = "Ctrl+"
+
+"menu.shortcut.alt" = "Alt+"
+
+"menu.shortcut.shift" = "Shift+"
+
+"menu.key.function" = "F{number}"
+
+"menus.file" = "ملف (&F)"
+
+"menus.file.new" = "جديد (&N)"
+
+"menus.file.open" = "فتح… (&O)"
+
+"menus.file.recent" = "المفتوحة مؤخرًا (&R)"
+
+"menus.file.recent.first" = "التقرير الفصلي.txt"
+
+"menus.file.recent.second" = "خطة الحديقة.txt"
+
+"menus.file.recent.clear" = "مسح القائمة (&C)"
+
+"menus.file.save" = "حفظ (&S)"
+
+"menus.file.saveas" = "حفظ باسم… (&A)"
+
+"menus.file.quit" = "خروج (&Q)"
+
+"menus.edit" = "تحرير (&E)"
+
+"menus.edit.undo" = "تراجع (&U)"
+
+"menus.edit.redo" = "إعادة (&R)"
+
+"menus.edit.cut" = "قص (&T)"
+
+"menus.edit.copy" = "نسخ (&C)"
+
+"menus.edit.paste" = "لصق (&P)"
+
+"menus.view" = "عرض (&V)"
+
+"menus.view.menubar" = "إظهار شريط القوائم (&M)"
+
+"menus.view.sidebar" = "إظهار الشريط الجانبي (&S)"
+
+"menus.view.light" = "فاتح (&L)"
+
+"menus.view.dark" = "داكن (&D)"
+
+"menus.view.system" = "النظام (&Y)"
+
+"menus.help" = "مساعدة (&H)"
+
+"menus.help.about" = "حول… (&A)"

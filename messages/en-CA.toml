@@ -144,3 +144,138 @@
 
 # translator: Accessible name of the status bar along the bottom of the window.
 "window.status_bar" = "Status bar"
+
+# translator: Accessible name of the strip of menus across the top of a window (File, Edit, View).
+"menu.bar" = "Menu bar"
+
+# translator: Accessible name of the list of commands the main menu button opens.
+"menu.app" = "Main menu"
+
+# translator: Accessible name of the list of commands that opens where a person right-clicks.
+"menu.context" = "Context menu"
+
+# translator: The Control key's name in a keyboard shortcut, with the plus that joins it to the next key, as in Ctrl+S.
+"menu.shortcut.ctrl" = "Ctrl+"
+
+# translator: The Alt key's name in a keyboard shortcut, with the plus that joins it to the next key, as in Alt+F4.
+"menu.shortcut.alt" = "Alt+"
+
+# translator: The Shift key's name in a keyboard shortcut, with the plus that joins it to the next key, as in Ctrl+Shift+S.
+"menu.shortcut.shift" = "Shift+"
+
+# translator: A function key in a keyboard shortcut. {number} is 1 to 24, as in F5.
+"menu.key.function" = "F{number}"
+
+# translator: The Enter key's name in a keyboard shortcut.
+"menu.key.enter" = "Enter"
+
+# translator: The Escape key's name in a keyboard shortcut.
+"menu.key.escape" = "Esc"
+
+# translator: The space bar's name in a keyboard shortcut.
+"menu.key.space" = "Space"
+
+# translator: The Tab key's name in a keyboard shortcut.
+"menu.key.tab" = "Tab"
+
+# translator: The Backspace key's name in a keyboard shortcut.
+"menu.key.backspace" = "Backspace"
+
+# translator: The Delete key's name in a keyboard shortcut.
+"menu.key.delete" = "Del"
+
+# translator: The Home key's name in a keyboard shortcut.
+"menu.key.home" = "Home"
+
+# translator: The End key's name in a keyboard shortcut.
+"menu.key.end" = "End"
+
+# translator: The Page Up key's name in a keyboard shortcut.
+"menu.key.pageup" = "PgUp"
+
+# translator: The Page Down key's name in a keyboard shortcut.
+"menu.key.pagedown" = "PgDn"
+
+# translator: The up arrow key's name in a keyboard shortcut.
+"menu.key.up" = "Up"
+
+# translator: The down arrow key's name in a keyboard shortcut.
+"menu.key.down" = "Down"
+
+# translator: The left arrow key's name in a keyboard shortcut.
+"menu.key.left" = "Left"
+
+# translator: The right arrow key's name in a keyboard shortcut.
+"menu.key.right" = "Right"
+
+# translator: Title of the File menu. An ampersand marks the letter that opens the menu with Alt, so keep one before a letter that the translation contains; in a script without that letter, put the Latin letter in brackets, as (&F).
+"menus.file" = "&File"
+
+# translator: Menu item that starts a new document. An ampersand marks its mnemonic letter.
+"menus.file.new" = "&New"
+
+# translator: Menu item that opens a document, with an ellipsis because it asks which one. An ampersand marks its mnemonic letter.
+"menus.file.open" = "&Open…"
+
+# translator: Menu item that opens a list of recently opened documents. An ampersand marks its mnemonic letter.
+"menus.file.recent" = "Open &recent"
+
+# translator: The first recently opened document, a file name shown as an example.
+"menus.file.recent.first" = "Quarterly report.txt"
+
+# translator: The second recently opened document, a file name shown as an example.
+"menus.file.recent.second" = "Garden plan.txt"
+
+# translator: A menu item that clears the list of recent documents. An ampersand marks its mnemonic letter.
+"menus.file.recent.clear" = "&Clear list"
+
+# translator: Menu item that saves the document. An ampersand marks its mnemonic letter.
+"menus.file.save" = "&Save"
+
+# translator: Menu item that saves the document under a new name, with an ellipsis because it asks for the name. An ampersand marks its mnemonic letter.
+"menus.file.saveas" = "Save &as…"
+
+# translator: Menu item that closes the application. An ampersand marks its mnemonic letter.
+"menus.file.quit" = "&Quit"
+
+# translator: Title of the Edit menu. An ampersand marks its mnemonic letter.
+"menus.edit" = "&Edit"
+
+# translator: Menu item that undoes the last change. An ampersand marks its mnemonic letter.
+"menus.edit.undo" = "&Undo"
+
+# translator: Menu item that redoes the change that was undone. An ampersand marks its mnemonic letter.
+"menus.edit.redo" = "&Redo"
+
+# translator: Menu item that cuts the selection to the clipboard. An ampersand marks its mnemonic letter.
+"menus.edit.cut" = "Cu&t"
+
+# translator: Menu item that copies the selection to the clipboard. An ampersand marks its mnemonic letter.
+"menus.edit.copy" = "&Copy"
+
+# translator: Menu item that pastes the clipboard. An ampersand marks its mnemonic letter.
+"menus.edit.paste" = "&Paste"
+
+# translator: Title of the View menu. An ampersand marks its mnemonic letter.
+"menus.view" = "&View"
+
+# translator: Menu item with a tick that shows or hides the menu bar. An ampersand marks its mnemonic letter.
+"menus.view.menubar" = "Show &menu bar"
+
+# translator: Menu item with a tick that shows or hides the sidebar. An ampersand marks its mnemonic letter.
+"menus.view.sidebar" = "Show &sidebar"
+
+# translator: Menu item, one of three choices for the colour scheme, the light one. An ampersand marks its mnemonic letter.
+"menus.view.light" = "&Light"
+
+# translator: Menu item, one of three choices for the colour scheme, the dark one. An ampersand marks its mnemonic letter.
+"menus.view.dark" = "&Dark"
+
+# translator: Menu item, one of three choices for the colour scheme, the one that follows the system. An ampersand marks its mnemonic letter.
+"menus.view.system" = "S&ystem"
+
+# translator: Title of the Help menu. An ampersand marks its mnemonic letter.
+"menus.help" = "&Help"
+
+# translator: Menu item that opens the about dialog, with an ellipsis because it opens a dialog. An ampersand marks its mnemonic letter.
+"menus.help.about" = "&About…"
