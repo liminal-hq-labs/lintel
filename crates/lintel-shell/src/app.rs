@@ -576,7 +576,7 @@ impl<H: WindowHooks> Shell<H> {
 							self.surfaces[index].feed([Event::Paste(text)]);
 						}
 					}
-					Command::Announce(_) | Command::RequestFrame => {
+					Command::Announce(_) | Command::AnnounceWith(..) | Command::RequestFrame => {
 						// Core turns an announcement into a live region in its tree and flags the
 						// tree changed, and keeps a frame request to itself, so neither reaches the
 						// shell as a command; the redraw that follows carries them (UIK-99). Kept so

@@ -144,7 +144,11 @@ impl<Msg> ToastQueue<Msg> {
 	pub fn push(&mut self, toast: Toast<Msg>) -> (ToastId, Task<Msg>) {
 		let id = ToastId(self.next);
 		self.next += 1;
-		let announcement = Task::command(Command::Announce(toast.message.clone()));
+		// An error is spoken at once: it must not wait behind what the reader is saying.
+		let announcement = Task::command(match toast.tone {
+			ToastTone::Error => Command::alert(toast.message.clone()),
+			_ => Command::announce(toast.message.clone()),
+		});
 		self.entries.push(Entry { id, toast });
 		(id, announcement)
 	}

@@ -33,7 +33,7 @@ use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
 use crate::proxy::{Inbox, Proxy};
 use crate::state::{Interaction, StateMap, UiState};
-use crate::task::{Action as TaskAction, Command, Task};
+use crate::task::{Action as TaskAction, Command, Politeness, Task};
 use crate::text_measure::TextMeasure;
 use crate::tree::{Tree, World};
 use crate::widget::{Effects, EventCx, FocusRequest, centre};
@@ -90,6 +90,7 @@ pub struct Runtime<A: App> {
 	inbox: Inbox<A::Msg>,
 	described: bool,
 	announcement: Option<a11y::Announcement>,
+	alert: Option<a11y::Announcement>,
 	now: Duration,
 	reduced_motion: bool,
 	frame_wanted: Cell<bool>,
@@ -138,6 +139,7 @@ impl<A: App> Runtime<A> {
 			inbox,
 			described: false,
 			announcement: None,
+			alert: None,
 			now: Duration::ZERO,
 			reduced_motion: false,
 			frame_wanted: Cell::new(false),
@@ -267,6 +269,9 @@ impl<A: App> Runtime<A> {
 			Command::Announce(text) => {
 				self.announce(&text.resolve());
 			}
+			Command::AnnounceWith(text, politeness) => {
+				self.announce_with(&text.resolve(), politeness);
+			}
 			Command::RequestFrame => self.frame_wanted.set(true),
 			other => self.commands.push(other),
 		}
@@ -275,8 +280,19 @@ impl<A: App> Runtime<A> {
 	/// Announces `text` to a screen reader without moving focus: it becomes the text of a polite
 	/// live region in the next [`accessibility`](Runtime::accessibility) update.
 	pub fn announce(&mut self, text: &str) -> Outcome {
-		let count = self.announcement.as_ref().map_or(1, |last| last.count + 1);
-		self.announcement = Some(a11y::Announcement {
+		self.announce_with(text, Politeness::Polite)
+	}
+
+	/// Announces `text` at `politeness`: an assertive one becomes the text of an alert region a
+	/// screen reader speaks at once, apart from the polite pair, so an error is not queued behind
+	/// what is being read.
+	pub fn announce_with(&mut self, text: &str, politeness: Politeness) -> Outcome {
+		let slot = match politeness {
+			Politeness::Polite => &mut self.announcement,
+			Politeness::Assertive => &mut self.alert,
+		};
+		let count = slot.as_ref().map_or(1, |last| last.count + 1);
+		*slot = Some(a11y::Announcement {
 			text: text.to_string(),
 			count,
 		});
@@ -405,6 +421,7 @@ impl<A: App> Runtime<A> {
 			viewport: self.viewport,
 			title: &title,
 			announcement: self.announcement.as_ref(),
+			alert: self.alert.as_ref(),
 			first: !self.described,
 		});
 		self.described = true;
