@@ -70,6 +70,17 @@ struct Dirty {
 	access: bool,
 }
 
+/// What an overlay that took the keyboard focus remembers, to give it back.
+#[derive(Copy, Clone, Debug)]
+struct OverlayFocus {
+	/// The overlay's root.
+	overlay: WidgetId,
+	/// What had the focus before it opened.
+	restore: Option<WidgetId>,
+	/// Whether the ring was showing.
+	visible: bool,
+}
+
 /// The app loop.
 pub struct Runtime<A: App> {
 	app: A,
@@ -98,6 +109,7 @@ pub struct Runtime<A: App> {
 	motion: lintel_tokens::Motion,
 	follow_system_theme: bool,
 	frame_wanted: Cell<bool>,
+	overlay_focus: Vec<OverlayFocus>,
 	stats: Stats,
 }
 
@@ -150,6 +162,7 @@ impl<A: App> Runtime<A> {
 			appearance: Appearance::default(),
 			follow_system_theme: false,
 			frame_wanted: Cell::new(false),
+			overlay_focus: Vec::new(),
 			stats: Stats::default(),
 		}
 	}
@@ -411,6 +424,16 @@ impl<A: App> Runtime<A> {
 		self.ui.focus_visible
 	}
 
+	/// The overlays now open, bottom of the stack first.
+	pub fn overlays(&mut self) -> Vec<WidgetId> {
+		self.ensure_current();
+		self.tree
+			.overlays
+			.iter()
+			.map(|index| self.tree.nodes[*index].id)
+			.collect()
+	}
+
 	/// The widget's ids in Tab order.
 	pub fn focus_order(&mut self) -> Vec<WidgetId> {
 		self.ensure_current();
@@ -618,6 +641,10 @@ impl<A: App> Runtime<A> {
 		self.pointer = Some(pos);
 		let hit = self.tree.hit(pos);
 		self.set_hover(hit);
+		if self.outside_press(hit) {
+			self.dirty.paint = true;
+			return;
+		}
 		let Some(index) = hit else {
 			self.set_focus(None, false);
 			return;
@@ -629,6 +656,45 @@ impl<A: App> Runtime<A> {
 		let consumer = self.bubble(index, &WidgetEvent::PointerDown { pos, button });
 		self.ui.pressed = consumer.map(|consumer| self.tree.nodes[consumer].id);
 		self.dirty.paint = true;
+	}
+
+	/// A press landed at `hit`. If an overlay is open that asks to be closed by a press outside
+	/// it, and this is outside, sends its dismiss message. Returns whether the press goes no
+	/// further (the overlay is modal).
+	fn outside_press(&mut self, hit: Option<usize>) -> bool {
+		let Some(closer) = self.tree.topmost_closable() else {
+			return false;
+		};
+		let (modal, toggles) = {
+			let overlay = self.tree.nodes[closer]
+				.overlay
+				.as_ref()
+				.expect("an overlay");
+			(overlay.modal, overlay.opener_toggles)
+		};
+		let parent = self.tree.nodes[closer].parent;
+		let inside = hit.is_some_and(|index| {
+			self.tree.is_within(index, closer)
+				|| (toggles
+					&& parent != crate::tree::NO_PARENT
+					&& self.tree.is_within(index, parent))
+		});
+		if inside {
+			return false;
+		}
+		self.dismiss(closer);
+		modal
+	}
+
+	/// Sends the dismiss message of the overlay at `root`, if it has one.
+	fn dismiss(&mut self, root: usize) {
+		if let Some(dismiss) = self.tree.nodes[root]
+			.overlay
+			.as_ref()
+			.and_then(|overlay| overlay.dismiss.as_ref())
+		{
+			self.pending.push_back(dismiss());
+		}
 	}
 
 	fn pointer_released(&mut self, pos: Point, button: PointerButton) {
@@ -660,6 +726,20 @@ impl<A: App> Runtime<A> {
 			self.dirty.paint = true;
 		}
 		let consumed = self.bubble(start, &WidgetEvent::Key(key.clone())).is_some();
+		// Escape that nothing took closes the topmost overlay that can be closed.
+		if !consumed
+			&& key.pressed
+			&& key.key == Key::Escape
+			&& key.modifiers == crate::event::Modifiers::NONE
+			&& let Some(closer) = self.tree.topmost_closable()
+			&& self.tree.nodes[closer]
+				.overlay
+				.as_ref()
+				.is_some_and(|overlay| overlay.dismiss.is_some())
+		{
+			self.dismiss(closer);
+			return;
+		}
 		if !consumed
 			&& key.pressed
 			&& key.key == Key::Tab
@@ -746,6 +826,8 @@ impl<A: App> Runtime<A> {
 			disabled: false,
 		};
 		let mut effects = Effects::default();
+		let tree = &self.tree;
+		let rects = |id: WidgetId| tree.index_of(id).map(|at| tree.nodes[at].rect);
 		{
 			let mut cx = EventCx {
 				id: node.id,
@@ -759,6 +841,8 @@ impl<A: App> Runtime<A> {
 				children: &children,
 				scroll: node.scroll,
 				text: &*self.text,
+				focused: self.ui.focus,
+				rects: &rects,
 				now: self.now,
 				reduced_motion: self.reduced_motion,
 				out: &mut effects,
@@ -803,6 +887,15 @@ impl<A: App> Runtime<A> {
 			Some(FocusRequest::Next) => self.move_focus(true),
 			Some(FocusRequest::Previous) => self.move_focus(false),
 			Some(FocusRequest::Clear) => self.set_focus(None, false),
+			Some(FocusRequest::Restore) => {
+				if let Some(record) = self.overlay_focus.last_mut()
+					&& let Some(id) = record.restore.take()
+				{
+					let visible = record.visible;
+					let target = self.tree.index_of(id);
+					self.set_focus(target, visible);
+				}
+			}
 			None => {}
 		}
 		consumed
@@ -811,16 +904,22 @@ impl<A: App> Runtime<A> {
 	// --- Messages -------------------------------------------------------------------------
 
 	fn flush(&mut self) {
-		while let Some(message) = self.pending.pop_front() {
-			let task = self.app.update(message);
-			self.stats.updates += 1;
-			self.run(task);
-			self.dirty.view = true;
-			self.dirty.access = true;
+		loop {
+			while let Some(message) = self.pending.pop_front() {
+				let task = self.app.update(message);
+				self.stats.updates += 1;
+				self.run(task);
+				self.dirty.view = true;
+				self.dirty.access = true;
+			}
+			// The view always matches the model once a message has been handled, so what a caller
+			// reads next (focus, boxes, state) is current. Moving the focus for an overlay can
+			// send messages of its own, which are run before this returns.
+			self.ensure_current();
+			if self.pending.is_empty() {
+				break;
+			}
 		}
-		// The view always matches the model once a message has been handled, so what a caller
-		// reads next (focus, boxes, state) is current.
-		self.ensure_current();
 	}
 
 	fn run(&mut self, task: Task<A::Msg>) {
@@ -840,6 +939,7 @@ impl<A: App> Runtime<A> {
 
 	/// Brings the tree up to date: rebuild, layout and placement, as far as they are dirty.
 	fn ensure_current(&mut self) {
+		let rebuilt = self.dirty.view;
 		if self.dirty.view {
 			let root = self.app.view();
 			self.tree.rebuild(root, &mut self.state);
@@ -890,6 +990,55 @@ impl<A: App> Runtime<A> {
 			let hit = self.pointer.and_then(|pos| self.tree.hit(pos));
 			self.ui.hover = hit.map(|index| self.tree.nodes[index].id);
 			self.hover_chain = hit.map_or_else(Vec::new, |index| self.tree.chain(index));
+		}
+		if rebuilt {
+			self.settle_overlay_focus();
+		}
+	}
+
+	/// After a rebuild, gives the focus to an overlay that took it when it opened (remembering what
+	/// had it) and gives it back when the overlay has gone.
+	fn settle_overlay_focus(&mut self) {
+		// Overlays that went: the focus was inside, so the rebuild cleared it; give it back.
+		let mut position = self.overlay_focus.len();
+		while position > 0 {
+			position -= 1;
+			let record = self.overlay_focus[position];
+			if self.tree.index_of(record.overlay).is_some() {
+				continue;
+			}
+			self.overlay_focus.remove(position);
+			if self.ui.focus.is_none()
+				&& let Some(id) = record.restore
+				&& let Some(index) = self.tree.index_of(id)
+				&& !self.tree.nodes[index].disabled
+			{
+				self.set_focus(Some(index), record.visible);
+			}
+		}
+		// Overlays that came: take the focus.
+		for root in self.tree.overlays.clone() {
+			let node = &self.tree.nodes[root];
+			let wants = node
+				.overlay
+				.as_ref()
+				.is_some_and(|overlay| overlay.take_focus);
+			let id = node.id;
+			if !wants || self.overlay_focus.iter().any(|record| record.overlay == id) {
+				continue;
+			}
+			let restore = self
+				.ui
+				.focus
+				.filter(|focused| self.tree.index_of(*focused).is_some());
+			self.overlay_focus.push(OverlayFocus {
+				overlay: id,
+				restore,
+				visible: self.ui.focus_visible,
+			});
+			if let Some(target) = self.tree.first_focusable_within(root) {
+				self.set_focus(Some(target), true);
+			}
 		}
 	}
 }

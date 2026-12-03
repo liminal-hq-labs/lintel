@@ -12,6 +12,7 @@ use std::hash::Hash;
 
 use crate::id::key_of;
 use crate::layout::LayoutStyle;
+use crate::overlay::Overlay;
 use crate::widget::Widget;
 
 /// One node of the tree a view returns.
@@ -20,6 +21,7 @@ pub struct Element<Msg> {
 	pub(crate) style: LayoutStyle,
 	pub(crate) key: Option<u64>,
 	pub(crate) disabled: bool,
+	pub(crate) overlay: Option<Box<Overlay<Msg>>>,
 	pub(crate) children: Vec<Element<Msg>>,
 }
 
@@ -31,6 +33,7 @@ impl<Msg: 'static> Element<Msg> {
 			style: LayoutStyle::default(),
 			key: None,
 			disabled: false,
+			overlay: None,
 			children: Vec::new(),
 		}
 	}
@@ -46,6 +49,14 @@ impl<Msg: 'static> Element<Msg> {
 	/// and is reported as disabled.
 	pub fn disabled(mut self, disabled: bool) -> Self {
 		self.disabled = disabled;
+		self
+	}
+
+	/// Floats the element above the window's content (see [`crate::overlay`]): it leaves its
+	/// parent's layout, is placed by `overlay`'s anchor, painted after the whole tree and hit first,
+	/// and stays the parent's child for identity, events and the accessibility tree.
+	pub fn overlay(mut self, overlay: Overlay<Msg>) -> Self {
+		self.overlay = Some(Box::new(overlay));
 		self
 	}
 

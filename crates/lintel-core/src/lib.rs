@@ -20,6 +20,7 @@ pub mod focus;
 pub mod geometry;
 pub mod id;
 pub mod layout;
+pub mod overlay;
 pub mod proxy;
 pub mod reference;
 pub mod runtime;

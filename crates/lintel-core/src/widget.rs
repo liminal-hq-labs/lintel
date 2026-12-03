@@ -330,6 +330,9 @@ pub enum FocusRequest {
 	Previous,
 	/// Focus nothing.
 	Clear,
+	/// Give the focus back to what had it before the most recent overlay that took it (see
+	/// [`Overlay::take_focus`](crate::overlay::Overlay::take_focus)) opened, if that is still there.
+	Restore,
 }
 
 /// What a widget can read and ask for while it handles an event.
@@ -345,6 +348,8 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) children: &'a [WidgetId],
 	pub(crate) scroll: Option<ScrollInfo>,
 	pub(crate) text: &'a dyn TextMeasure,
+	pub(crate) focused: Option<WidgetId>,
+	pub(crate) rects: &'a dyn Fn(WidgetId) -> Option<Rect>,
 	pub(crate) now: std::time::Duration,
 	pub(crate) reduced_motion: bool,
 	pub(crate) out: &'a mut Effects<Msg>,
@@ -414,6 +419,17 @@ impl<Msg> EventCx<'_, Msg> {
 	/// The system's appearance: text scale, accent, reduced motion.
 	pub fn appearance(&self) -> &Appearance {
 		self.appearance
+	}
+
+	/// The widget with the keyboard focus, whoever it is: a layer can give it back later.
+	pub fn focused(&self) -> Option<WidgetId> {
+		self.focused
+	}
+
+	/// The box of another widget in window coordinates, as of the last layout: an opener can
+	/// anchor a popup to a widget it does not own.
+	pub fn rect_of(&self, id: WidgetId) -> Option<Rect> {
+		(self.rects)(id)
 	}
 
 	/// The text measurer, for widgets that place a caret.
