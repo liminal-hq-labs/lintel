@@ -8,7 +8,7 @@
 
 use crate::platform::Appearance;
 
-/// Reads the desktop's appearance. Until the sources are ported it reports no preference.
+/// Reads the desktop's appearance. Until the sources are ported it reports no preference and no accent.
 pub fn read() -> Appearance {
 	Appearance::default()
 }
