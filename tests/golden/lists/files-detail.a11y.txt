@@ -1,0 +1,8 @@
+Window name="Licences" focused
+  List name="Files to include"
+    ListItem name="README" toggled=True item=1 of 6
+    ListItem name="Licence" toggled=False item=2 of 6
+    ListItem name="User manual" toggled=True item=3 of 6
+    ListItem name="Change log" toggled=True item=4 of 6
+    ListItem name="Source code" toggled=False item=5 of 6
+    ListItem name="Fonts" toggled=False item=6 of 6

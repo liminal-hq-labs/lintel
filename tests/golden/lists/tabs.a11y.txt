@@ -1,0 +1,6 @@
+Window name="Licences" focused bounds=(0,0 420x60)
+  TabList name="Sections" actions=[Focus] bounds=(8,8 404x46)
+    Tab name="Overview" actions=[Click] bounds=(8,8 91x46)
+    Tab name="Files" actions=[Click] bounds=(99,8 61x46)
+    Tab name="Settings" actions=[Click] bounds=(160,8 83x46)
+    Tab name="Advanced" disabled actions=[Click] bounds=(243,8 95x46)

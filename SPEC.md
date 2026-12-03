@@ -71,6 +71,9 @@ Built in `lintel-widgets` (`title_bar`, `window_buttons`, `window_menu`, `status
 ### Progress, log view and toasts
 
 Built in `lintel-widgets` (`progress`, `log_view`, `toast`; decisions UIK-138 to UIK-146). A progress bar is determinate (a fraction) or indeterminate (a segment at a phase the app advances); a phase list shows steps as waiting, current, done or failed. The log view takes a `LogBuffer` the app appends to, draws only the lines in view, follows the tail until scrolled away, selects whole lines and copies them. Toasts are queued by the app, drawn at the bottom end of the window, announced through core's polite live region, and expire on the app's ticks; errors stay until dismissed. Animation and timers are the app's until core has a frame clock.
+### Lists and navigation
+
+Built in `lintel-widgets` (`list`, `selection`, `filter`, `tabs`, `sidebar`, `scroll`; decisions UIK-149 to UIK-159). See [docs/lists.md](docs/lists.md). One list widget draws, scrolls and describes every row, so 10,000 rows cost what a screenful does; it selects one row, several (Shift and Ctrl ranges) or ticks rows, finds by typed prefix, and shows a tree when rows carry a depth. Tabs have a 2 px accent underline, the sidebar is 220 px with step states, and the scroll view scrolls from the keyboard. The app owns the selection, the filter text, what is expanded and which tab or step is chosen.
 
 ### Text and locales (not built yet)
 

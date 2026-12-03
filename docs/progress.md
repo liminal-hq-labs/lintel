@@ -19,6 +19,24 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 - WP-UIK-14 shows these on gallery pages and adds the CI gate for `make log-budget`.
 - Core follow-ups: a frame clock (to retire `ticker`), an assertive announcement for error toasts, the overlay layer in UIK-137.
 
+## 2026-12-03 — Lists and navigation (WP-UIK-11)
+
+### Done
+
+- `list.rs`, `selection.rs`, `filter.rs`, `tabs.rs`, `sidebar.rs` and `scroll.rs` (UIK-149 to UIK-159): the virtualised list in single, multi and check modes, the tree, the filter, tabs, the sidebar with step states and the scroll view.
+- Core additions the lists needed (UIK-151): `Event::ModifiersChanged`, `EventCx::modifiers`, `PaintCx::scroll_info`, and the harness's `click_with`.
+- Tests: 28 in `lintel-test/tests/lists.rs` (keyboard, pointer, filter, tree, tabs, sidebar, scroll, goldens at 1x and 2x, light, dark and right-to-left samples, accessibility goldens with set positions), selection and type-ahead logic in `selection.rs`, and `make lists-budget` (10,000 rows, wheel p95 0.08 ms, selecting p95 0.65 ms).
+- Evidence is in `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-11/`.
+
+### Not verified
+
+- A real window: the shell does not send modifier changes yet, so Shift-click and Ctrl-click work only in the harness (UIK-151). Orca and Narrator reading the lists. Dragging the list's scrollbar thumb outside the list. Long labels (they are clipped, UIK-158).
+
+### Next
+
+- The shell sends `Event::ModifiersChanged`.
+- Core: `PaintCx::measure_text` so row text can end in an ellipsis; a scrollbar the scroll view can drag.
+
 ## 2026-12-03 — Window chrome (WP-UIK-8)
 
 ### Done

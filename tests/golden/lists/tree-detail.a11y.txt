@@ -1,0 +1,9 @@
+Window name="Licences"
+  Tree name="Recipe" active="Shell" focused
+    TreeItem name="Base system" unselected item=1 of 3 level=1 expanded
+    TreeItem name="Kernel" unselected item=1 of 2 level=2
+    TreeItem name="Drivers" unselected item=2 of 2 level=2
+    TreeItem name="Desktop" unselected item=2 of 3 level=1 expanded
+    TreeItem name="Shell" selected item=1 of 2 level=2
+    TreeItem name="Themes" unselected item=2 of 2 level=2
+    TreeItem name="Applications" unselected item=3 of 3 level=1 collapsed

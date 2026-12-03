@@ -1,0 +1,8 @@
+Window name="Licences" focused bounds=(0,0 240x300)
+  List name="Steps" actions=[Focus] bounds=(8,8 224x284)
+    ListItem name="Recipe" actions=[Click] bounds=(16,16 208x40)
+    ListItem name="Inputs" actions=[Click] bounds=(16,60 208x40)
+    ListItem name="Look" actions=[Click] bounds=(16,104 208x40)
+    ListItem name="Trim" actions=[Click] bounds=(16,148 208x40)
+    ListItem name="Files" disabled actions=[Click] bounds=(16,192 208x40)
+    ListItem name="Build" disabled actions=[Click] bounds=(16,236 208x40)

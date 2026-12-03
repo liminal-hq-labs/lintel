@@ -1,0 +1,3 @@
+Window name="Licences" bounds=(0,0 360x760)
+  TextInput name="Filter" value="zzz" focused actions=[Focus,SetValue] bounds=(8,8 344x38)
+  List name="Licences" actions=[Focus] bounds=(8,54 344x698)

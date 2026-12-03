@@ -354,3 +354,123 @@
 
 # translator: Sample label of a toast's button that undoes what it reports.
 "toast.sample.undo" = "Undo"
+
+# translator: Label of the filter field above a list, and its accessible name.
+"lists.filter" = "Filter"
+
+# translator: Placeholder inside the empty filter field above a list.
+"lists.filter.placeholder" = "Type to filter"
+
+# translator: Shown in the middle of a list that has no rows, such as when the filter matches nothing.
+"lists.empty" = "Nothing matches"
+
+# translator: Spoken after a step's name in a sidebar when the step is finished.
+"sidebar.step.done" = "Done"
+
+# translator: Spoken after a step's name in a sidebar when it is the step the person is on.
+"sidebar.step.current" = "Current step"
+
+# translator: Spoken after a step's name in a sidebar when an earlier step must be finished first.
+"sidebar.step.blocked" = "Not available yet"
+
+# translator: Name of the sample list of software licences in the toolkit's tests and gallery.
+"lists.demo.licences" = "Licences"
+
+# translator: A sample row of a long list. {number} is the row's position.
+"lists.demo.package" = "Package {number}"
+
+# translator: Detail text at the end of a sample licence row. {number} is a version number.
+"lists.demo.version" = "Version {number}"
+
+# translator: Name of the sample list of files to include.
+"lists.demo.files" = "Files to include"
+
+# translator: A sample file name in a list of files to include.
+"lists.demo.file.readme" = "README"
+
+# translator: A sample file name in a list of files to include.
+"lists.demo.file.licence" = "Licence"
+
+# translator: A sample file name in a list of files to include.
+"lists.demo.file.manual" = "User manual"
+
+# translator: A sample file name in a list of files to include.
+"lists.demo.file.changelog" = "Change log"
+
+# translator: A sample file name in a list of files to include.
+"lists.demo.file.sources" = "Source code"
+
+# translator: A sample file name in a list of files to include.
+"lists.demo.file.fonts" = "Fonts"
+
+# translator: Name of the sample recipe tree.
+"lists.demo.recipe" = "Recipe"
+
+# translator: A sample node of the recipe tree: the system everything else is added to.
+"lists.demo.recipe.base" = "Base system"
+
+# translator: A sample node of the recipe tree: the kernel.
+"lists.demo.recipe.kernel" = "Kernel"
+
+# translator: A sample node of the recipe tree: hardware drivers.
+"lists.demo.recipe.drivers" = "Drivers"
+
+# translator: A sample node of the recipe tree: the desktop environment.
+"lists.demo.recipe.desktop" = "Desktop"
+
+# translator: A sample node of the recipe tree: the desktop shell.
+"lists.demo.recipe.shell" = "Shell"
+
+# translator: A sample node of the recipe tree: themes.
+"lists.demo.recipe.themes" = "Themes"
+
+# translator: A sample node of the recipe tree: the applications.
+"lists.demo.recipe.apps" = "Applications"
+
+# translator: A sample node of the recipe tree: a text editor.
+"lists.demo.recipe.editor" = "Editor"
+
+# translator: A sample node of the recipe tree: a web browser.
+"lists.demo.recipe.browser" = "Browser"
+
+# translator: Name of the sample sidebar of build steps.
+"lists.demo.steps" = "Steps"
+
+# translator: A sample build step in the sidebar: choosing the recipe.
+"lists.demo.step.recipe" = "Recipe"
+
+# translator: A sample build step in the sidebar: filling in the inputs.
+"lists.demo.step.inputs" = "Inputs"
+
+# translator: A sample build step in the sidebar: choosing the look.
+"lists.demo.step.look" = "Look"
+
+# translator: A sample build step in the sidebar: trimming what is included.
+"lists.demo.step.trim" = "Trim"
+
+# translator: A sample build step in the sidebar: choosing the files.
+"lists.demo.step.files" = "Files"
+
+# translator: A sample build step in the sidebar: building the result.
+"lists.demo.step.build" = "Build"
+
+# translator: Name of the sample row of tabs.
+"lists.demo.tabs" = "Sections"
+
+# translator: A sample tab: a summary page.
+"lists.demo.tab.overview" = "Overview"
+
+# translator: A sample tab: the files page.
+"lists.demo.tab.files" = "Files"
+
+# translator: A sample tab: the settings page.
+"lists.demo.tab.settings" = "Settings"
+
+# translator: A sample tab that cannot be chosen yet.
+"lists.demo.tab.advanced" = "Advanced"
+
+# translator: Name of the sample scrolling text area.
+"lists.demo.notes" = "Release notes"
+
+# translator: One paragraph of sample text in a scrolling area. {number} is the paragraph's position.
+"lists.demo.paragraph" = "Paragraph {number}, a line of sample text."

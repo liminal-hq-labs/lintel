@@ -1,0 +1,8 @@
+Window name="Licences" focused bounds=(0,0 300x300)
+  List name="Files to include" actions=[Focus] bounds=(8,8 284x284)
+    ListItem name="README" toggled=True actions=[Click] bounds=(13,13 274x36)
+    ListItem name="Licence" toggled=False actions=[Click] bounds=(13,49 274x36)
+    ListItem name="User manual" toggled=True actions=[Click] bounds=(13,85 274x36)
+    ListItem name="Change log" toggled=True actions=[Click] bounds=(13,121 274x36)
+    ListItem name="Source code" toggled=False actions=[Click] bounds=(13,157 274x36)
+    ListItem name="Fonts" toggled=False actions=[Click] bounds=(13,193 274x36)

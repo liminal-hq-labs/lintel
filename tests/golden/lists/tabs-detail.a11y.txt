@@ -1,0 +1,6 @@
+Window name="Licences"
+  TabList name="Sections" focused
+    Tab name="Overview" unselected item=1 of 4
+    Tab name="Files" selected item=2 of 4
+    Tab name="Settings" unselected item=3 of 4
+    Tab name="Advanced" unselected item=4 of 4 disabled

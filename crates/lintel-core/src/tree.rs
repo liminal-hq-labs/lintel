@@ -309,6 +309,7 @@ impl<Msg: 'static> Tree<Msg> {
 			window: ui.window,
 			state,
 			id: node.id,
+			scroll: node.scroll,
 		});
 		let scrolls = node.scroll.is_some();
 		if scrolls {

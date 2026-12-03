@@ -264,6 +264,15 @@ impl<A: App> Harness<A> {
 		self
 	}
 
+	/// Presses and releases the primary button at (`x`, `y`) with `modifiers` held, as a Shift-click
+	/// or a Ctrl-click.
+	pub fn click_with(&mut self, x: f64, y: f64, modifiers: Modifiers) -> &mut Self {
+		self.event(Event::ModifiersChanged(modifiers));
+		self.click(x, y);
+		self.event(Event::ModifiersChanged(Modifiers::NONE));
+		self
+	}
+
 	/// Presses the primary button at (`x`, `y`) and keeps it down.
 	pub fn press_pointer(&mut self, x: f64, y: f64) -> &mut Self {
 		let pos = Point::new(x, y);
@@ -308,6 +317,9 @@ impl<A: App> Harness<A> {
 		};
 		self.event(Event::Key(down));
 		self.event(Event::Key(up));
+		if modifiers != Modifiers::NONE {
+			self.event(Event::ModifiersChanged(Modifiers::NONE));
+		}
 		self
 	}
 
