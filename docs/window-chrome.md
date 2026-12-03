@@ -36,3 +36,10 @@ An undecorated winit window keeps the system shadow, rounding and Aero snap but 
 ## Linux mechanics (from the spike, UIK-36 and UIK-37)
 
 The window has an 8 px transparent margin for the shadow and the resize zones. softbuffer cannot present it on Wayland, so only the GPU backend shows it. winit 0.30 does not report the tiled state, so the margin stays when tiled.
+
+## In Lintel
+
+- `TitleBar::new().title(..).controls_style(..).button_layout(..).titlebar_actions(..)` becomes an `Element`; `StatusBar` and `WindowMenu` are built the same way. `examples/chrome.rs` in the gallery shows all three.
+- The Windows shell's `ChromeLayout` default matches the `win11` style; `TitleBar::metrics` gives the numbers for another layout. Parts of the bar that take the pointer on Windows (an app menu, say) must be listed as `interactive` areas.
+- Limits: no transitions, no ellipsis, no shadow on the menu, and the app passes the window size to place the menu (UIK-129, UIK-131, UIK-132).
+

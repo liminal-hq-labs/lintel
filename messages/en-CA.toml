@@ -117,3 +117,30 @@
 
 # translator: A sentence inside a card that shows account details.
 "forms.card.body" = "Changes are saved as you type."
+
+# translator: Accessible name of the group of window buttons (minimise, maximise, close) in a title bar.
+"window.controls" = "Window controls"
+
+# translator: Accessible name of the button that minimises the window to the task bar or dock.
+"window.minimise" = "Minimise"
+
+# translator: Accessible name of the button that makes the window fill the screen.
+"window.maximise" = "Maximise"
+
+# translator: Accessible name of the button that returns a maximised window to its earlier size.
+"window.restore" = "Restore"
+
+# translator: Accessible name of the button, and menu item, that keeps the window above all others.
+"window.always_on_top" = "Always on top"
+
+# translator: Accessible name of the menu that opens from the title bar with Minimise, Move and Close.
+"window.menu" = "Window menu"
+
+# translator: Menu item that lets the person drag the window to a new place.
+"window.move" = "Move"
+
+# translator: Menu item that hands over to the desktop's own window menu, which has more choices.
+"window.more_options" = "More options…"
+
+# translator: Accessible name of the status bar along the bottom of the window.
+"window.status_bar" = "Status bar"

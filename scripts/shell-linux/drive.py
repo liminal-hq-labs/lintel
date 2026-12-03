@@ -10,6 +10,7 @@
 #   move DX DY      move relative, in steps
 #   down | up       left button
 #   click           left button down and up
+#   rightclick      right button down and up
 #   key NAME        press and release a keysym by name, for example Tab, Return, a
 #   keydown NAME | keyup NAME
 #   type TEXT       press each character
@@ -27,6 +28,7 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk  # noqa: E402
 
 BUTTON_LEFT = 272
+BUTTON_RIGHT = 273
 
 
 def keysym(name):
@@ -86,6 +88,10 @@ def main():
 			iface.NotifyPointerButton(dbus.Int32(BUTTON_LEFT), True)
 			time.sleep(0.05)
 			iface.NotifyPointerButton(dbus.Int32(BUTTON_LEFT), False)
+		elif command == "rightclick":
+			iface.NotifyPointerButton(dbus.Int32(BUTTON_RIGHT), True)
+			time.sleep(0.05)
+			iface.NotifyPointerButton(dbus.Int32(BUTTON_RIGHT), False)
 		elif command == "key":
 			key(rest, True)
 			time.sleep(0.08)

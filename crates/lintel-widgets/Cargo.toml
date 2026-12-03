@@ -22,3 +22,5 @@ lintel-text = { path = "../lintel-text" }
 lintel-core = { path = "../lintel-core" }
 # The accessibility nodes widgets describe themselves with; the version core uses.
 accesskit = "=0.25.2"
+# Linebender's geometry, at `lintel-scene`'s version: icon paths are parsed and moved with kurbo.
+peniko = { version = "=0.6.1", default-features = false, features = ["std"] }

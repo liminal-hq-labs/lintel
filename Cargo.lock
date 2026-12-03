@@ -1283,6 +1283,7 @@ dependencies = [
  "lintel-i18n",
  "lintel-render",
  "lintel-shell",
+ "lintel-test",
  "lintel-tokens",
  "lintel-widgets",
 ]
@@ -1379,6 +1380,7 @@ dependencies = [
  "lintel-scene",
  "lintel-text",
  "lintel-tokens",
+ "peniko",
 ]
 
 [[package]]

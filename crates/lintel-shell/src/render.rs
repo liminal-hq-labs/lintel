@@ -5,7 +5,7 @@
 
 //! The shell's presenter, shared by the Linux and Windows halves: a `lintel-render` backend draws
 //! each display list and [`cpu::Presenter`](lintel_render::cpu::Presenter) puts the frame in the
-//! window (UIK-114).
+//! window (UIK-125).
 //!
 //! The app's list never paints the window's ground, so the presenter paints it first, over the
 //! whole window. The backend comes from `lintel-render`'s `choose` and `create`, so
