@@ -19,7 +19,7 @@ Rules for running packages together:
 | 1 | WP-UIK-2 (design tokens crate) | WP-UIK-0c | Merged |
 | 1 | WP-UIK-3 (message catalogue crate) | a free slot | Merged |
 | 2 | WP-UIK-1 (repo scaffold and stubs) | the go | This change |
-| 3 | WP-UIK-4 (core: tree, app loop, layout, scene) | WP-UIK-1 | Next |
+| 3 | WP-UIK-4 (core: tree, app loop, layout, scene) | WP-UIK-1 | Done, on `feat/core` |
 | 3 | WP-UIK-5 (text and fonts) | WP-UIK-1 | Built on `feat/text`, awaiting merge |
 | 4 | WP-UIK-6 (CPU renderer and test harness) | WP-UIK-4, WP-UIK-5 | |
 | 4 | WP-UIK-7 (Linux platform shell) | WP-UIK-4 | |

@@ -4,3 +4,224 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! The AccessKit tree builder.
+//!
+//! Every widget that returns a node from [`Widget::access`](crate::widget::Widget::access) becomes
+//! a node under a synthetic window root. A widget that returns none is left out and its children
+//! move up to the nearest ancestor that has a node. Core fills in the bounds (physical pixels),
+//! the children, the disabled flag and the focus action; the widget supplies role, name, value
+//! and state. [`dump`] writes the tree as indented text, which is the format of the
+//! accessibility goldens, and [`unnamed_focusable`] is the "no focusable node lacks a name" check.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use accesskit::{Action, Node, NodeId, Rect, Role, TreeId, TreeInfo, TreeUpdate};
+use lintel_i18n::UiText;
+
+use crate::geometry::Size;
+use crate::id::WidgetId;
+use crate::state::{StateMap, UiState};
+use crate::tree::{NO_PARENT, Tree, World};
+use crate::widget::{Access, AccessCx, Widget};
+
+/// The id of the window node, which is the root of every tree.
+pub const WINDOW_NODE: NodeId = NodeId(1);
+
+/// The accessibility id of a widget.
+pub fn node_id(id: WidgetId) -> NodeId {
+	NodeId(id.get())
+}
+
+pub(crate) struct Inputs<'a, Msg> {
+	pub tree: &'a Tree<Msg>,
+	pub world: &'a World<'a>,
+	pub state: &'a StateMap,
+	pub ui: &'a UiState,
+	pub scale: f64,
+	pub viewport: Size,
+	pub title: &'a UiText,
+	/// Include the tree's description: the first update sent to a platform adapter.
+	pub first: bool,
+}
+
+/// Builds the whole tree for the current state.
+pub(crate) fn build<Msg: 'static>(inputs: &Inputs<'_, Msg>) -> TreeUpdate {
+	let mut nodes: Vec<(NodeId, Node)> = Vec::new();
+	let top = if inputs.tree.nodes.is_empty() {
+		Vec::new()
+	} else {
+		collect(inputs, 0, &mut nodes)
+	};
+
+	let mut window = Node::new(Role::Window);
+	window.set_label(inputs.title.resolve());
+	window.set_bounds(Rect {
+		x0: 0.0,
+		y0: 0.0,
+		x1: inputs.viewport.width * inputs.scale,
+		y1: inputs.viewport.height * inputs.scale,
+	});
+	if !top.is_empty() {
+		window.set_children(top);
+	}
+	nodes.push((WINDOW_NODE, window));
+
+	let focus = inputs
+		.ui
+		.focus
+		.filter(|id| nodes.iter().any(|(node, _)| *node == node_id(*id)))
+		.map_or(WINDOW_NODE, node_id);
+
+	TreeUpdate {
+		nodes,
+		tree: inputs.first.then(|| {
+			let mut info = TreeInfo::new(WINDOW_NODE);
+			info.toolkit_name = Some("Lintel".to_string());
+			info.toolkit_version = Some(env!("CARGO_PKG_VERSION").to_string());
+			info
+		}),
+		tree_id: TreeId::ROOT,
+		focus,
+	}
+}
+
+fn collect<Msg: 'static>(
+	inputs: &Inputs<'_, Msg>,
+	index: usize,
+	nodes: &mut Vec<(NodeId, Node)>,
+) -> Vec<NodeId> {
+	let node = &inputs.tree.nodes[index];
+	let mut children: Vec<NodeId> = Vec::new();
+	for child in &node.children {
+		children.extend(collect(inputs, *child, nodes));
+	}
+	let focused = inputs.ui.focus == Some(node.id);
+	let cx = AccessCx {
+		id: node.id,
+		rect: node.rect,
+		interaction: crate::state::Interaction {
+			hovered: false,
+			pressed: false,
+			focused,
+			focus_visible: focused && inputs.ui.focus_visible,
+			disabled: node.disabled,
+		},
+		theme: inputs.world.theme,
+		direction: inputs.world.direction,
+		state: inputs.state,
+		scale: inputs.scale,
+	};
+	let Some(Access {
+		node: mut out,
+		parts,
+	}) = node.widget.access(&cx)
+	else {
+		return children;
+	};
+	let bounds = cx.physical_rect();
+	out.set_bounds(Rect {
+		x0: bounds.x0,
+		y0: bounds.y0,
+		x1: bounds.x1,
+		y1: bounds.y1,
+	});
+	if node.disabled {
+		out.set_disabled();
+	} else if node.widget.focusable() {
+		out.add_action(Action::Focus);
+	}
+	for (part, part_node) in parts {
+		children.push(node_id(part));
+		nodes.push((node_id(part), part_node));
+	}
+	if !children.is_empty() {
+		out.set_children(children);
+	}
+	let id = node_id(node.id);
+	nodes.push((id, out));
+	let _ = NO_PARENT;
+	vec![id]
+}
+
+/// The tree as indented text: role, name, value, state, actions and bounds. This is the golden
+/// format.
+pub fn dump(update: &TreeUpdate) -> String {
+	let by_id: HashMap<NodeId, &Node> = update.nodes.iter().map(|(id, node)| (*id, node)).collect();
+	let root = update.tree.as_ref().map_or(WINDOW_NODE, |tree| tree.root);
+	let mut out = String::new();
+	dump_node(update, &by_id, root, 0, &mut out);
+	out
+}
+
+fn dump_node(
+	update: &TreeUpdate,
+	by_id: &HashMap<NodeId, &Node>,
+	id: NodeId,
+	depth: usize,
+	out: &mut String,
+) {
+	let Some(node) = by_id.get(&id) else {
+		return;
+	};
+	for _ in 0..depth {
+		out.push_str("  ");
+	}
+	let _ = write!(out, "{:?}", node.role());
+	if let Some(label) = node.label() {
+		let _ = write!(out, " name={label:?}");
+	}
+	if let Some(value) = node.value() {
+		let _ = write!(out, " value={value:?}");
+	}
+	if let Some(toggled) = node.toggled() {
+		let _ = write!(out, " toggled={toggled:?}");
+	}
+	if let Some(level) = node.level() {
+		let _ = write!(out, " level={level}");
+	}
+	if node.is_disabled() {
+		out.push_str(" disabled");
+	}
+	if update.focus == id {
+		out.push_str(" focused");
+	}
+	let actions: Vec<String> = [Action::Click, Action::Focus, Action::SetValue]
+		.into_iter()
+		.filter(|action| node.supports_action(*action))
+		.map(|action| format!("{action:?}"))
+		.collect();
+	if !actions.is_empty() {
+		let _ = write!(out, " actions=[{}]", actions.join(","));
+	}
+	if let Some(bounds) = node.bounds() {
+		let _ = write!(
+			out,
+			" bounds=({:.0},{:.0} {:.0}x{:.0})",
+			bounds.x0,
+			bounds.y0,
+			bounds.x1 - bounds.x0,
+			bounds.y1 - bounds.y0
+		);
+	}
+	out.push('\n');
+	for child in node.children() {
+		dump_node(update, by_id, *child, depth + 1, out);
+	}
+}
+
+/// The nodes a keyboard user can reach but a screen reader cannot name: any node that supports
+/// focus and has neither a name nor a value. Empty means the check passes.
+pub fn unnamed_focusable(update: &TreeUpdate) -> Vec<String> {
+	update
+		.nodes
+		.iter()
+		.filter(|(_, node)| node.supports_action(Action::Focus))
+		.filter(|(_, node)| {
+			node.label().is_none_or(str::is_empty) && node.value().is_none_or(str::is_empty)
+		})
+		.map(|(id, node)| format!("{:?} (node {})", node.role(), id.0))
+		.collect()
+}
+
+#[allow(dead_code)]
+fn _widget_is_object_safe<Msg: 'static>(_: &dyn Widget<Msg>) {}

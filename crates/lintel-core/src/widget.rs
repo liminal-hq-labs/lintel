@@ -1,0 +1,526 @@
+// The `Widget` trait and the contexts widgets measure, paint, handle events and describe themselves in.
+//
+// (c) Copyright 2026 Liminal HQ, Scott Morris
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! The `Widget` trait and the contexts widgets measure, paint, handle events and describe
+//! themselves in.
+//!
+//! A widget is a cheap value a view builds and core throws away at the next rebuild, so it holds
+//! no mutable state of its own. It reads the message it should send from itself, and keeps
+//! anything it must remember (a caret, an open flag) in the state map through its context.
+
+use accesskit::Node;
+use lintel_i18n::Direction;
+use lintel_scene::{Brush, Colour, DisplayList, GlyphRun, Shape};
+use lintel_tokens::{Rgba, Theme};
+
+use crate::event::WidgetEvent;
+use crate::geometry::{Point, Rect, Size};
+use crate::id::WidgetId;
+use crate::state::{Interaction, ScrollState, StateMap, WindowState};
+use crate::task::Command;
+use crate::text_measure::{TextMeasure, TextStyle};
+
+/// A solid display-list brush from a token colour.
+pub fn brush(colour: Rgba) -> Brush {
+	Brush::Solid(Colour::from_rgba8(colour.r, colour.g, colour.b, colour.a))
+}
+
+/// What a leaf is given to measure itself against.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct Bounds {
+	/// A width layout has already decided.
+	pub known_width: Option<f32>,
+	/// A height layout has already decided.
+	pub known_height: Option<f32>,
+	/// The widest the widget may be, when that is known: text wraps here.
+	pub max_width: Option<f32>,
+}
+
+/// What a widget can read while it measures itself.
+pub struct MeasureCx<'a> {
+	pub(crate) text: &'a dyn TextMeasure,
+	pub(crate) theme: &'a Theme,
+	pub(crate) direction: Direction,
+}
+
+impl MeasureCx<'_> {
+	/// The active theme.
+	pub fn theme(&self) -> &Theme {
+		self.theme
+	}
+
+	/// The reading direction.
+	pub fn direction(&self) -> Direction {
+		self.direction
+	}
+
+	/// The text style a design token names (`ui-base`, `app-heading`, ...), falling back to the
+	/// base UI style if the theme lacks it.
+	pub fn text_style(&self, token: &str) -> TextStyle {
+		text_style(self.theme, token, self.direction)
+	}
+
+	/// The size of `text` in `style`, wrapped at `max_width` when there is one.
+	pub fn measure_text(&self, text: &str, style: &TextStyle, max_width: Option<f32>) -> Size {
+		let (width, height) = self.text.measure_styled(text, style, max_width);
+		Size::new(f64::from(width), f64::from(height))
+	}
+}
+
+pub(crate) fn text_style(theme: &Theme, token: &str, direction: Direction) -> TextStyle {
+	let rtl = direction == Direction::RightToLeft;
+	match theme
+		.type_style(token)
+		.or_else(|| theme.type_style("ui-base"))
+	{
+		Some(style) => TextStyle::from_token(style, rtl),
+		None => TextStyle {
+			family: Default::default(),
+			size: theme.font_size.base,
+			weight: 400,
+			line_height: theme.font_size.base * 1.45,
+			rtl,
+		},
+	}
+}
+
+/// Where text sits inside the area it is drawn in.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum TextAlign {
+	/// At the start of the reading direction: left, or right in a right-to-left locale.
+	#[default]
+	Start,
+	/// In the middle.
+	Center,
+	/// At the end of the reading direction.
+	End,
+}
+
+/// What a widget paints with.
+pub struct PaintCx<'a> {
+	pub(crate) list: &'a mut DisplayList,
+	pub(crate) rect: Rect,
+	pub(crate) theme: &'a Theme,
+	pub(crate) text: &'a dyn TextMeasure,
+	pub(crate) direction: Direction,
+	pub(crate) interaction: Interaction,
+	pub(crate) window: WindowState,
+	pub(crate) state: &'a StateMap,
+	pub(crate) id: WidgetId,
+}
+
+impl PaintCx<'_> {
+	/// The widget's box in window coordinates.
+	pub fn rect(&self) -> Rect {
+		self.rect
+	}
+
+	/// The active theme: every colour and metric a widget paints with comes from here.
+	pub fn theme(&self) -> &Theme {
+		self.theme
+	}
+
+	/// The reading direction.
+	pub fn direction(&self) -> Direction {
+		self.direction
+	}
+
+	/// Whether the locale reads right to left.
+	pub fn is_rtl(&self) -> bool {
+		self.direction == Direction::RightToLeft
+	}
+
+	/// How the pointer and keyboard are interacting with this widget.
+	pub fn interaction(&self) -> Interaction {
+		self.interaction
+	}
+
+	/// The window's own state (focused, maximised).
+	pub fn window(&self) -> WindowState {
+		self.window
+	}
+
+	/// This widget's id.
+	pub fn id(&self) -> WidgetId {
+		self.id
+	}
+
+	/// This widget's remembered state of type `T`, if it has any yet.
+	pub fn state<T: 'static>(&self) -> Option<&T> {
+		self.state.get::<T>(self.id)
+	}
+
+	/// The text style a design token names.
+	pub fn text_style(&self, token: &str) -> TextStyle {
+		text_style(self.theme, token, self.direction)
+	}
+
+	/// Fills a shape with a token colour.
+	pub fn fill(&mut self, shape: impl Into<Shape>, colour: Rgba) {
+		self.list.fill(shape, brush(colour));
+	}
+
+	/// Strokes a shape with a token colour.
+	pub fn stroke(&mut self, shape: impl Into<Shape>, width: f64, colour: Rgba) {
+		self.list.stroke(shape, width, brush(colour));
+	}
+
+	/// Starts clipping to a shape.
+	pub fn push_clip(&mut self, shape: impl Into<Shape>) {
+		self.list.push_clip(shape);
+	}
+
+	/// Ends the last clip.
+	pub fn pop_clip(&mut self) {
+		self.list.pop_clip();
+	}
+
+	/// Starts an opacity layer.
+	pub fn push_layer(&mut self, opacity: f32) {
+		self.list.push_layer(opacity);
+	}
+
+	/// Ends the last opacity layer.
+	pub fn pop_layer(&mut self) {
+		self.list.pop_layer();
+	}
+
+	/// Draws `text` inside `area`, centred vertically and placed horizontally by `align`
+	/// (start meaning the right in a right-to-left locale). Wraps at the area's width.
+	pub fn draw_text(
+		&mut self,
+		text: &str,
+		style: &TextStyle,
+		area: Rect,
+		colour: Rgba,
+		align: TextAlign,
+	) {
+		let max_width = Some(area.width() as f32);
+		let (width, height) = self.text.measure_styled(text, style, max_width);
+		let (width, height) = (f64::from(width), f64::from(height));
+		let rtl = self.is_rtl();
+		let x = match (align, rtl) {
+			(TextAlign::Center, _) => area.x0 + (area.width() - width) / 2.0,
+			(TextAlign::Start, false) | (TextAlign::End, true) => area.x0,
+			(TextAlign::Start, true) | (TextAlign::End, false) => area.x1 - width,
+		};
+		let y = area.y0 + (area.height() - height) / 2.0;
+		let paint = brush(colour);
+		for run in self.text.glyph_runs(text, style, max_width) {
+			self.list.glyphs(GlyphRun {
+				brush: paint.clone(),
+				..run.translated(x, y)
+			});
+		}
+	}
+}
+
+/// How far a `Scroll` can scroll.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct ScrollInfo {
+	/// The visible height.
+	pub viewport: f32,
+	/// The height of everything inside.
+	pub content: f32,
+}
+
+impl ScrollInfo {
+	/// The farthest the content can be scrolled.
+	pub fn max_offset(self) -> f32 {
+		(self.content - self.viewport).max(0.0)
+	}
+}
+
+/// What an event handler asked for; core acts on it once the handler returns.
+pub(crate) struct Effects<Msg> {
+	pub messages: Vec<Msg>,
+	pub commands: Vec<Command>,
+	pub consumed: bool,
+	pub focus: Option<FocusRequest>,
+	pub repaint: bool,
+	pub relayout: bool,
+	pub replace: bool,
+}
+
+impl<Msg> Default for Effects<Msg> {
+	fn default() -> Self {
+		Effects {
+			messages: Vec::new(),
+			commands: Vec::new(),
+			consumed: false,
+			focus: None,
+			repaint: false,
+			relayout: false,
+			replace: false,
+		}
+	}
+}
+
+/// A change of focus a widget asked for.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum FocusRequest {
+	/// Focus this widget, with the ring showing.
+	Widget(WidgetId),
+	/// Focus the next focusable widget in tab order.
+	Next,
+	/// Focus the previous focusable widget in tab order.
+	Previous,
+	/// Focus nothing.
+	Clear,
+}
+
+/// What a widget can read and ask for while it handles an event.
+pub struct EventCx<'a, Msg> {
+	pub(crate) id: WidgetId,
+	pub(crate) rect: Rect,
+	pub(crate) theme: &'a Theme,
+	pub(crate) direction: Direction,
+	pub(crate) interaction: Interaction,
+	pub(crate) window: WindowState,
+	pub(crate) state: &'a mut StateMap,
+	pub(crate) children: &'a [WidgetId],
+	pub(crate) scroll: Option<ScrollInfo>,
+	pub(crate) text: &'a dyn TextMeasure,
+	pub(crate) out: &'a mut Effects<Msg>,
+}
+
+impl<Msg> EventCx<'_, Msg> {
+	/// Sends `message` to the app's `update`.
+	pub fn emit(&mut self, message: Msg) {
+		self.out.messages.push(message);
+	}
+
+	/// Asks the shell for something.
+	pub fn command(&mut self, command: Command) {
+		self.out.commands.push(command);
+	}
+
+	/// Stops the event reaching this widget's ancestors. A pointer press must be consumed for the
+	/// widget to receive the release and the click.
+	pub fn consume(&mut self) {
+		self.out.consumed = true;
+	}
+
+	/// This widget's id.
+	pub fn id(&self) -> WidgetId {
+		self.id
+	}
+
+	/// The widget's box in window coordinates.
+	pub fn rect(&self) -> Rect {
+		self.rect
+	}
+
+	/// The active theme.
+	pub fn theme(&self) -> &Theme {
+		self.theme
+	}
+
+	/// The reading direction.
+	pub fn direction(&self) -> Direction {
+		self.direction
+	}
+
+	/// How the pointer and keyboard are interacting with this widget.
+	pub fn interaction(&self) -> Interaction {
+		self.interaction
+	}
+
+	/// The window's own state.
+	pub fn window(&self) -> WindowState {
+		self.window
+	}
+
+	/// The text measurer, for widgets that place a caret.
+	pub fn text(&self) -> &dyn TextMeasure {
+		self.text
+	}
+
+	/// The ids of this widget's children, in tree order, for a composite that moves focus among
+	/// them with the arrow keys.
+	pub fn children(&self) -> &[WidgetId] {
+		self.children
+	}
+
+	/// This widget's remembered state of type `T`, created with its default the first time.
+	pub fn state_mut<T: Default + 'static>(&mut self) -> &mut T {
+		self.state.get_mut::<T>(self.id)
+	}
+
+	/// Another widget's remembered state, such as a child's.
+	pub fn state_of<T: Default + 'static>(&mut self, id: WidgetId) -> &mut T {
+		self.state.get_mut::<T>(id)
+	}
+
+	/// Moves the keyboard focus, with the ring showing.
+	pub fn request_focus(&mut self, request: FocusRequest) {
+		self.out.focus = Some(request);
+	}
+
+	/// Asks for a new frame: the widget's look changed but not its size.
+	pub fn request_repaint(&mut self) {
+		self.out.repaint = true;
+	}
+
+	/// Asks for a layout pass: the widget's size may have changed.
+	pub fn request_layout(&mut self) {
+		self.out.relayout = true;
+	}
+
+	/// How far this widget scrolls, when it is a scroll container.
+	pub fn scroll_info(&self) -> Option<ScrollInfo> {
+		self.scroll
+	}
+
+	/// Scrolls a scroll container by `delta` logical pixels (positive reveals what is below),
+	/// clamped to its content. Returns whether it moved.
+	pub fn scroll_by(&mut self, delta: f32) -> bool {
+		let Some(info) = self.scroll else {
+			return false;
+		};
+		let state = self.state.get_mut::<ScrollState>(self.id);
+		let next = (state.offset + delta).clamp(0.0, info.max_offset());
+		if (next - state.offset).abs() < f32::EPSILON {
+			return false;
+		}
+		state.offset = next;
+		self.out.replace = true;
+		true
+	}
+}
+
+/// What a widget can read while it describes itself to assistive technology.
+pub struct AccessCx<'a> {
+	pub(crate) id: WidgetId,
+	pub(crate) rect: Rect,
+	pub(crate) interaction: Interaction,
+	pub(crate) theme: &'a Theme,
+	pub(crate) direction: Direction,
+	pub(crate) state: &'a StateMap,
+	pub(crate) scale: f64,
+}
+
+impl AccessCx<'_> {
+	/// This widget's id.
+	pub fn id(&self) -> WidgetId {
+		self.id
+	}
+
+	/// The widget's box in logical window coordinates.
+	pub fn rect(&self) -> Rect {
+		self.rect
+	}
+
+	/// The widget's box in physical pixels, as the accessibility tree wants it.
+	pub fn physical_rect(&self) -> Rect {
+		scale_rect(self.rect, self.scale)
+	}
+
+	/// The scale factor from logical to physical pixels.
+	pub fn scale(&self) -> f64 {
+		self.scale
+	}
+
+	/// How the pointer and keyboard are interacting with this widget.
+	pub fn interaction(&self) -> Interaction {
+		self.interaction
+	}
+
+	/// The active theme.
+	pub fn theme(&self) -> &Theme {
+		self.theme
+	}
+
+	/// The reading direction.
+	pub fn direction(&self) -> Direction {
+		self.direction
+	}
+
+	/// This widget's remembered state of type `T`, if it has any yet.
+	pub fn state<T: 'static>(&self) -> Option<&T> {
+		self.state.get::<T>(self.id)
+	}
+}
+
+pub(crate) fn scale_rect(rect: Rect, scale: f64) -> Rect {
+	Rect::new(
+		rect.x0 * scale,
+		rect.y0 * scale,
+		rect.x1 * scale,
+		rect.y1 * scale,
+	)
+}
+
+/// What a widget tells assistive technology: its node, and extra nodes that are its children but
+/// not widgets (the text run inside a text field).
+pub struct Access {
+	/// The widget's node. Core sets its bounds, children and the actions focus needs.
+	pub node: Node,
+	/// Extra child nodes, by id: `cx.id().part(n)` makes one.
+	pub parts: Vec<(WidgetId, Node)>,
+}
+
+impl Access {
+	/// A node with no extra parts.
+	pub fn new(node: Node) -> Access {
+		Access {
+			node,
+			parts: Vec::new(),
+		}
+	}
+}
+
+/// A thing a view can put on screen.
+pub trait Widget<Msg>: 'static {
+	/// The size of a leaf, from its content. Containers are sized by layout and are not asked.
+	fn measure(&self, _cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
+		Size::ZERO
+	}
+
+	/// Paints the widget into the display list. Children are painted after it, and the focus
+	/// ring after them, by core.
+	fn paint(&self, _cx: &mut PaintCx<'_>) {}
+
+	/// Reacts to an event routed to it.
+	fn event(&self, _cx: &mut EventCx<'_, Msg>, _event: &WidgetEvent) {}
+
+	/// Describes the widget to assistive technology. `None` leaves it out of the tree and lifts
+	/// its children into the nearest ancestor that has a node. Every focusable widget must
+	/// return a node with a name.
+	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {
+		None
+	}
+
+	/// Whether Tab reaches the widget.
+	fn focusable(&self) -> bool {
+		false
+	}
+
+	/// Whether the pointer can hit the widget. Decoration returns false so a click falls through
+	/// to what is beneath.
+	fn hit_testable(&self) -> bool {
+		true
+	}
+
+	/// The corner radius of the widget's focus ring, before the ring's own offset.
+	fn focus_radius(&self, _theme: &Theme) -> f32 {
+		0.0
+	}
+
+	/// Whether the widget takes text from an input method while focused.
+	fn wants_ime(&self) -> bool {
+		false
+	}
+
+	/// Whether the widget clips its children and scrolls them vertically.
+	fn scrolls(&self) -> bool {
+		false
+	}
+}
+
+/// The point at the centre of a rectangle.
+pub(crate) fn centre(rect: Rect) -> Point {
+	Point::new((rect.x0 + rect.x1) / 2.0, (rect.y0 + rect.y1) / 2.0)
+}

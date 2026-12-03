@@ -1,0 +1,6 @@
+Window name="OK" bounds=(0,0 400x300)
+  Heading name="OK" level=1 bounds=(16,16 368x24)
+  Label value="Hello, Ada." bounds=(16,48 368x20)
+  Button name="OK" focused actions=[Click,Focus] bounds=(16,76 45x36)
+  Button name="Cancel" actions=[Click,Focus] bounds=(69,76 71x36)
+  Button name="Close" actions=[Click,Focus] bounds=(148,76 64x36)
