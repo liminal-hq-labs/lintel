@@ -1,0 +1,8 @@
+Window name="Replace file?" focused bounds=(0,0 420x200)
+  AlertDialog name="Replace file?" bounds=(0,0 420x200)
+    TitleBar bounds=(0,0 420x40)
+      Label value="Replace file?" bounds=(170,10 79x20)
+      Group name="Window controls" bounds=(384,0 28x40)
+        Button name="Close" actions=[Click,Focus] bounds=(384,6 28x28)
+    Label value="A file named report.pdf is already in this folder." bounds=(20,60 380x20)
+    Button name="OK" actions=[Click,Focus] bounds=(349,144 51x36)
