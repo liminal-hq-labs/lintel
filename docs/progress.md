@@ -2,6 +2,25 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — GPU backend and parity checks (WP-UIK-17)
+
+### Done
+
+- `lintel-render::gpu` (UIK-119): vello 0.12.0 on wgpu 30.0.2, adapter order and `auto`'s hardware-only rule, `probe_gpu` and the `gpu` arm of `create` for real, a window surface (`attach_window`, `present`), readback, and `RecoveringBackend` for device loss (tested by destroying the device).
+- The display list translates item for item as the CPU backend draws it (UIK-122). A vello 0.12 defect (the image atlas thrown away in a frame with no gradient or image) is worked around and has a test.
+- Parity (UIK-120, UIK-121): every golden page is also drawn on the GPU when `LINTEL_GPU_PARITY=1`; 169 comparisons pass on an integrated GPU, a discrete GPU, llvmpipe and Docker lavapipe, with the same worst page each time. The tolerance is recalibrated from that data.
+- `make parity`, `make parity-docker`, `make gpu-budget`, `scripts/parity-docker.sh`, the `GPU parity` job and the WARP job (UIK-123). Frame time and size (UIK-124).
+
+### Not verified
+
+- Windows GPU and WARP (the VM has none; the job has never run), the CI jobs on GitHub, a real window through `attach_window` (no shell calls it yet), GL, and device loss from a real driver reset.
+- The gallery's own frame time: the budget is measured on a synthetic busy window.
+
+### Next
+
+- WP-UIK-6's shell swap: `lintel-shell` builds `GpuBackend` and `RecoveringBackend` for a window, attaches it, presents after each frame and changes presenter when `kind()` turns to `Cpu`.
+- Run `make parity` on a Windows machine with a GPU, and `make gpu-budget` on the owner's adapter.
+
 ## 2026-12-03 — Form controls (WP-UIK-9)
 
 ### Done

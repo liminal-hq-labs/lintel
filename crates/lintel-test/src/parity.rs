@@ -6,12 +6,20 @@
 //! The GPU parity metric and heat maps (UIK-25).
 //!
 //! For each pixel, `d` is the largest difference in any channel. A GPU frame matches a CPU golden
-//! when at most 1% of pixels have `d > 2`, at most 0.3% have `d > 16`, at most 0.01% have `d > 64`,
-//! and the mean `d` is at most 0.4. UIK-25's first values (0.5%, 0.05%, 0.25) came from the
-//! spike's large pages; the real backend on the small, curve-heavy test pages (rounded corners and
-//! gradients are most of their edge) measured up to 0.66%, 0.20% and 0.27, the same on an
-//! integrated GPU, a discrete GPU and llvmpipe. The new limits leave 1.5x headroom over that
-//! worst case, and `d > 64` (a wrong colour or a missing glyph, not a rounding) has 20x (UIK-114).
+//! when at most 2% of pixels have `d > 2`, at most 0.3% have `d > 16`, at most 0.01% have `d > 64`,
+//! and the mean `d` is at most 1.0.
+//!
+//! UIK-25's first values (0.5%, 0.05%, 0.25) came from the spike's large pages. The real backend,
+//! measured on every golden page (169 comparisons, the same on an integrated GPU, a discrete GPU
+//! and llvmpipe), differs from the CPU in two ways that are rounding and not defects: rounded
+//! corners and glyph edges land a fraction of a pixel apart (large `d`, but along a line), and
+//! translucent tints round by 1 or 2 levels over whole areas (a mean of up to 0.65, none above
+//! `d` 2). So:
+//!
+//! - Shares and the mean are taken over at least [`MIN_PIXELS`] pixels, because a 100 by 40 control
+//!   swatch is mostly edge and a few curve pixels would otherwise read as a few percent.
+//! - The limits leave about 1.5x headroom over the worst page (`d > 2` 1.37%, `d > 16` 0.17%,
+//!   mean 0.65), and `d > 64`, a wrong colour or a missing glyph, has 20x (UIK-114).
 //!
 //! [`assert_gpu_parity`] draws a display list on the GPU backend and holds it to the committed CPU
 //! golden. With `LINTEL_GPU_PARITY=1` every `assert_png` and `assert_list_png` does it too, so each
@@ -42,14 +50,16 @@ pub const ENABLE_VARIABLE: &str = "LINTEL_GPU_PARITY";
 /// The environment variable that makes a missing adapter a failure.
 pub const REQUIRED_VARIABLE: &str = "LINTEL_GPU_REQUIRED";
 
+/// Frames smaller than this count as this many pixels when shares and the mean are taken.
+pub const MIN_PIXELS: u64 = 50_000;
 /// The largest share of pixels allowed to differ by more than 2.
-pub const MAX_SHARE_OVER_2: f64 = 0.01;
+pub const MAX_SHARE_OVER_2: f64 = 0.02;
 /// The largest share of pixels allowed to differ by more than 16.
 pub const MAX_SHARE_OVER_16: f64 = 0.003;
 /// The largest share of pixels allowed to differ by more than 64.
 pub const MAX_SHARE_OVER_64: f64 = 0.0001;
 /// The largest mean difference allowed.
-pub const MAX_MEAN: f64 = 0.4;
+pub const MAX_MEAN: f64 = 1.0;
 
 /// How far one frame is from another.
 #[derive(Clone, Debug)]
@@ -58,9 +68,9 @@ pub struct Parity {
 	pub pixels: u64,
 	/// How many pixels have each `d`, 0 to 255.
 	pub histogram: [u64; 256],
-	/// The mean `d`.
+	/// The mean `d`, over at least [`MIN_PIXELS`] pixels.
 	pub mean: f64,
-	/// The share of pixels with `d > 2`.
+	/// The share of pixels with `d > 2`, over at least [`MIN_PIXELS`] pixels.
 	pub share_over_2: f64,
 	/// The share of pixels with `d > 16`.
 	pub share_over_16: f64,
@@ -100,10 +110,11 @@ impl Parity {
 			sum += u64::from(d);
 		}
 		let pixels = histogram.iter().sum::<u64>().max(1);
-		let over = |limit: usize| histogram[limit + 1..].iter().sum::<u64>() as f64 / pixels as f64;
+		let weighed = pixels.max(MIN_PIXELS) as f64;
+		let over = |limit: usize| histogram[limit + 1..].iter().sum::<u64>() as f64 / weighed;
 		Parity {
 			pixels,
-			mean: sum as f64 / pixels as f64,
+			mean: sum as f64 / weighed,
 			share_over_2: over(2),
 			share_over_16: over(16),
 			share_over_64: over(64),
@@ -364,25 +375,41 @@ mod tests {
 	fn a_visible_difference_fails() {
 		let expected = flat(100, 100, 100);
 		let mut actual = expected.clone();
-		for pixel in actual.rgba.as_chunks_mut::<4>().0.iter_mut().take(100) {
+		for pixel in actual.rgba.as_chunks_mut::<4>().0.iter_mut().take(600) {
 			pixel[1] += 40;
 		}
 		let parity = Parity::compare(&expected, &actual);
 		assert!(!parity.passes());
 		assert_eq!(parity.max, 40);
-		assert!((parity.share_over_16 - 0.01).abs() < 1e-9);
+		// 600 pixels, over the 50,000 a small frame counts as.
+		assert!((parity.share_over_16 - 0.012).abs() < 1e-9);
 	}
 
 	#[test]
 	fn a_wrong_colour_fails_even_when_it_is_a_small_share() {
 		let expected = flat(100, 100, 100);
 		let mut actual = expected.clone();
-		for pixel in actual.rgba.as_chunks_mut::<4>().0.iter_mut().take(5) {
+		for pixel in actual.rgba.as_chunks_mut::<4>().0.iter_mut().take(10) {
 			pixel[0] += 90;
 		}
 		let parity = Parity::compare(&expected, &actual);
 		assert!(parity.share_over_16 < MAX_SHARE_OVER_16);
 		assert!(!parity.passes(), "{}", parity.summary());
+	}
+
+	#[test]
+	fn a_small_frame_is_weighed_as_a_page_of_at_least_the_minimum() {
+		let expected = flat(10, 10, 100);
+		let mut actual = expected.clone();
+		for pixel in actual.rgba.as_chunks_mut::<4>().0.iter_mut().take(10) {
+			pixel[1] += 40;
+		}
+		let parity = Parity::compare(&expected, &actual);
+		assert_eq!(parity.pixels, 100);
+		assert!((parity.share_over_16 - 10.0 / 50_000.0).abs() < 1e-12);
+		// A whole frame that is wrong by a wide margin is still caught.
+		let all = Parity::compare(&expected, &flat(10, 10, 220));
+		assert!(!all.passes());
 	}
 
 	#[test]

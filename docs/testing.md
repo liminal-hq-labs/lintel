@@ -11,8 +11,8 @@
 | Tests | `cargo nextest run --workspace --locked --profile ci` (JUnit at `target/nextest/ci/junit.xml`) | Live |
 | Speed budget | `make budget`: the core budget test in a release build, under `ulimit -v` and `timeout` (500 widgets rebuilt and laid out in 2 ms; measured 0.49 ms) | Live |
 | Goldens | CPU PNGs at 1x and 2x for every gallery page, in three themes and three locales (a selected matrix), plus accessibility-tree text goldens | Stub until WP-UIK-6 |
-| GPU parity | The same pages on the GPU backend over lavapipe, compared with the CPU goldens | Stub until WP-UIK-17 |
-| Windows | Build, clippy and nextest on a Windows runner; CPU goldens byte for byte with Linux's; GPU parity on WARP where offered | Build, clippy and tests live; goldens and parity follow the packages above |
+| GPU parity | `make parity`: every golden page drawn again on the GPU backend (`LINTEL_GPU_PARITY=1`) and held to the CPU golden by the parity metric (UIK-120), on lavapipe in CI and in Docker (`make parity-docker`); `make gpu-budget` times a busy frame on a hardware adapter (UIK-124) | Live; the CI jobs have not run on GitHub |
+| Windows | Build, clippy and nextest on a Windows runner; CPU goldens byte for byte with Linux's; GPU parity on WARP where offered | Build, clippy and tests live; the WARP parity job is written and unconfirmed (UIK-123) |
 | Headers | `bash scripts/check-headers.sh` | Live |
 | i18n | `cargo xtask check-i18n` | Live |
 | Tokens | `cargo xtask check-tokens` | Live |

@@ -45,12 +45,12 @@ Dependency rule: everything except `lintel-shell` has no platform dependency. `l
 
 An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Element<Msg>`. The view is rebuilt after each message. Widget state (focus, caret, scroll, open menus) is kept in core, keyed by path and an optional `.key()`. `Proxy<Msg>` is a cloneable sender any thread can post through.
 
-### Rendering (not built yet)
+### Rendering
 
 - Core paints into a display list. Both backends draw the same list, so there is one paint path.
 - `auto` is the default renderer choice: a low-power hardware adapter if vello starts on it, otherwise the CPU backend. Software adapters (lavapipe, llvmpipe, WARP) count as no GPU under `auto`. `LINTEL_RENDERER=auto|gpu|cpu` or `--renderer` overrides it, and `gpu` accepts a software adapter, which is how CI tests the GPU path.
-- A lost GPU device switches to the CPU backend and redraws.
-- Committed goldens are CPU f32 PNGs. GPU output is never committed; it is compared with the CPU goldens by the parity metric.
+- A lost GPU device switches to the CPU backend and redraws (`RecoveringBackend`). The GPU backend is vello 0.12.0 on wgpu 30.0.2: low-power adapter, Vulkan then GL on Linux, DX12 then Vulkan then GL on Windows, `WGPU_BACKEND` and `WGPU_ADAPTER_NAME` honoured.
+- Committed goldens are CPU f32 PNGs. GPU output is never committed; it is compared with the CPU goldens by the parity metric (at most 2% of pixels over 2, 0.3% over 16, 0.01% over 64, mean 1.0; `make parity`).
 
 ### Linux shell
 
