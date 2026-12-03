@@ -1,0 +1,9 @@
+ControlType.Window name="Lintel Windows shell harness" class="Window Class" focusable patterns=[WindowPattern,TransformPattern]
+  ControlType.Pane name="Lintel Windows shell harness"
+    ControlType.Button name="Minimise" focusable patterns=[InvokePattern]
+    ControlType.Button name="Maximise" focusable patterns=[InvokePattern]
+    ControlType.Button name="Close" focusable patterns=[InvokePattern]
+  ControlType.Text name="scheme light, accent #0078d4, text scale 1.00, reduced motion false"
+  ControlType.Button name="Press me" focusable patterns=[InvokePattern]
+  ControlType.Text name="Pressed: 0"
+ControlType.Pane name="" class="Winit Thread Event Target"

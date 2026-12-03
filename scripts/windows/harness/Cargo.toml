@@ -1,0 +1,30 @@
+# A small winit app that drives the Windows shell half in the VM: not part of the Lintel workspace.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[workspace]
+
+[package]
+name = "lintel-windows-harness"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "Apache-2.0 OR MIT"
+publish = false
+
+[dependencies]
+lintel-shell = { path = "../../../crates/lintel-shell", default-features = false }
+lintel-core = { path = "../../../crates/lintel-core" }
+lintel-tokens = { path = "../../../crates/lintel-tokens" }
+winit = "=0.30.13"
+softbuffer = "=0.4.8"
+accesskit = "=0.25.2"
+accesskit_winit = "=0.34.2"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

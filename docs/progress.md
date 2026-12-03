@@ -2,6 +2,32 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Windows platform shell (WP-UIK-15)
+
+### Done
+
+- `lintel-shell/src/windows/`, hardened from the spike's code (UIK-80 to UIK-89):
+  - `geometry`: the title bar's hit test in logical pixels (resize bands and corners, the maximise button, the native caption, interactive areas, mirrored for right-to-left), unit-tested at every scale.
+  - `chrome`: `Chrome::attach(hwnd, layout)` subclasses the window: `WM_NCHITTEST` with `HTMAXBUTTON` for the Windows 11 snap flyout, the system resize codes on every edge, `HTCAPTION` over the empty title bar, non-client presses on the maximise button turned back into client mouse messages, and appearance change notification. Per-window state, no global hook.
+  - `controls`: `WindowsControls` implements core's `WindowControls` with system commands (minimise, maximise and restore, close, drag, always on top, the window menu).
+  - `appearance`: light or dark, accent, reduced motion and text scale, read in two steps so the rules are tested without a registry.
+  - `dpi` and `console`: per-monitor v2 checks, and `attach_parent_console` for `windows_subsystem` builds.
+- `scripts/windows/`: the VM runner (`vm.sh`, `run-checks.sh`, `input.ps1`), the UIA dump and golden, a UIA Invoke script, and `harness/`, a small winit app that stubs the renderer.
+- Verified in the Windows 11 VM: styles kept, rounded corners and shadow, native drag and double-click maximise, resize on every edge (the right edge by direct hit test and by a real drag), Aero snap, Win+arrow, the snap flyout and a zone choice, the three buttons, light and dark, accent, text scale and reduced motion changing live, the UIA tree and an Invoke. Evidence is in `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-15/`.
+- A defect found and fixed: re-arming leave tracking while the flyout held the pointer looped 28,000 messages and starved the click (UIK-84).
+
+### Not verified
+
+- Windows 10 1809 (no machine): square corners, no snap flyout.
+- A physical mouse, touch and pen. A real GPU. Per-monitor changes: the VM has one monitor.
+- Narrator reading the buttons (manual), and right-to-left button placement on a real window.
+- `tests/platform.rs` (not this package's file) asserts no theme preference, which holds on Linux and under Wine but not on a Windows desktop: it needs a `cfg(not(windows))` guard on the Windows CI job.
+
+### Next
+
+- The orchestrator adds the accent colour to `Appearance` (UIK-86) and wires `Chrome::attach` and `WindowsControls` into `window.rs` and `app.rs`.
+- WP-UIK-8 (window chrome) styles the title bar and uses the layout's button width.
+
 ## 2026-12-03 — core (WP-UIK-4)
 
 ### Done
