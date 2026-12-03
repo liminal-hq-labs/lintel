@@ -1,5 +1,5 @@
 Window name="Licences" focused bounds=(0,0 640x320)
-  List name="Steps" actions=[Focus] bounds=(8,8 220x260)
+  List name="Steps" actions=[Focus] bounds=(8,8 220x290)
     ListItem name="Recipe" actions=[Click] bounds=(16,16 204x40)
     ListItem name="Inputs" actions=[Click] bounds=(16,60 204x40)
     ListItem name="Look" actions=[Click] bounds=(16,104 204x40)

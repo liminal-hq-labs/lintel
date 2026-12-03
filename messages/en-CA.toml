@@ -398,4 +398,4 @@
 "lists.demo.notes" = "Release notes"
 
 # translator: One paragraph of sample text in a scrolling area. {number} is the paragraph's position.
-"lists.demo.paragraph" = "Paragraph {number}. A long enough line that it shows how text sits in a scrolling area."
+"lists.demo.paragraph" = "Paragraph {number}, a line of sample text."

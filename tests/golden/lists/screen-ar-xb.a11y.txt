@@ -1,5 +1,5 @@
 Window name="\u{202b}Licences\u{202c}" focused bounds=(0,0 640x320)
-  List name="\u{202b}Steps\u{202c}" actions=[Focus] bounds=(412,8 220x260)
+  List name="\u{202b}Steps\u{202c}" actions=[Focus] bounds=(412,8 220x290)
     ListItem name="\u{202b}Recipe\u{202c}" actions=[Click] bounds=(420,16 204x40)
     ListItem name="\u{202b}Inputs\u{202c}" actions=[Click] bounds=(420,60 204x40)
     ListItem name="\u{202b}Look\u{202c}" actions=[Click] bounds=(420,104 204x40)
