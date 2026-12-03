@@ -30,3 +30,7 @@ lintel-core = { path = "../../crates/lintel-core" }
 lintel-widgets = { path = "../../crates/lintel-widgets" }
 lintel-render = { path = "../../crates/lintel-render", default-features = false }
 lintel-shell = { path = "../../crates/lintel-shell", default-features = false }
+
+[dev-dependencies]
+# Real text for the chrome example: the harness's shaping adapter over `lintel-text`.
+lintel-test = { path = "../../crates/lintel-test" }

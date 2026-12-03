@@ -2,6 +2,24 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Window chrome (WP-UIK-8)
+
+### Done
+
+- Step 0: the shell presents through `lintel-render` (UIK-125); the stand-in is gone.
+- `window_buttons.rs`, `title_bar.rs`, `window_menu.rs`, `status_bar.rs` and `assets/icons/window-*.svg` (UIK-126 to UIK-133): the title bar with start, centre and end slots, four controls styles, button layouts (GNOME and KDE readers), title bar actions, the window menu, focus dimming, a status bar.
+- Tests: 37 in `lintel-test/tests/chrome.rs`, with 48 style goldens, hover, focus, menu, layout and accessibility goldens; the exact-centre test; keyboard navigation of the menu.
+- Real windows: `scripts/shell-linux/chrome.sh` on headless mutter (all checks pass) and the Windows 11 VM (snap flyout over our maximise button, maximise, restore, double click, drag). Evidence is in `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-8/`.
+
+### Not verified
+
+- Transitions (no frame clock), title ellipsis, Narrator and Orca, the Wayland session, a physical mouse on Windows, our window menu on Windows (the system's menu answers a right click there), the status bar's rounded corners over a transparent margin.
+
+### Next
+
+- Core follow-ups: `PaintCx::measure_text`, window state in `AccessCx`, a frame clock, focus on open.
+- Wire the system-appearance reader's button layout and actions into `TitleBar`.
+
 ## 2026-12-03 — GPU backend and parity checks (WP-UIK-17)
 
 ### Done
@@ -52,7 +70,7 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 
 ### Next
 
-- WP-UIK-6 merges: swap `standin.rs` for a presenter over the renderer, on both halves.
+- WP-UIK-6 merges: swap `standin.rs` for a presenter over the renderer, on both halves (done in WP-UIK-8's first step, UIK-114).
 - Run the shared loop on the Windows VM when it is free (the probe example is a Windows build target).
 
 ## 2026-12-03 — Windows platform shell (WP-UIK-15)

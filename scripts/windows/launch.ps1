@@ -18,7 +18,10 @@ if (Test-Path $file) {
 	if ($lines.Count -ge 1 -and $lines[0]) { $Log = $lines[0] }
 	if ($lines.Count -ge 2) { $Arguments = $lines[1] }
 }
-$exe = Join-Path $Dir 'lintel-windows-harness.exe'
+# The program is the shell harness unless C:\lintel\exe-name.txt names another.
+$name = 'lintel-windows-harness.exe'
+if (Test-Path (Join-Path $Dir 'exe-name.txt')) { $name = (Get-Content -Path (Join-Path $Dir 'exe-name.txt') -TotalCount 1).Trim() }
+$exe = Join-Path $Dir $name
 $err = Join-Path $Dir $Log
 $out = Join-Path $Dir ($Log + '.out')
 $env:LINTEL_LOG_STATE = '1'

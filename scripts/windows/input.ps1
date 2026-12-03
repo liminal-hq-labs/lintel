@@ -19,6 +19,10 @@ $Steps = $Rest -join ' '
 if ($Steps.StartsWith('@')) { $Steps = (Get-Content -Raw -Path $Steps.Substring(1)) -replace "`r?`n", ',' }
 $ResultFile = 'C:\lintel\input.out'
 Remove-Item -ErrorAction SilentlyContinue $ResultFile
+# The window to drive is the shell harness unless C:\lintel\window-title.txt names another (the
+# chrome example's window is "Lintel chrome").
+$WindowTitle = 'Lintel Windows shell harness'
+if (Test-Path 'C:\lintel\window-title.txt') { $WindowTitle = (Get-Content -Path 'C:\lintel\window-title.txt' -TotalCount 1).Trim() }
 function Say([string]$text) { $text; Add-Content -Path $ResultFile -Value $text }
 
 Add-Type @'
@@ -59,7 +63,7 @@ function MoveTo([int]$x, [int]$y) {
 # Logical offsets from the harness window's top-left (from the right edge when DX is negative), so a
 # step does not depend on where the system cascaded the window.
 function WindowPoint([double]$dx, [double]$dy) {
-	$hwnd = [Native]::FindWindow('Window Class', 'Lintel Windows shell harness'); $r = New-Object Native+RECT
+	$hwnd = [Native]::FindWindow('Window Class', $WindowTitle); $r = New-Object Native+RECT
 	[void][Native]::GetWindowRect($hwnd, [ref]$r)
 	$scale = [Native]::GetDpiForWindow($hwnd) / 96.0
 	$x = if ($dx -ge 0) { $r.Left + $dx * $scale } else { $r.Right + $dx * $scale }
@@ -115,13 +119,13 @@ foreach ($step in ($Steps -split ',')) {
 			Press $mod $true; Start-Sleep -Milliseconds 60; Press $vk $true; Press $vk $false; Start-Sleep -Milliseconds 60; Press $mod $false
 		}
 		'rect' {
-			$hwnd = [Native]::FindWindow('Window Class', 'Lintel Windows shell harness'); $r = New-Object Native+RECT
+			$hwnd = [Native]::FindWindow('Window Class', $WindowTitle); $r = New-Object Native+RECT
 			[void][Native]::GetWindowRect($hwnd, [ref]$r)
 			Say "rect $($r.Left) $($r.Top) $($r.Right) $($r.Bottom)"
 		}
 		'pos' { $p = New-Object Native+POINT; [void][Native]::GetCursorPos([ref]$p); Say "pos $($p.X) $($p.Y)" }
 		'hit' {
-			$hwnd = [Native]::FindWindow('Window Class', 'Lintel Windows shell harness'); $r = New-Object Native+RECT
+			$hwnd = [Native]::FindWindow('Window Class', $WindowTitle); $r = New-Object Native+RECT
 			[void][Native]::GetWindowRect($hwnd, [ref]$r)
 			$dx = [int]$part[1]; $dy = [int]$part[2]
 			$x = if ($dx -ge 0) { $r.Left + $dx } else { $r.Right + $dx + 1 }
@@ -131,7 +135,7 @@ foreach ($step in ($Steps -split ',')) {
 			Say "hit $dx $dy screen $x $y -> $code"
 		}
 		'style' {
-			$hwnd = [Native]::FindWindow('Window Class', 'Lintel Windows shell harness')
+			$hwnd = [Native]::FindWindow('Window Class', $WindowTitle)
 			$style = [Native]::GetWindowLong($hwnd, -16)
 			Say ('style 0x{0:x8}' -f $style)
 		}
@@ -165,6 +169,6 @@ foreach ($step in ($Steps -split ',')) {
 			[void][Native]::SystemParametersInfo(0x1043, 0, [IntPtr]$on, 3)
 			Say "motion $($part[1])"
 		}
-		'focus' { [void][Native]::SetForegroundWindow([Native]::FindWindow('Window Class', 'Lintel Windows shell harness')) }
+		'focus' { [void][Native]::SetForegroundWindow([Native]::FindWindow('Window Class', $WindowTitle)) }
 	}
 }

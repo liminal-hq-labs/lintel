@@ -207,13 +207,13 @@ pub struct FrameInfo {
 	pub margin: f64,
 }
 
-/// Puts a display list on the window. The renderer package supplies the real one; the shell ships a
-/// small stand-in (`standin`) so it can be driven before that package merges.
+/// Puts a display list on the window. The shell's is
+/// `BackendPresenter` in `render`.
 pub trait Presenter {
 	/// Whether this presenter can show a transparent surface, which the shadow margin needs.
 	fn can_be_transparent(&self) -> bool;
 
-	/// A one-line description for the log, such as "CPU stand-in".
+	/// A one-line description for the log, such as "CPU".
 	fn describe(&self) -> String;
 
 	/// Draws `list` and shows it.

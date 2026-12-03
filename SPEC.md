@@ -64,9 +64,9 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 - **File dialogs.** `rfd` through the XDG desktop portal.
 - `LINTEL_SHELL_LOG=1` prints the shell's decisions on standard error.
 
-### Window chrome (not built yet)
+### Window chrome
 
-See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window.
+Built in `lintel-widgets` (`title_bar`, `window_buttons`, `window_menu`, `status_bar`; decisions UIK-126 to UIK-133). See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window.
 
 ### Text and locales (not built yet)
 

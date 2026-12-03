@@ -17,7 +17,7 @@ pub mod clipboard;
 pub mod ime;
 pub mod platform;
 pub mod proxy;
-pub mod standin;
+pub mod render;
 pub mod window;
 
 #[cfg(target_os = "linux")]
