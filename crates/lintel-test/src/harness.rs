@@ -4,3 +4,483 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! The headless harness: build an app, script input and read back the frame.
+//!
+//! ```ignore
+//! let mut ui = Harness::builder().size(320.0, 200.0).build(MyApp::new());
+//! ui.click_named("Save").tab().type_text("hello");
+//! ui.assert_png("save-dialog/typed", 1.0);
+//! ui.assert_png("save-dialog/typed", 2.0);
+//! ui.assert_a11y("save-dialog/typed");
+//! ```
+//!
+//! The harness owns a `lintel-core` runtime with the bundled fonts, a theme and a window size,
+//! and draws on the CPU backend in its golden mode, so frames are byte-identical across runs and
+//! machines. Input is in logical pixels. The window's scale is 1 while input runs and while the
+//! accessibility tree is read, and only changes for the moment a frame is drawn.
+//!
+//! The active locale is process-wide state, so threads take turns: a harness holds a lock on it
+//! for its lifetime, and sets its locale again before every call that reads it. Harnesses on
+//! one thread share the lock (it is reentrant), so a test may hold two. Under `cargo nextest`
+//! each test is its own process anyway.
+
+use std::cell::Cell;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use lintel_core::a11y;
+use lintel_core::app::App;
+use lintel_core::event::{Event, ImeEvent, Key, KeyEvent, Modifiers, PointerButton};
+use lintel_core::geometry::{Point, Rect, Size, Vec2};
+use lintel_core::runtime::{Outcome, Runtime};
+use lintel_core::task::Command;
+use lintel_render::{Backend, CpuBackend, Frame, Target};
+use lintel_scene::{Brush, Colour, DisplayList};
+use lintel_tokens::{Theme, ThemeId};
+
+use crate::golden;
+use crate::text::SharedText;
+
+static LOCALE: Mutex<()> = Mutex::new(());
+
+thread_local! {
+	/// How many harnesses this thread holds, so the second one does not wait for the first.
+	static HELD: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The right to change the process's locale: taken by the first harness a thread builds.
+struct LocaleGuard {
+	_lock: Option<MutexGuard<'static, ()>>,
+}
+
+impl LocaleGuard {
+	fn acquire() -> LocaleGuard {
+		let first = HELD.with(|held| {
+			held.set(held.get() + 1);
+			held.get() == 1
+		});
+		LocaleGuard {
+			_lock: first.then(|| LOCALE.lock().unwrap_or_else(PoisonError::into_inner)),
+		}
+	}
+}
+
+impl Drop for LocaleGuard {
+	fn drop(&mut self) {
+		HELD.with(|held| held.set(held.get() - 1));
+	}
+}
+
+/// The locale goldens use unless a test asks for another.
+pub const DEFAULT_LOCALE: &str = "en-CA";
+
+/// The window size goldens use unless a test asks for another, in logical pixels.
+pub const DEFAULT_SIZE: (f64, f64) = (400.0, 300.0);
+
+/// Settings for a [`Harness`].
+#[derive(Clone)]
+pub struct HarnessBuilder {
+	theme: ThemeId,
+	size: Size,
+	locale: String,
+	text: SharedText,
+}
+
+impl Default for HarnessBuilder {
+	fn default() -> Self {
+		HarnessBuilder {
+			theme: ThemeId::Afterglow,
+			size: Size::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1),
+			locale: DEFAULT_LOCALE.to_string(),
+			text: SharedText::new(),
+		}
+	}
+}
+
+impl HarnessBuilder {
+	/// The theme. Afterglow unless set.
+	pub fn theme(mut self, theme: ThemeId) -> Self {
+		self.theme = theme;
+		self
+	}
+
+	/// The window's logical size.
+	pub fn size(mut self, width: f64, height: f64) -> Self {
+		self.size = Size::new(width, height);
+		self
+	}
+
+	/// The locale tag, such as `ar` for a right-to-left run or `en-XA` for a pseudo-locale.
+	pub fn locale(mut self, tag: &str) -> Self {
+		self.locale = tag.to_string();
+		self
+	}
+
+	/// Shares an existing shaping system (and its cache) between harnesses.
+	pub fn text(mut self, text: SharedText) -> Self {
+		self.text = text;
+		self
+	}
+
+	/// Builds the app into a runtime and lays it out.
+	///
+	/// # Panics
+	///
+	/// If the theme does not load or the locale tag is malformed.
+	pub fn build<A: App>(self, app: A) -> Harness<A> {
+		let lock = LocaleGuard::acquire();
+		apply_locale(&self.locale);
+		let theme = Theme::load(self.theme).expect("a shipped theme loads");
+		let mut runtime = Runtime::new(app, theme, self.text);
+		runtime.set_viewport(self.size, 1.0);
+		Harness {
+			runtime,
+			backend: CpuBackend::golden(),
+			size: self.size,
+			pointer: Point::new(-1.0, -1.0),
+			locale: self.locale,
+			_locale: lock,
+		}
+	}
+}
+
+/// An app running without a window.
+pub struct Harness<A: App> {
+	runtime: Runtime<A>,
+	backend: CpuBackend,
+	size: Size,
+	pointer: Point,
+	locale: String,
+	_locale: LocaleGuard,
+}
+
+fn apply_locale(tag: &str) {
+	lintel_i18n::set_locale(tag).unwrap_or_else(|error| panic!("locale {tag:?}: {error:?}"));
+}
+
+impl Harness<NoApp> {
+	/// Settings for a harness: theme, size and locale.
+	pub fn builder() -> HarnessBuilder {
+		HarnessBuilder::default()
+	}
+}
+
+/// A placeholder so [`Harness::builder`] can be called without naming an app type.
+pub enum NoApp {}
+
+impl App for NoApp {
+	type Msg = std::convert::Infallible;
+
+	fn update(&mut self, message: Self::Msg) -> lintel_core::task::Task<Self::Msg> {
+		match message {}
+	}
+
+	fn view(&self) -> lintel_core::element::Element<Self::Msg> {
+		match *self {}
+	}
+
+	fn title(&self) -> lintel_i18n::UiText {
+		match *self {}
+	}
+}
+
+impl<A: App> Harness<A> {
+	/// A harness for `app` with the default theme, size and locale.
+	pub fn new(app: A) -> Harness<A> {
+		HarnessBuilder::default().build(app)
+	}
+
+	/// The runtime, for queries the harness does not wrap.
+	pub fn runtime(&mut self) -> &mut Runtime<A> {
+		&mut self.runtime
+	}
+
+	/// The app, to check what its updates did.
+	pub fn app(&self) -> &A {
+		self.runtime.app()
+	}
+
+	/// The window's logical size.
+	pub fn size(&self) -> Size {
+		self.size
+	}
+
+	/// Resizes the window.
+	pub fn resize(&mut self, width: f64, height: f64) -> &mut Self {
+		self.size = Size::new(width, height);
+		self.runtime.set_viewport(self.size, 1.0);
+		self
+	}
+
+	/// Switches the theme.
+	pub fn set_theme(&mut self, theme: ThemeId) -> &mut Self {
+		self.runtime
+			.set_theme(Theme::load(theme).expect("a shipped theme loads"));
+		self
+	}
+
+	// --- Input ----------------------------------------------------------------------------
+
+	/// Sends any event.
+	pub fn event(&mut self, event: Event) -> Outcome {
+		apply_locale(&self.locale);
+		self.runtime.handle_event(event)
+	}
+
+	/// Sends a message to the app, as if a widget had.
+	pub fn dispatch(&mut self, message: A::Msg) -> &mut Self {
+		apply_locale(&self.locale);
+		self.runtime.dispatch(message);
+		self
+	}
+
+	/// Runs the messages posted through proxies.
+	pub fn pump(&mut self) -> &mut Self {
+		self.runtime.pump();
+		self
+	}
+
+	/// The commands the app asked the shell for since the last call.
+	pub fn take_commands(&mut self) -> Vec<Command> {
+		self.runtime.take_commands()
+	}
+
+	/// Moves the pointer.
+	pub fn hover(&mut self, x: f64, y: f64) -> &mut Self {
+		self.pointer = Point::new(x, y);
+		self.event(Event::PointerMoved { pos: self.pointer });
+		self
+	}
+
+	/// Moves the pointer out of the window.
+	pub fn leave(&mut self) -> &mut Self {
+		self.pointer = Point::new(-1.0, -1.0);
+		self.event(Event::PointerLeft);
+		self
+	}
+
+	/// Presses and releases the primary button at (`x`, `y`).
+	pub fn click(&mut self, x: f64, y: f64) -> &mut Self {
+		self.press_pointer(x, y);
+		self.release_pointer(x, y);
+		self
+	}
+
+	/// Presses the primary button at (`x`, `y`) and keeps it down.
+	pub fn press_pointer(&mut self, x: f64, y: f64) -> &mut Self {
+		let pos = Point::new(x, y);
+		self.hover(x, y);
+		self.event(Event::PointerPressed {
+			pos,
+			button: PointerButton::Primary,
+		});
+		self
+	}
+
+	/// Releases the primary button at (`x`, `y`).
+	pub fn release_pointer(&mut self, x: f64, y: f64) -> &mut Self {
+		let pos = Point::new(x, y);
+		self.event(Event::PointerReleased {
+			pos,
+			button: PointerButton::Primary,
+		});
+		self
+	}
+
+	/// Scrolls the wheel at (`x`, `y`); positive `dy` reveals what is below.
+	pub fn wheel(&mut self, x: f64, y: f64, dx: f64, dy: f64) -> &mut Self {
+		self.event(Event::Wheel {
+			pos: Point::new(x, y),
+			delta: Vec2::new(dx, dy),
+		});
+		self
+	}
+
+	/// Presses and releases a key.
+	pub fn press(&mut self, key: Key) -> &mut Self {
+		self.press_with(key, Modifiers::NONE)
+	}
+
+	/// Presses and releases a key with modifiers held.
+	pub fn press_with(&mut self, key: Key, modifiers: Modifiers) -> &mut Self {
+		let down = KeyEvent::press(key).with(modifiers);
+		let up = KeyEvent {
+			pressed: false,
+			..down.clone()
+		};
+		self.event(Event::Key(down));
+		self.event(Event::Key(up));
+		self
+	}
+
+	/// Types `text`, one character at a time, as key presses that carry text.
+	pub fn type_text(&mut self, text: &str) -> &mut Self {
+		for character in text.chars() {
+			let character = character.to_string();
+			let down = KeyEvent::typed(&character);
+			let up = KeyEvent {
+				pressed: false,
+				text: None,
+				..down.clone()
+			};
+			self.event(Event::Key(down));
+			self.event(Event::Key(up));
+		}
+		self
+	}
+
+	/// Commits text from an input method.
+	pub fn commit(&mut self, text: &str) -> &mut Self {
+		self.event(Event::Ime(ImeEvent::Commit(text.to_string())));
+		self
+	}
+
+	/// Presses Tab.
+	pub fn tab(&mut self) -> &mut Self {
+		self.press(Key::Tab)
+	}
+
+	/// Presses Shift+Tab.
+	pub fn shift_tab(&mut self) -> &mut Self {
+		self.press_with(Key::Tab, Modifiers::SHIFT)
+	}
+
+	/// Tells the app whether its window has the keyboard focus.
+	pub fn window_focus(&mut self, focused: bool) -> &mut Self {
+		self.event(Event::WindowFocused(focused));
+		self
+	}
+
+	/// Tells the app its window was maximised or restored.
+	pub fn window_maximised(&mut self, maximised: bool) -> &mut Self {
+		self.event(Event::WindowMaximised(maximised));
+		self
+	}
+
+	// --- Finding widgets by the name a screen reader reads --------------------------------
+
+	/// The names the accessibility tree gives its nodes, in tree order, for a failure message.
+	pub fn names(&mut self) -> Vec<String> {
+		apply_locale(&self.locale);
+		self.runtime
+			.accessibility()
+			.nodes
+			.iter()
+			.filter_map(|(_, node)| node.label().map(str::to_string))
+			.collect()
+	}
+
+	/// The box of the node named `name`, in logical pixels.
+	///
+	/// # Panics
+	///
+	/// If no node has that name, listing the names there are.
+	pub fn rect_named(&mut self, name: &str) -> Rect {
+		apply_locale(&self.locale);
+		let update = self.runtime.accessibility();
+		for (_, node) in &update.nodes {
+			if node.label() == Some(name)
+				&& let Some(bounds) = node.bounds()
+			{
+				return Rect::new(bounds.x0, bounds.y0, bounds.x1, bounds.y1);
+			}
+		}
+		panic!(
+			"no node is named {name:?}; the names are {:?}",
+			self.names()
+		);
+	}
+
+	/// Clicks the middle of the node named `name`.
+	pub fn click_named(&mut self, name: &str) -> &mut Self {
+		let rect = self.rect_named(name);
+		self.click((rect.x0 + rect.x1) / 2.0, (rect.y0 + rect.y1) / 2.0)
+	}
+
+	/// Moves the pointer to the middle of the node named `name`.
+	pub fn hover_named(&mut self, name: &str) -> &mut Self {
+		let rect = self.rect_named(name);
+		self.hover((rect.x0 + rect.x1) / 2.0, (rect.y0 + rect.y1) / 2.0)
+	}
+
+	// --- Output ---------------------------------------------------------------------------
+
+	/// The display list for the current state, as text (see `DisplayList::describe`).
+	pub fn describe(&mut self) -> String {
+		apply_locale(&self.locale);
+		self.runtime.frame().describe()
+	}
+
+	/// The display list for the current state.
+	pub fn display_list(&mut self) -> DisplayList {
+		apply_locale(&self.locale);
+		self.runtime.frame().clone()
+	}
+
+	/// The accessibility tree as text, the same format the goldens use.
+	pub fn a11y_text(&mut self) -> String {
+		apply_locale(&self.locale);
+		a11y::dump(&self.runtime.accessibility())
+	}
+
+	/// Draws the window at `scale` and returns the pixels, over the theme's app ground.
+	pub fn frame(&mut self, scale: f64) -> Frame {
+		apply_locale(&self.locale);
+		self.runtime.set_viewport(self.size, scale);
+		// The window's ground is the shell's to paint, as it is here.
+		let ground = self.runtime.theme().ground();
+		let mut list = DisplayList::new();
+		list.fill(
+			Rect::new(0.0, 0.0, self.size.width, self.size.height),
+			Brush::Solid(Colour::from_rgba8(ground.r, ground.g, ground.b, ground.a)),
+		);
+		for item in self.runtime.frame().items() {
+			list.push(item.clone());
+		}
+		let target = Target::from_logical(self.size.width, self.size.height, scale);
+		self.backend
+			.render(&list, target)
+			.expect("the CPU backend draws the frame");
+		let frame = self.backend.read_frame().expect("a frame was drawn");
+		self.runtime.set_viewport(self.size, 1.0);
+		frame
+	}
+
+	/// Checks the window drawn at `scale` against `tests/golden/<name>.<scale>x.png`.
+	pub fn assert_png(&mut self, name: &str, scale: f32) -> &mut Self {
+		let frame = self.frame(f64::from(scale));
+		golden::assert_frame(name, scale, &frame);
+		self
+	}
+
+	/// Checks the accessibility tree against `tests/golden/<name>.a11y.txt`, and that nothing a
+	/// keyboard can reach is unnamed.
+	pub fn assert_a11y(&mut self, name: &str) -> &mut Self {
+		apply_locale(&self.locale);
+		let update = self.runtime.accessibility();
+		let unnamed = a11y::unnamed_focusable(&update);
+		assert!(
+			unnamed.is_empty(),
+			"focusable nodes with no name: {unnamed:?}"
+		);
+		golden::assert_text(name, &a11y::dump(&update));
+		self
+	}
+}
+
+/// Draws a display list into a frame of the golden mode, at `scale`, for a window of `width` by
+/// `height` logical pixels. For goldens of the renderer itself, which need no app.
+pub fn render_list(list: &DisplayList, width: f64, height: f64, scale: f64) -> Frame {
+	let mut backend = CpuBackend::golden();
+	backend
+		.render(list, Target::from_logical(width, height, scale))
+		.expect("the CPU backend draws the list");
+	backend.read_frame().expect("a frame was drawn")
+}
+
+/// Checks a display list drawn at `scale` against `tests/golden/<name>.<scale>x.png`.
+pub fn assert_list_png(name: &str, list: &DisplayList, width: f64, height: f64, scale: f32) {
+	golden::assert_frame(
+		name,
+		scale,
+		&render_list(list, width, height, f64::from(scale)),
+	);
+}

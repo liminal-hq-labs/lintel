@@ -72,6 +72,34 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 - Core: `Command::Announce` and describing the tree again after a screen reader reconnects (UIK-96); the title bar's double-click and cursor shapes (UIK-75).
 - WP-UIK-8 (window chrome) uses `WindowAction::StartDragging`; WP-UIK-13 (dialogs) builds `ChildRequest`s.
 
+## 2026-12-03 — CPU renderer and test harness (WP-UIK-6)
+
+### Done
+
+- `lintel-render`: `CpuBackend` draws a display list into a vello_cpu pixmap in two modes (golden: f32 pipeline, baseline SIMD, single threaded; fast: u8 pipeline, best SIMD), with fills, strokes, gradients, glyph runs, images, nine-slice images, clips and opacity layers. `cpu::Presenter` shows a frame through softbuffer. `Frame`, `Target::from_logical` and `Backend::read_frame` are new (UIK-103 to UIK-105).
+- The nine-slice shadow images (`ShadowSpec`, `ShadowCache`), made with integer arithmetic only, so they are identical on every machine (UIK-106, UIK-107).
+- The backend choice: `RendererChoice`, `GpuProbe`, `choose` and `create`, with `auto`, `cpu` and `gpu`. The GPU half is a stub until WP-UIK-17 (UIK-109).
+- `lintel-test`: `Harness` (build an app with real text, script pointer, wheel, keyboard, Tab and text input, find widgets by accessible name, `assert_png(name, scale)`, `assert_a11y(name)`), `golden` (PNG and text goldens, `LINTEL_UPDATE_GOLDEN=1`, failure artefacts), `parity` (the UIK-25 metric and heat maps) and `SharedText` (UIK-110 to UIK-113).
+- `scripts/goldens-docker.sh`: verifies, or with `--update` rewrites, the goldens inside the `rust:1.98` image.
+- Goldens in `tests/golden/`: `app/` (a reference-widget app at rest, hovered, tab-focused, in the light theme and in Arabic, each at 1x and 2x, with accessibility text) and `scene/` (shapes, strokes, a gradient, clips, an opacity layer, images, shadows and a nine-slice, each at 1x and 2x).
+- Tests: byte-identical frames across runs and harnesses, the golden checks (missing, different, resized, rewritten, text), clip, layer, scale, seam and shadow behaviour, and the choice table.
+- Host versus Docker: all 25 goldens (22 PNGs and 3 accessibility texts) pass byte for byte in `rust:1.98` (rustc 1.98.1) after being made on the host (rustc 1.98.0).
+- Budget (release, busy machine, p95): fast mode 5.57 ms at 1x and 12.28 ms at 2x for a 1280 by 800 window, against 8 and 16.
+
+### Not verified
+
+- `cpu::Presenter` has not been run against a real window; only its pixel packing is tested. The shells (WP-UIK-7, WP-UIK-15) are its first users.
+- Windows: the goldens have not been compared on Windows (the Windows CI job does that); the Wine and VM runs belong to WP-UIK-15.
+- The `gpu` arm is a stub; no GPU frame has been compared with these goldens.
+- The speed budget was measured while other agents were building, with a synthetic list of about 800 items and no text. A release run on a quiet machine with the gallery is still to come.
+- Text in goldens is drawn through the harness's `SharedText`, not `lintel-text`'s `Measurer`, which does not yet draw glyphs.
+
+### Next
+
+- WP-UIK-17 (GPU backend and parity checks) replaces `probe_gpu` and the `gpu` arm of `create`, and feeds GPU frames to `parity`.
+- The shells call `choose` and `create`, and hand `Presenter` their window.
+- `make goldens` and the CI goldens job should call `cargo nextest run -p lintel-test` and `scripts/goldens-docker.sh` (they are stubs today).
+
 ## 2026-12-03 — core (WP-UIK-4)
 
 ### Done

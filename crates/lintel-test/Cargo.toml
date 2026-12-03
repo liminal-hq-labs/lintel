@@ -22,3 +22,5 @@ lintel-text = { path = "../lintel-text" }
 lintel-core = { path = "../lintel-core" }
 lintel-render = { path = "../lintel-render" }
 lintel-widgets = { path = "../lintel-widgets" }
+# PNG goldens. Pinned: the encoder's output is compared byte for byte.
+png = "=0.17.16"

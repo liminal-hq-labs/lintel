@@ -21,3 +21,10 @@ gpu = []
 
 [dependencies]
 lintel-scene = { path = "../lintel-scene" }
+# The CPU rasteriser. Pinned: a minor release can move pixels under the goldens. Both pipelines are
+# built: the u8 one for the screen, the f32 one for goldens. No multithreading, so goldens are
+# single-threaded.
+vello_cpu = { version = "=0.4.0", default-features = false, features = ["std", "text", "u8_pipeline", "f32_pipeline"] }
+# Presents the CPU frame in a window.
+softbuffer = "=0.4.8"
+raw-window-handle = "0.6"
