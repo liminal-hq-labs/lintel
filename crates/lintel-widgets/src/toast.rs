@@ -28,6 +28,7 @@ use accesskit::{Node, Role};
 use lintel_core::element::Element;
 use lintel_core::geometry::{BezPath, Rect, Size};
 use lintel_core::layout::{Align, Padding, Space, column, row, stack};
+use lintel_core::overlay::{Anchor, Overlay, Place};
 use lintel_core::task::{Command, Task};
 use lintel_core::widget::{Access, AccessCx, Bounds, MeasureCx, PaintCx, TextAlign, Widget};
 use lintel_i18n::{UiText, msg, t};
@@ -209,13 +210,18 @@ pub fn toast_layer<Msg: Clone + 'static>(
 		.take(MAX_VISIBLE)
 		.map(|entry| card(entry, on_dismiss(entry.id)))
 		.collect();
-	let mut host = column(cards)
-		.gap(Space::S2)
-		.align_self(Align::End)
-		.justify_self(Align::End);
-	if !queue.is_empty() {
-		host = host.padding(Padding::all(Space::S4));
+	if cards.is_empty() {
+		return stack([content]);
 	}
+	// The toasts float on core's overlay stack at the bottom end of the window, over whatever the
+	// content has, so the app composes nothing (UIK-153).
+	let host = column(cards)
+		.gap(Space::S2)
+		.padding(Padding::all(Space::S4))
+		.overlay(Overlay::new(Anchor::Window {
+			horizontal: Place::End,
+			vertical: Place::End,
+		}));
 	stack([content, host])
 }
 
