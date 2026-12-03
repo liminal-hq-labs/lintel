@@ -68,6 +68,27 @@ pub trait WindowHooks: 'static {
 
 	/// The clipboard for the app.
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard>;
+
+	/// Hooks the platform into a window just after it is made, for what only the platform can do
+	/// (on Windows, the caption subclass). `child` is `Some` for a child window. The returned
+	/// value lives as long as the window.
+	fn attach(
+		&self,
+		_window: &Window,
+		_config: &WindowConfig,
+		_child: Option<&ChildSpec>,
+	) -> Option<Box<dyn NativeWindow>> {
+		None
+	}
+}
+
+/// A window's platform state, made by [`WindowHooks::attach`].
+pub trait NativeWindow {
+	/// Controls that act on the window with the platform's own commands, which the shell uses for
+	/// every [`WindowAction`] instead of winit's. `None` keeps winit's.
+	fn controls(&self) -> Option<Box<dyn WindowControls>> {
+		None
+	}
 }
 
 /// What the app gives the shell.
@@ -193,6 +214,7 @@ struct Surface {
 	access_dirty: bool,
 	last_title: String,
 	on_close: Option<Box<dyn FnOnce() + Send>>,
+	native: Option<Box<dyn NativeWindow>>,
 }
 
 impl Surface {
@@ -380,6 +402,7 @@ impl<H: WindowHooks> Shell<H> {
 			let clipboard = self.hooks.clipboard(&window);
 			self.clipboard = Some(clipboard);
 		}
+		let native = self.hooks.attach(&window, config, child);
 		let adapter = accesskit_winit::Adapter::with_event_loop_proxy(
 			event_loop,
 			&window,
@@ -406,6 +429,7 @@ impl<H: WindowHooks> Shell<H> {
 			access_dirty: true,
 			last_title: config.title.clone(),
 			on_close,
+			native,
 		};
 		surface.window.request_redraw();
 		if let Some(child) = child {
@@ -491,6 +515,14 @@ impl<H: WindowHooks> Shell<H> {
 				match command {
 					Command::Window(action) => {
 						let surface = &mut self.surfaces[index];
+						// The platform's own controls, when it has them, close by asking the window,
+						// which comes back as `CloseRequested`.
+						let native_controls =
+							surface.native.as_ref().and_then(|native| native.controls());
+						if let Some(mut native_controls) = native_controls {
+							action.apply(native_controls.as_mut());
+							continue;
+						}
 						let mut controls = WinitControls {
 							window: &surface.window,
 							focused: surface.focused,

@@ -46,7 +46,7 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 
 ### Next
 
-- WP-UIK-6 merges: write one `impl Presenter` over its CPU backend and delete `linux/present.rs` (UIK-91).
+- WP-UIK-6 merges: write one `impl Presenter` over its CPU backend and delete `standin.rs` (UIK-91).
 - WP-UIK-15 (Windows platform shell) implements `WindowHooks` for `WindowsPlatform` and calls `app::run`.
 - Core: `Command::Announce` and describing the tree again after a screen reader reconnects (UIK-96); the title bar's double-click and cursor shapes (UIK-75).
 - WP-UIK-8 (window chrome) uses `WindowAction::StartDragging`; WP-UIK-13 (dialogs) builds `ChildRequest`s.

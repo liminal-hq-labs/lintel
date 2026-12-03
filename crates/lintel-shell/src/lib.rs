@@ -17,6 +17,7 @@ pub mod clipboard;
 pub mod ime;
 pub mod platform;
 pub mod proxy;
+pub mod standin;
 pub mod window;
 
 #[cfg(target_os = "linux")]
@@ -32,3 +33,10 @@ pub type Native = linux::LinuxPlatform;
 /// The platform this build runs on.
 #[cfg(windows)]
 pub type Native = windows::WindowsPlatform;
+
+/// Runs an app on the platform this build runs on.
+#[cfg(target_os = "linux")]
+pub use linux::run;
+/// Runs an app on the platform this build runs on.
+#[cfg(windows)]
+pub use windows::run;

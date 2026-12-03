@@ -30,6 +30,7 @@ use lintel_core::window_controls::WindowAction;
 use lintel_i18n::{UiText, msg, t};
 use lintel_shell::app::ShellOptions;
 use lintel_shell::child::{ChildRequest, ChildSpec, Host};
+#[cfg(target_os = "linux")]
 use lintel_shell::linux::dialog::{self, DialogRequest};
 use lintel_shell::proxy::ShellProxy;
 use lintel_shell::window::WindowConfig;
@@ -45,6 +46,7 @@ enum Msg {
 	Preedit(String),
 	CloseDialog,
 	PickFile,
+	#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 	Picked(Option<String>),
 }
 
@@ -93,6 +95,7 @@ impl App for Probe {
 				Task::none()
 			}
 			Msg::CloseDialog => Task::none(),
+			#[cfg(target_os = "linux")]
 			Msg::PickFile => Task::spawn(|proxy| {
 				let request = DialogRequest {
 					title: "Lintel probe".to_string(),
@@ -102,6 +105,9 @@ impl App for Probe {
 					dialog::pick_file(&request, None).map(|path| path.display().to_string());
 				proxy.send(Msg::Picked(picked));
 			}),
+			// The file chooser is the Linux portal's; the Windows dialog comes with its own package.
+			#[cfg(not(target_os = "linux"))]
+			Msg::PickFile => Task::none(),
 			Msg::Picked(path) => {
 				println!("picked: {path:?}");
 				Task::none()
@@ -309,7 +315,7 @@ fn main() {
 			let _ = shell.set(proxy);
 		})),
 	};
-	if let Err(error) = lintel_shell::linux::run(app, FakeMeasure, options) {
+	if let Err(error) = lintel_shell::run(app, FakeMeasure, options) {
 		eprintln!("{error}");
 		std::process::exit(1);
 	}

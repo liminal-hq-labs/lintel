@@ -8,6 +8,9 @@
 //!
 //! How the cross-platform shell uses it, in order:
 //!
+//! The shared loop does all of this through [`WindowsPlatform`]'s `WindowHooks` (see [`hooks`]);
+//! the steps are what it does, for a reader who builds a window by hand.
+//!
 //! 1. Create the winit window with `with_decorations(false)` and nothing more. winit then keeps
 //!    `WS_CAPTION` and `WS_SIZEBOX` in the style and answers `WM_NCCALCSIZE` so the client area
 //!    is the whole window, which is what keeps the system's shadow, rounded corners and snap.
@@ -30,17 +33,30 @@ pub mod controls;
 pub mod dpi;
 mod ffi;
 pub mod geometry;
+pub mod hooks;
 
 pub use appearance::{Accent, WindowsAppearance};
 pub use chrome::{AttachError, Chrome, FrameReport};
 pub use controls::WindowsControls;
 pub use geometry::{Area, ChromeLayout, Edge, Hit};
+pub use hooks::run;
 
 use crate::platform::{Appearance, Platform, PlatformKind};
 
 /// The Windows platform.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct WindowsPlatform;
+#[derive(Clone, Debug, Default)]
+pub struct WindowsPlatform {
+	/// The title bar's shape for the main window: its height, button width and the parts that take
+	/// the pointer. The default is the Windows 11 title bar.
+	pub layout: ChromeLayout,
+}
+
+impl WindowsPlatform {
+	/// A platform whose main window uses `layout`.
+	pub fn with_layout(layout: ChromeLayout) -> Self {
+		Self { layout }
+	}
+}
 
 impl Platform for WindowsPlatform {
 	fn kind(&self) -> PlatformKind {

@@ -3,8 +3,8 @@
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! A stand-in presenter, so the shell can be driven before `lintel-render`'s CPU backend can put
-//! pixels on a window.
+//! A stand-in presenter, shared by the Linux and Windows halves, so the shell can be driven before
+//! `lintel-render`'s CPU backend can put pixels on a window.
 //!
 //! `lintel-render`'s `Backend::render` takes a display list and a target size and hands nothing
 //! back, so there is nothing yet for the shell to present. Until the renderer package merges, this
