@@ -3,4 +3,1063 @@
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The app runner: the event loop that drives a core app.
+//! The app runner: the winit event loop that drives a core app.
+//!
+//! [`run`] builds an undecorated window for the app, feeds core the pointer, keyboard, input method,
+//! clipboard and window events already translated, applies the commands core hands back (drag,
+//! maximise, clipboard, quit), bridges the accessibility tree through `accesskit_winit`, and shows
+//! each frame through a [`Presenter`]. The main window and every child window go through one path:
+//! a [`Surface`] is a window, its presenter, its accessibility adapter and a [`Host`].
+//!
+//! What differs by operating system is behind [`WindowHooks`], so the Linux and Windows halves share
+//! this loop: the session (Wayland or X11), window attributes only one platform has, the presenter
+//! and the clipboard. The `Platform` trait itself is unchanged (UIK-54).
+
+use std::sync::Arc;
+
+use lintel_core::app::App;
+use lintel_core::event::{Event, Key, KeyEvent, Modifiers, PointerButton};
+use lintel_core::geometry::{Point, Size, Vec2};
+use lintel_core::runtime::{Outcome, Runtime};
+use lintel_core::task::Command;
+use lintel_core::text_measure::TextMeasure;
+use lintel_core::window_controls::{WindowAction, WindowControls};
+use lintel_tokens::Theme;
+use raw_window_handle::HasDisplayHandle;
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
+use winit::window::{CursorIcon, ResizeDirection, Window, WindowAttributes, WindowId, WindowLevel};
+
+use crate::child::{
+	ChildId, ChildRequest, ChildSpec, Host, ModalStack, Wake, WindowKey, centre_on,
+};
+use crate::clipboard::Clipboard;
+use crate::ime::{self, ImeState};
+use crate::proxy::{ShellEvent, ShellProxy};
+use crate::window::{
+	Edge, FrameInfo, Hit, Presenter, Session, WindowConfig, effective_margin, hit_test,
+};
+
+/// Logical pixels one wheel notch scrolls.
+pub const LINE_PIXELS: f64 = 40.0;
+
+/// What differs between operating systems, for the shared loop.
+pub trait WindowHooks: 'static {
+	/// Which windowing system `display` is.
+	fn session(&self, display: &dyn HasDisplayHandle) -> Session;
+
+	/// Adds the attributes only this platform has (an application id, an X11 window type). `child`
+	/// is `Some` for a child window.
+	fn configure(
+		&self,
+		attributes: WindowAttributes,
+		_config: &WindowConfig,
+		_child: Option<&ChildSpec>,
+	) -> WindowAttributes {
+		attributes
+	}
+
+	/// The presenter for `window`, clearing to `ground` (red, green, blue) behind the frame.
+	fn presenter(&self, window: Arc<Window>, ground: [u8; 3])
+	-> Result<Box<dyn Presenter>, String>;
+
+	/// The clipboard for the app.
+	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard>;
+}
+
+/// What the app gives the shell.
+pub struct ShellOptions {
+	/// The main window.
+	pub window: WindowConfig,
+	/// The theme the app draws with; its ground colour is what the presenter clears to.
+	pub theme: Theme,
+	/// Called once on the event loop's thread with the shell's proxy, before the first event, so the
+	/// app can open child windows and quit.
+	pub on_ready: Option<Box<dyn FnOnce(Arc<ShellProxy>)>>,
+}
+
+/// Why the shell stopped with an error.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShellError {
+	/// The event loop could not start or ended with an error.
+	EventLoop(String),
+	/// A window could not be made.
+	Window(String),
+	/// The presenter could not be made.
+	Presenter(String),
+}
+
+impl std::fmt::Display for ShellError {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		match self {
+			ShellError::EventLoop(reason) => write!(f, "event loop: {reason}"),
+			ShellError::Window(reason) => write!(f, "window: {reason}"),
+			ShellError::Presenter(reason) => write!(f, "presenter: {reason}"),
+		}
+	}
+}
+
+impl std::error::Error for ShellError {}
+
+fn logging() -> bool {
+	static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+	*ON.get_or_init(|| std::env::var_os("LINTEL_SHELL_LOG").is_some())
+}
+
+macro_rules! log {
+	($($arg:tt)*) => {
+		if logging() {
+			eprintln!("shell: {}", format!($($arg)*));
+		}
+	};
+}
+
+/// Runs `app` in a window until it closes.
+pub fn run<A: App, H: WindowHooks>(
+	app: A,
+	text: impl TextMeasure + 'static,
+	options: ShellOptions,
+	hooks: H,
+) -> Result<(), ShellError> {
+	let event_loop = EventLoop::<ShellEvent>::with_user_event()
+		.build()
+		.map_err(|error| ShellError::EventLoop(error.to_string()))?;
+	event_loop.set_control_flow(ControlFlow::Wait);
+	let winit_proxy = event_loop.create_proxy();
+	let proxy = ShellProxy::new(winit_proxy.clone());
+	let wake: Wake = {
+		let proxy = Arc::clone(&proxy);
+		Arc::new(move || {
+			proxy.wake();
+		})
+	};
+	let runtime = Runtime::with_waker(app, options.theme.clone(), text, {
+		let wake = Arc::clone(&wake);
+		move || wake()
+	});
+	let ShellOptions {
+		window,
+		theme,
+		on_ready,
+	} = options;
+	if let Some(on_ready) = on_ready {
+		on_ready(Arc::clone(&proxy));
+	}
+	let mut shell = Shell {
+		hooks,
+		config: window,
+		ground: ground_of(&theme),
+		winit_proxy,
+		proxy,
+		pending_main: Some(Box::new(runtime)),
+		surfaces: Vec::new(),
+		modal: ModalStack::default(),
+		clipboard: None,
+		failure: None,
+	};
+	event_loop
+		.run_app(&mut shell)
+		.map_err(|error| ShellError::EventLoop(error.to_string()))?;
+	match shell.failure {
+		Some(error) => Err(error),
+		None => Ok(()),
+	}
+}
+
+fn ground_of(theme: &Theme) -> [u8; 3] {
+	let ground = theme.ground();
+	[ground.r, ground.g, ground.b]
+}
+
+struct Surface {
+	key: WindowKey,
+	window: Arc<Window>,
+	host: Box<dyn Host>,
+	presenter: Box<dyn Presenter>,
+	adapter: accesskit_winit::Adapter,
+	ime: ImeState,
+	session: Session,
+	configured_margin: f64,
+	resizable: bool,
+	scale: f64,
+	/// The pointer in logical window coordinates, if it is over the window.
+	pointer: Option<(f64, f64)>,
+	modifiers: ModifiersState,
+	maximised: bool,
+	focused: bool,
+	access_dirty: bool,
+	last_title: String,
+	on_close: Option<Box<dyn FnOnce() + Send>>,
+}
+
+impl Surface {
+	fn margin(&self) -> f64 {
+		effective_margin(
+			self.configured_margin,
+			self.session,
+			self.window.is_maximized(),
+			self.window.fullscreen().is_some(),
+			self.presenter.can_be_transparent(),
+		)
+	}
+
+	fn logical_size(&self) -> (f64, f64) {
+		let size = self.window.inner_size();
+		(
+			f64::from(size.width) / self.scale,
+			f64::from(size.height) / self.scale,
+		)
+	}
+
+	fn hit(&self) -> Option<Hit> {
+		let pointer = self.pointer?;
+		Some(hit_test(
+			pointer,
+			self.logical_size(),
+			self.margin(),
+			self.resizable,
+			self.window.is_maximized(),
+		))
+	}
+
+	/// Feeds events to the host and notes what changed.
+	fn feed(&mut self, events: impl IntoIterator<Item = Event>) {
+		for event in events {
+			let outcome = self.host.handle_event(event);
+			self.note(outcome);
+		}
+	}
+
+	fn note(&mut self, outcome: Outcome) {
+		if outcome.redraw {
+			self.window.request_redraw();
+		}
+		self.access_dirty |= outcome.access;
+	}
+
+	fn update_ime(&mut self) {
+		let margin = self.margin();
+		let change = self.ime.update(self.host.ime_area(), margin);
+		if let Some(allowed) = change.allowed {
+			self.window.set_ime_allowed(allowed);
+		}
+		if let Some(area) = change.area {
+			self.window.set_ime_cursor_area(
+				LogicalPosition::new(area.x0, area.y0),
+				LogicalSize::new(area.width().max(1.0), area.height().max(1.0)),
+			);
+		}
+	}
+
+	fn redraw(&mut self) {
+		let physical = self.window.inner_size();
+		if physical.width == 0 || physical.height == 0 {
+			return;
+		}
+		let margin = self.margin();
+		let (width, height) = self.logical_size();
+		let (_, _, frame_width, frame_height) = crate::window::frame_in((width, height), margin);
+		let outcome = self
+			.host
+			.set_viewport(Size::new(frame_width, frame_height), self.scale);
+		self.access_dirty |= outcome.access;
+		let title = self.host.title();
+		if title != self.last_title {
+			self.window.set_title(&title);
+			self.last_title = title;
+		}
+		let info = FrameInfo {
+			width: physical.width,
+			height: physical.height,
+			scale: self.scale,
+			margin,
+		};
+		self.window.pre_present_notify();
+		let list = self.host.frame();
+		if let Err(error) = self.presenter.present(list, info) {
+			log!("present failed: {error:?}");
+		}
+		if self.access_dirty {
+			self.access_dirty = false;
+			let host = &mut self.host;
+			self.adapter.update_if_active(|| host.accessibility());
+		}
+		self.update_ime();
+	}
+}
+
+struct Shell<H: WindowHooks> {
+	hooks: H,
+	config: WindowConfig,
+	ground: [u8; 3],
+	winit_proxy: winit::event_loop::EventLoopProxy<ShellEvent>,
+	proxy: Arc<ShellProxy>,
+	pending_main: Option<Box<dyn Host>>,
+	surfaces: Vec<Surface>,
+	modal: ModalStack,
+	clipboard: Option<Box<dyn Clipboard>>,
+	failure: Option<ShellError>,
+}
+
+impl<H: WindowHooks> Shell<H> {
+	fn open(
+		&mut self,
+		event_loop: &ActiveEventLoop,
+		key: WindowKey,
+		host: Box<dyn Host>,
+		config: &WindowConfig,
+		child: Option<&ChildSpec>,
+		on_close: Option<Box<dyn FnOnce() + Send>>,
+	) -> Result<(), ShellError> {
+		let session = self.hooks.session(event_loop);
+		let margin = if session == Session::Wayland {
+			config.shadow_margin.max(0.0)
+		} else {
+			0.0
+		};
+		let (frame_width, frame_height) = config.size;
+		let mut attributes = Window::default_attributes()
+			.with_title(config.title.clone())
+			.with_decorations(false)
+			.with_visible(false)
+			.with_resizable(config.resizable)
+			.with_transparent(margin > 0.0)
+			.with_min_inner_size(LogicalSize::new(
+				config.min_size.0 + 2.0 * margin,
+				config.min_size.1 + 2.0 * margin,
+			))
+			.with_inner_size(LogicalSize::new(
+				frame_width + 2.0 * margin,
+				frame_height + 2.0 * margin,
+			));
+		if let Some(child) = child
+			&& child.centre
+			&& let Some(parent) = self
+				.surfaces
+				.iter()
+				.find(|surface| surface.key == child.parent)
+			// Only X11 lets a client place a window; elsewhere this is refused and the compositor
+			// places it.
+			&& let Ok(position) = parent.window.outer_position()
+		{
+			let size = parent.window.outer_size();
+			let at = centre_on(
+				(position.x, position.y),
+				(size.width, size.height),
+				(
+					((frame_width + 2.0 * margin) * parent.scale) as u32,
+					((frame_height + 2.0 * margin) * parent.scale) as u32,
+				),
+			);
+			attributes = attributes.with_position(PhysicalPosition::new(at.0, at.1));
+		}
+		let attributes = self.hooks.configure(attributes, config, child);
+		let window = Arc::new(
+			event_loop
+				.create_window(attributes)
+				.map_err(|error| ShellError::Window(error.to_string()))?,
+		);
+		let presenter = self
+			.hooks
+			.presenter(Arc::clone(&window), self.ground)
+			.map_err(ShellError::Presenter)?;
+		log!("presenter: {}", presenter.describe());
+		let mut configured_margin = margin;
+		if margin > 0.0 && !presenter.can_be_transparent() {
+			// softbuffer presents a Wayland surface as XRGB, so the shadow margin cannot be shown
+			// (UIK-46): shrink to the frame and drop the margin.
+			log!("shadow margin dropped: the presenter cannot show a transparent surface");
+			window.set_transparent(false);
+			let _ = window.request_inner_size(LogicalSize::new(frame_width, frame_height));
+			configured_margin = 0.0;
+		}
+		if self.clipboard.is_none() {
+			let clipboard = self.hooks.clipboard(&window);
+			self.clipboard = Some(clipboard);
+		}
+		let adapter = accesskit_winit::Adapter::with_event_loop_proxy(
+			event_loop,
+			&window,
+			self.winit_proxy.clone(),
+		);
+		window.set_visible(true);
+		let scale = window.scale_factor();
+		log!("session: {session:?}, scale {scale}");
+		let surface = Surface {
+			key,
+			window,
+			host,
+			presenter,
+			adapter,
+			ime: ImeState::default(),
+			session,
+			configured_margin,
+			resizable: config.resizable,
+			scale,
+			pointer: None,
+			modifiers: ModifiersState::empty(),
+			maximised: false,
+			focused: true,
+			access_dirty: true,
+			last_title: config.title.clone(),
+			on_close,
+		};
+		surface.window.request_redraw();
+		if let Some(child) = child {
+			self.modal.opened(child.id, child.parent, child.modal);
+		}
+		self.surfaces.push(surface);
+		Ok(())
+	}
+
+	fn index_of(&self, key: WindowKey) -> Option<usize> {
+		self.surfaces.iter().position(|surface| surface.key == key)
+	}
+
+	fn open_child(&mut self, event_loop: &ActiveEventLoop, request: ChildRequest) {
+		let ChildRequest {
+			spec,
+			build,
+			on_close,
+		} = request;
+		let wake: Wake = {
+			let proxy = Arc::clone(&self.proxy);
+			Arc::new(move || {
+				proxy.wake();
+			})
+		};
+		let host = build(wake);
+		let config = WindowConfig {
+			title: host.title(),
+			size: spec.size,
+			min_size: spec.size,
+			resizable: spec.resizable,
+			..self.config.clone()
+		};
+		let config = WindowConfig {
+			min_size: if spec.resizable {
+				(240.0, 160.0)
+			} else {
+				spec.size
+			},
+			..config
+		};
+		if let Err(error) = self.open(
+			event_loop,
+			WindowKey::Child(spec.id),
+			host,
+			&config,
+			Some(&spec),
+			on_close,
+		) {
+			log!("could not open a child window: {error}");
+		}
+	}
+
+	fn close_child(&mut self, id: ChildId) {
+		let Some(index) = self.index_of(WindowKey::Child(id)) else {
+			return;
+		};
+		let mut surface = self.surfaces.remove(index);
+		self.modal.closed(id);
+		if let Some(on_close) = surface.on_close.take() {
+			on_close();
+		}
+		// The focus goes back to the window below, or to the next modal child.
+		let target = self
+			.modal
+			.top()
+			.and_then(|child| self.index_of(WindowKey::Child(child)))
+			.or_else(|| self.index_of(WindowKey::Main));
+		if let Some(target) = target {
+			self.surfaces[target].window.focus_window();
+		}
+	}
+
+	/// Applies the commands the host of surface `index` has queued. Returns `true` to quit.
+	fn run_commands(&mut self, index: usize) -> bool {
+		let mut quit = false;
+		for _ in 0..8 {
+			let commands = self.surfaces[index].host.take_commands();
+			if commands.is_empty() {
+				break;
+			}
+			for command in commands {
+				match command {
+					Command::Window(action) => {
+						let surface = &mut self.surfaces[index];
+						let mut controls = WinitControls {
+							window: &surface.window,
+							focused: surface.focused,
+							close_requested: false,
+						};
+						action.apply(&mut controls);
+						if controls.close_requested {
+							quit |= self.surfaces[index].key == WindowKey::Main;
+							if let WindowKey::Child(id) = self.surfaces[index].key {
+								self.proxy.close_child(id);
+							}
+						}
+					}
+					Command::SetClipboard(text) => {
+						if let Some(clipboard) = self.clipboard.as_mut() {
+							clipboard.set_text(&text);
+						}
+					}
+					Command::RequestClipboard => {
+						let text = self
+							.clipboard
+							.as_mut()
+							.and_then(|clipboard| clipboard.get_text());
+						if let Some(text) = text {
+							self.surfaces[index].feed([Event::Paste(text)]);
+						}
+					}
+					Command::Announce(_) => {
+						// Needs a live-region node in core's accessibility tree: core's to add.
+					}
+					Command::Quit => quit = true,
+				}
+			}
+		}
+		quit
+	}
+
+	fn finish(&mut self, event_loop: &ActiveEventLoop, index: usize) {
+		if self.run_commands(index) {
+			event_loop.exit();
+		}
+	}
+
+	fn window_event_for(&mut self, event_loop: &ActiveEventLoop, index: usize, event: WindowEvent) {
+		{
+			let surface = &mut self.surfaces[index];
+			surface.adapter.process_event(&surface.window, &event);
+		}
+		let key = self.surfaces[index].key;
+		let blocked = self.modal.blocks(key);
+		match event {
+			WindowEvent::CloseRequested => match key {
+				WindowKey::Main => event_loop.exit(),
+				WindowKey::Child(id) => self.close_child(id),
+			},
+			WindowEvent::RedrawRequested => {
+				self.surfaces[index].redraw();
+				self.finish(event_loop, index);
+			}
+			WindowEvent::Resized(size) => {
+				let surface = &mut self.surfaces[index];
+				let maximised = surface.window.is_maximized();
+				log!(
+					"resized: {}x{} physical, maximised={maximised}",
+					size.width,
+					size.height
+				);
+				if maximised != surface.maximised {
+					surface.maximised = maximised;
+					surface.feed([Event::WindowMaximised(maximised)]);
+				}
+				surface.window.request_redraw();
+			}
+			WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+				let surface = &mut self.surfaces[index];
+				surface.scale = scale_factor;
+				surface.window.request_redraw();
+			}
+			WindowEvent::Focused(focused) => {
+				let surface = &mut self.surfaces[index];
+				surface.focused = focused;
+				if !blocked {
+					surface.feed([Event::WindowFocused(focused)]);
+				}
+				if focused && blocked {
+					// A blocked window took the focus: give it back to the modal child.
+					if let Some(top) = self
+						.modal
+						.top()
+						.and_then(|id| self.index_of(WindowKey::Child(id)))
+					{
+						self.surfaces[top].window.focus_window();
+					}
+				}
+			}
+			WindowEvent::ModifiersChanged(modifiers) => {
+				self.surfaces[index].modifiers = modifiers.state();
+			}
+			WindowEvent::CursorMoved { position, .. } => {
+				let surface = &mut self.surfaces[index];
+				let logical = (position.x / surface.scale, position.y / surface.scale);
+				surface.pointer = Some(logical);
+				if blocked {
+					return;
+				}
+				match surface.hit() {
+					Some(Hit::Resize(edge)) => {
+						surface.window.set_cursor(cursor_for(edge));
+						surface.feed([Event::PointerLeft]);
+					}
+					_ => {
+						surface.window.set_cursor(CursorIcon::Default);
+						let margin = surface.margin();
+						surface.feed([Event::PointerMoved {
+							pos: Point::new(logical.0 - margin, logical.1 - margin),
+						}]);
+					}
+				}
+				self.finish(event_loop, index);
+			}
+			WindowEvent::CursorLeft { .. } => {
+				let surface = &mut self.surfaces[index];
+				surface.pointer = None;
+				surface.feed([Event::PointerLeft]);
+			}
+			WindowEvent::MouseInput { state, button, .. } => {
+				if blocked {
+					if state == ElementState::Pressed
+						&& let Some(top) = self
+							.modal
+							.top()
+							.and_then(|id| self.index_of(WindowKey::Child(id)))
+					{
+						self.surfaces[top].window.focus_window();
+					}
+					return;
+				}
+				let surface = &mut self.surfaces[index];
+				let Some(button) = pointer_button(button) else {
+					return;
+				};
+				let Some((x, y)) = surface.pointer else {
+					return;
+				};
+				match (surface.hit(), state, button) {
+					(Some(Hit::Resize(edge)), ElementState::Pressed, PointerButton::Primary) => {
+						log!("resize drag from {edge:?}");
+						let _ = surface.window.drag_resize_window(to_winit_edge(edge));
+					}
+					(Some(Hit::Resize(_) | Hit::Outside) | None, _, _) => {}
+					(Some(Hit::Client), _, _) => {
+						let margin = surface.margin();
+						let pos = Point::new(x - margin, y - margin);
+						surface.feed([match state {
+							ElementState::Pressed => Event::PointerPressed { pos, button },
+							ElementState::Released => Event::PointerReleased { pos, button },
+						}]);
+					}
+				}
+				self.finish(event_loop, index);
+			}
+			WindowEvent::MouseWheel { delta, .. } => {
+				if blocked {
+					return;
+				}
+				let surface = &mut self.surfaces[index];
+				let Some((x, y)) = surface.pointer else {
+					return;
+				};
+				let margin = surface.margin();
+				let scale = surface.scale;
+				// winit: positive y is the wheel rolled away from the user. Core: positive y reveals
+				// what is below.
+				let delta = match delta {
+					MouseScrollDelta::LineDelta(dx, dy) => {
+						Vec2::new(-f64::from(dx) * LINE_PIXELS, -f64::from(dy) * LINE_PIXELS)
+					}
+					MouseScrollDelta::PixelDelta(pixels) => {
+						Vec2::new(-pixels.x / scale, -pixels.y / scale)
+					}
+				};
+				surface.feed([Event::Wheel {
+					pos: Point::new(x - margin, y - margin),
+					delta,
+				}]);
+				self.finish(event_loop, index);
+			}
+			WindowEvent::KeyboardInput { event, .. } => {
+				if blocked {
+					return;
+				}
+				let surface = &mut self.surfaces[index];
+				let modifiers = modifiers_of(surface.modifiers);
+				if let Some(key_event) = translate_key(
+					&event.logical_key,
+					event.state == ElementState::Pressed,
+					event.repeat,
+					modifiers,
+					event.text.as_deref(),
+				) {
+					surface.feed([Event::Key(key_event)]);
+				}
+				surface.update_ime();
+				self.finish(event_loop, index);
+			}
+			WindowEvent::Ime(event) => {
+				if blocked {
+					return;
+				}
+				let surface = &mut self.surfaces[index];
+				surface.feed([Event::Ime(ime::translate(event))]);
+				surface.update_ime();
+				self.finish(event_loop, index);
+			}
+			_ => {}
+		}
+	}
+}
+
+impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
+	fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+		let Some(host) = self.pending_main.take() else {
+			return;
+		};
+		let config = self.config.clone();
+		if let Err(error) = self.open(event_loop, WindowKey::Main, host, &config, None, None) {
+			self.failure = Some(error);
+			event_loop.exit();
+		}
+	}
+
+	fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+		if let Some(index) = self
+			.surfaces
+			.iter()
+			.position(|surface| surface.window.id() == id)
+		{
+			self.window_event_for(event_loop, index, event);
+		}
+	}
+
+	fn user_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
+		match event {
+			ShellEvent::Wake => {
+				for index in 0..self.surfaces.len() {
+					let outcome = self.surfaces[index].host.pump();
+					self.surfaces[index].note(outcome);
+					self.finish(event_loop, index);
+				}
+			}
+			ShellEvent::Access(event) => {
+				let Some(index) = self
+					.surfaces
+					.iter()
+					.position(|surface| surface.window.id() == event.window_id)
+				else {
+					return;
+				};
+				match event.window_event {
+					accesskit_winit::WindowEvent::InitialTreeRequested => {
+						let surface = &mut self.surfaces[index];
+						let host = &mut surface.host;
+						surface.adapter.update_if_active(|| host.accessibility());
+						surface.access_dirty = false;
+					}
+					accesskit_winit::WindowEvent::ActionRequested(request) => {
+						let value = match request.data {
+							Some(accesskit::ActionData::Value(value)) => Some(value.to_string()),
+							_ => None,
+						};
+						let surface = &mut self.surfaces[index];
+						let outcome =
+							surface
+								.host
+								.access_action(request.target_node, request.action, value);
+						surface.note(outcome);
+						self.finish(event_loop, index);
+					}
+					accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
+				}
+			}
+			ShellEvent::OpenChild(request) => self.open_child(event_loop, *request),
+			ShellEvent::CloseChild(id) => self.close_child(id),
+			ShellEvent::Quit => event_loop.exit(),
+		}
+	}
+}
+
+/// A winit window as core's [`WindowControls`].
+pub struct WinitControls<'a> {
+	window: &'a Window,
+	focused: bool,
+	close_requested: bool,
+}
+
+impl WindowControls for WinitControls<'_> {
+	fn minimise(&mut self) {
+		self.window.set_minimized(true);
+	}
+
+	fn toggle_maximise(&mut self) {
+		self.window.set_maximized(!self.window.is_maximized());
+	}
+
+	fn close(&mut self) {
+		self.close_requested = true;
+	}
+
+	fn start_dragging(&mut self) {
+		let _ = self.window.drag_window();
+	}
+
+	fn is_maximised(&self) -> bool {
+		self.window.is_maximized()
+	}
+
+	fn set_always_on_top(&mut self, on_top: bool) {
+		self.window.set_window_level(if on_top {
+			WindowLevel::AlwaysOnTop
+		} else {
+			WindowLevel::Normal
+		});
+	}
+
+	fn is_focused(&self) -> bool {
+		self.focused
+	}
+}
+
+/// Applies a [`WindowAction`] to a window outside the loop, for tools and tests.
+pub fn apply_action(window: &Window, action: WindowAction) {
+	let mut controls = WinitControls {
+		window,
+		focused: true,
+		close_requested: false,
+	};
+	action.apply(&mut controls);
+}
+
+fn pointer_button(button: MouseButton) -> Option<PointerButton> {
+	match button {
+		MouseButton::Left => Some(PointerButton::Primary),
+		MouseButton::Right => Some(PointerButton::Secondary),
+		MouseButton::Middle => Some(PointerButton::Middle),
+		_ => None,
+	}
+}
+
+fn modifiers_of(state: ModifiersState) -> Modifiers {
+	Modifiers {
+		shift: state.shift_key(),
+		ctrl: state.control_key(),
+		alt: state.alt_key(),
+		logo: state.super_key(),
+	}
+}
+
+fn to_winit_edge(edge: Edge) -> ResizeDirection {
+	match edge {
+		Edge::North => ResizeDirection::North,
+		Edge::South => ResizeDirection::South,
+		Edge::East => ResizeDirection::East,
+		Edge::West => ResizeDirection::West,
+		Edge::NorthEast => ResizeDirection::NorthEast,
+		Edge::NorthWest => ResizeDirection::NorthWest,
+		Edge::SouthEast => ResizeDirection::SouthEast,
+		Edge::SouthWest => ResizeDirection::SouthWest,
+	}
+}
+
+/// The resize cursor for an edge.
+pub fn cursor_for(edge: Edge) -> CursorIcon {
+	match edge {
+		Edge::North | Edge::South => CursorIcon::NsResize,
+		Edge::East | Edge::West => CursorIcon::EwResize,
+		Edge::NorthEast | Edge::SouthWest => CursorIcon::NeswResize,
+		Edge::NorthWest | Edge::SouthEast => CursorIcon::NwseResize,
+	}
+}
+
+/// winit's key as core's, or `None` for a key core has no name for and that types nothing.
+///
+/// `text` is what the press types; it is dropped while Control, Alt or Super is held (a shortcut
+/// types nothing) and when it is a control character.
+pub fn translate_key(
+	logical: &WinitKey,
+	pressed: bool,
+	repeat: bool,
+	modifiers: Modifiers,
+	text: Option<&str>,
+) -> Option<KeyEvent> {
+	let typed = text
+		.filter(|text| !text.is_empty() && !text.chars().any(char::is_control))
+		.filter(|_| pressed && !modifiers.ctrl && !modifiers.alt && !modifiers.logo)
+		.map(str::to_string);
+	let key = match logical {
+		WinitKey::Named(named) => match named {
+			NamedKey::Tab => Key::Tab,
+			NamedKey::Enter => Key::Enter,
+			NamedKey::Space => Key::Space,
+			NamedKey::Escape => Key::Escape,
+			NamedKey::Backspace => Key::Backspace,
+			NamedKey::Delete => Key::Delete,
+			NamedKey::ArrowUp => Key::ArrowUp,
+			NamedKey::ArrowDown => Key::ArrowDown,
+			NamedKey::ArrowLeft => Key::ArrowLeft,
+			NamedKey::ArrowRight => Key::ArrowRight,
+			NamedKey::Home => Key::Home,
+			NamedKey::End => Key::End,
+			NamedKey::PageUp => Key::PageUp,
+			NamedKey::PageDown => Key::PageDown,
+			NamedKey::Alt => Key::Alt,
+			other => Key::Function(function_number(*other)?),
+		},
+		WinitKey::Character(text) => Key::Character(text.to_string()),
+		WinitKey::Dead(_) | WinitKey::Unidentified(_) => Key::Character(typed.clone()?),
+	};
+	// The space bar types a space.
+	let typed = match (&key, typed) {
+		(Key::Space, None) if pressed && !modifiers.ctrl && !modifiers.alt && !modifiers.logo => {
+			Some(" ".to_string())
+		}
+		(_, typed) => typed,
+	};
+	Some(KeyEvent {
+		key,
+		pressed,
+		repeat,
+		modifiers,
+		text: typed,
+	})
+}
+
+fn function_number(key: NamedKey) -> Option<u8> {
+	Some(match key {
+		NamedKey::F1 => 1,
+		NamedKey::F2 => 2,
+		NamedKey::F3 => 3,
+		NamedKey::F4 => 4,
+		NamedKey::F5 => 5,
+		NamedKey::F6 => 6,
+		NamedKey::F7 => 7,
+		NamedKey::F8 => 8,
+		NamedKey::F9 => 9,
+		NamedKey::F10 => 10,
+		NamedKey::F11 => 11,
+		NamedKey::F12 => 12,
+		_ => return None,
+	})
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use winit::keyboard::SmolStr;
+
+	fn press(key: WinitKey, text: Option<&str>, modifiers: Modifiers) -> Option<KeyEvent> {
+		translate_key(&key, true, false, modifiers, text)
+	}
+
+	#[test]
+	fn a_letter_types_its_text() {
+		let event = press(
+			WinitKey::Character(SmolStr::new("a")),
+			Some("a"),
+			Modifiers::NONE,
+		)
+		.expect("a key event");
+		assert_eq!(event.key, Key::Character("a".to_string()));
+		assert_eq!(event.text.as_deref(), Some("a"));
+		assert!(event.pressed);
+	}
+
+	#[test]
+	fn a_shortcut_types_nothing() {
+		let event = press(
+			WinitKey::Character(SmolStr::new("c")),
+			Some("c"),
+			Modifiers::CTRL,
+		)
+		.expect("a key event");
+		assert_eq!(event.text, None);
+		assert!(event.modifiers.ctrl);
+	}
+
+	#[test]
+	fn named_keys_map_and_type_nothing() {
+		for (named, expected) in [
+			(NamedKey::Tab, Key::Tab),
+			(NamedKey::Enter, Key::Enter),
+			(NamedKey::Escape, Key::Escape),
+			(NamedKey::Backspace, Key::Backspace),
+			(NamedKey::ArrowLeft, Key::ArrowLeft),
+			(NamedKey::PageDown, Key::PageDown),
+			(NamedKey::F5, Key::Function(5)),
+			(NamedKey::Alt, Key::Alt),
+		] {
+			// winit reports Enter and Tab with control characters as their text.
+			let event =
+				press(WinitKey::Named(named), Some("\r"), Modifiers::NONE).expect("a key event");
+			assert_eq!(event.key, expected);
+			assert_eq!(event.text, None, "{named:?} must type nothing");
+		}
+	}
+
+	#[test]
+	fn the_space_bar_types_a_space_without_control_modifiers() {
+		let event = press(WinitKey::Named(NamedKey::Space), Some(" "), Modifiers::NONE)
+			.expect("a key event");
+		assert_eq!(event.key, Key::Space);
+		assert_eq!(event.text.as_deref(), Some(" "));
+		let shortcut = press(WinitKey::Named(NamedKey::Space), Some(" "), Modifiers::CTRL)
+			.expect("a key event");
+		assert_eq!(shortcut.text, None);
+	}
+
+	#[test]
+	fn a_release_types_nothing_and_a_repeat_is_marked() {
+		let release = translate_key(
+			&WinitKey::Character(SmolStr::new("a")),
+			false,
+			false,
+			Modifiers::NONE,
+			Some("a"),
+		)
+		.expect("a key event");
+		assert!(!release.pressed);
+		assert_eq!(release.text, None);
+		let repeat = translate_key(
+			&WinitKey::Named(NamedKey::ArrowDown),
+			true,
+			true,
+			Modifiers::SHIFT,
+			None,
+		)
+		.expect("a key event");
+		assert!(repeat.repeat);
+		assert!(repeat.modifiers.shift);
+	}
+
+	#[test]
+	fn a_key_with_no_name_and_no_text_is_dropped() {
+		assert_eq!(
+			press(WinitKey::Named(NamedKey::CapsLock), None, Modifiers::NONE),
+			None
+		);
+		assert_eq!(
+			press(
+				WinitKey::Unidentified(winit::keyboard::NativeKey::Unidentified),
+				None,
+				Modifiers::NONE
+			),
+			None
+		);
+		// An unidentified key that types text still types it.
+		let event = press(
+			WinitKey::Unidentified(winit::keyboard::NativeKey::Unidentified),
+			Some("é"),
+			Modifiers::NONE,
+		)
+		.expect("a key event");
+		assert_eq!(event.text.as_deref(), Some("é"));
+	}
+
+	#[test]
+	fn the_resize_cursors_match_the_edges() {
+		assert_eq!(cursor_for(Edge::North), CursorIcon::NsResize);
+		assert_eq!(cursor_for(Edge::West), CursorIcon::EwResize);
+		assert_eq!(cursor_for(Edge::NorthEast), CursorIcon::NeswResize);
+		assert_eq!(cursor_for(Edge::SouthEast), CursorIcon::NwseResize);
+	}
+}
