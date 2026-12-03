@@ -14,11 +14,6 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null || dirname "$(dirname "${BASH_SO
 
 missing=()
 
-# Files whose header sits below a long module comment. Fix the file and remove it from this list.
-exempt=(
-	crates/lintel-tokens/src/lib.rs
-)
-
 is_candidate() {
 	case "$1" in
 	*/Cargo.toml | Cargo.toml | *.lock | *-lock.yaml | *.json | *.jsonc | *.md) return 1 ;;
@@ -37,7 +32,6 @@ fi
 while IFS= read -r f; do
 	[ -f "$f" ] || continue
 	is_candidate "$f" || continue
-	case " ${exempt[*]} " in *" $f "*) continue ;; esac
 	if ! head -n 10 "$f" | grep -q 'SPDX-License-Identifier: Apache-2.0 OR MIT'; then
 		missing+=("$f")
 	elif ! head -n 10 "$f" | grep -q '(c) Copyright 2026 Liminal HQ, Scott Morris'; then

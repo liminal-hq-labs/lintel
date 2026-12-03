@@ -1,3 +1,8 @@
+// Design tokens for Lintel: the vendored Liminal HQ Design System, resolved into typed themes.
+//
+// (c) Copyright 2026 Liminal HQ, Scott Morris
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
 //! Design tokens for Lintel.
 //!
 //! Loads the vendored Liminal HQ Design System export (`themes/tokens.json`), resolves its
@@ -6,9 +11,6 @@
 //!
 //! Widgets read roles (`theme.surface.app`, `theme.text.primary`, `theme.chrome.accent`), never hex
 //! values, so changing the theme changes data only.
-//!
-//! (c) Copyright 2026 Liminal HQ, Scott Morris
-//! SPDX-License-Identifier: Apache-2.0 OR MIT
 
 mod colour;
 mod error;

@@ -175,6 +175,28 @@ jobs:
         run: cargo xtask check-i18n
 
 
+  # The core speed budget runs in a release build (UIK-76).
+  budget:
+    name: Core speed budget
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/liminal-hq/ci-rust@sha256:f12097be8cc22eb5145a46bc9f75b38a67fedd5833add4392e11ce85023e64df
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lintel-release
+
+      - name: Check the speed budget
+        run: make budget
+
+
   tokens:
     name: Design tokens
     runs-on: ubuntu-24.04

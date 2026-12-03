@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test headers i18n tokens size markdown banner deny goldens gpu-parity
+.PHONY: validate fmt clippy test budget headers i18n tokens size markdown banner deny goldens gpu-parity
 
-validate: fmt clippy test headers i18n tokens size deny markdown banner
+validate: fmt clippy test budget headers i18n tokens size deny markdown banner
 
 fmt:
 	cargo fmt --all -- --check
@@ -18,6 +18,13 @@ test:
 
 headers:
 	bash scripts/check-headers.sh
+
+# The core speed budget (2 ms to rebuild and lay out 500 widgets) only means something in a release
+# build, so it is its own gate. The test binary is built first without a cap; the run is capped at 6 GB
+# of address space and 5 minutes, so a runaway test cannot take the machine with it.
+budget:
+	cargo test --release --locked -p lintel-core --test budget --no-run
+	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-core --test budget -- --nocapture
 
 i18n:
 	cargo xtask check-i18n
