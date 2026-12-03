@@ -23,3 +23,22 @@ gpu = ["lintel-render/gpu"]
 lintel-tokens = { path = "../lintel-tokens" }
 lintel-core = { path = "../lintel-core" }
 lintel-render = { path = "../lintel-render", default-features = false }
+lintel-scene = { path = "../lintel-scene" }
+# The window and the bridge to assistive technology. Pinned: a minor release must not move behaviour
+# the Xvfb and Wayland checks recorded.
+winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+accesskit = "=0.25.2"
+accesskit_winit = { version = "=0.34.2", default-features = false, features = ["rwh_06"] }
+softbuffer = { version = "=0.4.8", default-features = false, features = ["x11", "wayland"] }
+raw-window-handle = "0.6"
+# The X11 clipboard (also reaches Wayland desktops through Xwayland). The Wayland path is
+# smithay-clipboard on Linux, below.
+arboard = { version = "3", default-features = false }
+# File dialogs through the XDG desktop portal, not GTK (UIK-20).
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+smithay-clipboard = "=0.7.3"
+
+[dev-dependencies]
+lintel-i18n = { path = "../lintel-i18n" }

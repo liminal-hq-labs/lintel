@@ -5,10 +5,29 @@
 
 //! The Linux half of the shell: Wayland and X11. Owned by the Linux shell package; the Windows half
 //! does not touch it.
+//!
+//! [`LinuxPlatform`] implements [`Platform`] and the shared loop's [`WindowHooks`]. [`run`] starts an
+//! app on it.
 
 pub mod appearance;
+pub mod clipboard;
+pub mod dialog;
+pub mod present;
 
+use std::sync::Arc;
+
+use lintel_core::app::App;
+use lintel_core::text_measure::TextMeasure;
+use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+use winit::platform::wayland::WindowAttributesExtWayland;
+use winit::platform::x11::{WindowAttributesExtX11, WindowType};
+use winit::window::{Window, WindowAttributes};
+
+use crate::app::{ShellError, ShellOptions, WindowHooks};
+use crate::child::ChildSpec;
+use crate::clipboard::Clipboard;
 use crate::platform::{Appearance, Platform, PlatformKind};
+use crate::window::{Presenter, Session, WindowConfig};
 
 /// The Linux platform.
 #[derive(Clone, Copy, Debug, Default)]
@@ -22,4 +41,57 @@ impl Platform for LinuxPlatform {
 	fn appearance(&self) -> Appearance {
 		appearance::read()
 	}
+}
+
+/// The windowing system a display connection belongs to.
+pub fn session_of(display: &dyn HasDisplayHandle) -> Session {
+	match display.display_handle().map(|handle| handle.as_raw()) {
+		Ok(RawDisplayHandle::Wayland(_)) => Session::Wayland,
+		Ok(RawDisplayHandle::Xlib(_) | RawDisplayHandle::Xcb(_)) => Session::X11,
+		_ => Session::Other,
+	}
+}
+
+impl WindowHooks for LinuxPlatform {
+	fn session(&self, display: &dyn HasDisplayHandle) -> Session {
+		session_of(display)
+	}
+
+	fn configure(
+		&self,
+		attributes: WindowAttributes,
+		config: &WindowConfig,
+		child: Option<&ChildSpec>,
+	) -> WindowAttributes {
+		// The application id is the Wayland `app_id` and the X11 class, which desktops use to match
+		// the window to its launcher; the X11 name is the same.
+		let attributes = WindowAttributesExtWayland::with_name(attributes, &config.app_id, "");
+		let attributes =
+			WindowAttributesExtX11::with_name(attributes, &config.app_id, &config.app_id);
+		match child {
+			Some(_) => attributes.with_x11_window_type(vec![WindowType::Dialog]),
+			None => attributes.with_x11_window_type(vec![WindowType::Normal]),
+		}
+	}
+
+	fn presenter(
+		&self,
+		window: Arc<Window>,
+		ground: [u8; 3],
+	) -> Result<Box<dyn Presenter>, String> {
+		Ok(Box::new(present::StandInPresenter::new(window, ground)?))
+	}
+
+	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard> {
+		Box::new(clipboard::LinuxClipboard::new(window))
+	}
+}
+
+/// Runs `app` on Linux until its window closes.
+pub fn run<A: App>(
+	app: A,
+	text: impl TextMeasure + 'static,
+	options: ShellOptions,
+) -> Result<(), ShellError> {
+	crate::app::run(app, text, options, LinuxPlatform)
 }

@@ -23,7 +23,15 @@ allow = [
 # `libloading` (ISC) arrives through fontique's optional host-font support (the `system-fonts`
 # feature of lintel-text, off by default). ISC is a permissive licence in the MIT family; the
 # exception is for that one crate, so the allowlist above stays as the policy (UIK-65).
-exceptions = [{ allow = ["ISC"], crate = "libloading" }]
+#
+# `clipboard-win` and `error-code` (BSL-1.0, the Boost licence) arrive through arboard on Windows, the
+# clipboard crate the shell uses (UIK-79). BSL-1.0 is permissive and OSI approved, and needs no notice
+# in a binary; the exceptions are for those two crates only (UIK-90).
+exceptions = [
+	{ allow = ["ISC"], crate = "libloading" },
+	{ allow = ["BSL-1.0"], crate = "clipboard-win" },
+	{ allow = ["BSL-1.0"], crate = "error-code" },
+]
 confidence-threshold = 0.9
 # The list is the policy, so entries that no current dependency needs are not a warning.
 unused-allowed-license = "allow"

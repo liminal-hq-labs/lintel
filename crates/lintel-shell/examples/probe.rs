@@ -1,0 +1,316 @@
+// A small app for driving the Linux shell by hand and from the Xvfb test.
+//
+// (c) Copyright 2026 Liminal HQ, Scott Morris
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! A probe app for the Linux shell: a drag strip, three buttons (OK maximises, Cancel opens a
+//! dialog, Close quits) and a text field that takes typing, the clipboard and the input method. In
+//! the field, Ctrl+O opens the desktop's file chooser through the portal and prints the choice.
+//!
+//! The layout is fixed so a test can click it: with the window at its default 960 by 640, the
+//! strip is the top 40 rows, the buttons are 120 by 36 at y 56 (x 16, 144 and 272), and the field is
+//! 400 by 32 at (16, 108). The labels come from the message catalogue, so they read "OK", "Cancel"
+//! and "Close". Every state change prints one line to standard output.
+//!
+//! `LINTEL_SHELL_LOG=1` adds the shell's own log lines on standard error.
+
+use std::sync::{Arc, OnceLock};
+
+use lintel_core::app::App;
+use lintel_core::element::Element;
+use lintel_core::event::{Key, PointerButton, WidgetEvent};
+use lintel_core::geometry::{Rect, Size};
+use lintel_core::layout::{Dim, Padding, Space, column, row};
+use lintel_core::reference::{Button, ButtonKind};
+use lintel_core::runtime::Runtime;
+use lintel_core::task::{Command, Task};
+use lintel_core::testing::FakeMeasure;
+use lintel_core::widget::{Bounds, EventCx, MeasureCx, PaintCx, TextAlign, Widget};
+use lintel_core::window_controls::WindowAction;
+use lintel_i18n::{UiText, msg, t};
+use lintel_shell::app::ShellOptions;
+use lintel_shell::child::{ChildRequest, ChildSpec, Host};
+use lintel_shell::linux::dialog::{self, DialogRequest};
+use lintel_shell::proxy::ShellProxy;
+use lintel_shell::window::WindowConfig;
+use lintel_tokens::{Theme, ThemeId};
+
+#[derive(Clone, Debug)]
+enum Msg {
+	Maximise,
+	OpenDialog,
+	Quit,
+	Insert(String),
+	Backspace,
+	Preedit(String),
+	CloseDialog,
+	PickFile,
+	Picked(Option<String>),
+}
+
+struct Probe {
+	text: String,
+	preedit: String,
+	shell: Arc<OnceLock<Arc<ShellProxy>>>,
+}
+
+impl App for Probe {
+	type Msg = Msg;
+
+	fn update(&mut self, message: Msg) -> Task<Msg> {
+		let task = match message {
+			Msg::Maximise => Task::command(Command::Window(WindowAction::ToggleMaximise)),
+			Msg::Quit => Task::command(Command::Quit),
+			Msg::OpenDialog => {
+				if let Some(shell) = self.shell.get() {
+					let mut spec = ChildSpec::dialog((360.0, 160.0));
+					spec.parent = lintel_shell::child::WindowKey::Main;
+					println!("dialog opened");
+					shell.open_child(ChildRequest {
+						spec,
+						build: Box::new(|wake| {
+							let theme = Theme::load(ThemeId::AfterglowLight).expect("theme");
+							Box::new(Runtime::with_waker(Dialog, theme, FakeMeasure, move || {
+								wake()
+							})) as Box<dyn Host>
+						}),
+						on_close: Some(Box::new(|| println!("dialog closed"))),
+					});
+				}
+				Task::none()
+			}
+			Msg::Insert(text) => {
+				self.text.push_str(&text);
+				self.preedit.clear();
+				Task::none()
+			}
+			Msg::Backspace => {
+				self.text.pop();
+				Task::none()
+			}
+			Msg::Preedit(text) => {
+				self.preedit = text;
+				Task::none()
+			}
+			Msg::CloseDialog => Task::none(),
+			Msg::PickFile => Task::spawn(|proxy| {
+				let request = DialogRequest {
+					title: "Lintel probe".to_string(),
+					..DialogRequest::default()
+				};
+				let picked =
+					dialog::pick_file(&request, None).map(|path| path.display().to_string());
+				proxy.send(Msg::Picked(picked));
+			}),
+			Msg::Picked(path) => {
+				println!("picked: {path:?}");
+				Task::none()
+			}
+		};
+		println!("state: field={:?} preedit={:?}", self.text, self.preedit);
+		task
+	}
+
+	fn view(&self) -> Element<Msg> {
+		column([
+			Element::new(Strip).height(Dim::Px(40.0)),
+			row([
+				Button::new(t(msg::COMMON_OK))
+					.kind(ButtonKind::Primary)
+					.on_press(Msg::Maximise)
+					.into_element()
+					.width(Dim::Px(120.0))
+					.height(Dim::Px(36.0)),
+				Button::new(t(msg::COMMON_CANCEL))
+					.on_press(Msg::OpenDialog)
+					.into_element()
+					.width(Dim::Px(120.0))
+					.height(Dim::Px(36.0)),
+				Button::new(t(msg::COMMON_CLOSE))
+					.kind(ButtonKind::Danger)
+					.on_press(Msg::Quit)
+					.into_element()
+					.width(Dim::Px(120.0))
+					.height(Dim::Px(36.0)),
+			])
+			.gap(Space::S2)
+			.padding(Padding::all(Space::S4))
+			.height(Dim::Px(68.0)),
+			column([Element::new(Field {
+				value: self.text.clone(),
+				preedit: self.preedit.clone(),
+			})
+			.width(Dim::Px(400.0))
+			.height(Dim::Px(32.0))])
+			.padding(Padding::symmetric(Space::S4, Space::None))
+			.height(Dim::Px(32.0)),
+		])
+	}
+
+	fn title(&self) -> UiText {
+		t(msg::COMMON_OK)
+	}
+}
+
+trait IntoElement<Msg> {
+	fn into_element(self) -> Element<Msg>;
+}
+
+impl<Msg: Clone + 'static> IntoElement<Msg> for Button<Msg> {
+	fn into_element(self) -> Element<Msg> {
+		self.into()
+	}
+}
+
+/// The strip a press on drags the window by.
+struct Strip;
+
+impl Widget<Msg> for Strip {
+	fn measure(&self, _cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
+		Size::new(0.0, 40.0)
+	}
+
+	fn paint(&self, cx: &mut PaintCx<'_>) {
+		let accent = cx.theme().chrome.accent;
+		cx.fill(cx.rect(), accent);
+	}
+
+	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		if let WidgetEvent::PointerDown {
+			button: PointerButton::Primary,
+			..
+		} = event
+		{
+			cx.command(Command::Window(WindowAction::StartDragging));
+			cx.consume();
+		}
+	}
+}
+
+/// A text field that takes typing, Ctrl+C, Ctrl+V and the input method.
+struct Field {
+	value: String,
+	preedit: String,
+}
+
+impl Widget<Msg> for Field {
+	fn measure(&self, _cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
+		Size::new(400.0, 32.0)
+	}
+
+	fn paint(&self, cx: &mut PaintCx<'_>) {
+		let rect: Rect = cx.rect();
+		let border = cx.theme().border.default;
+		let fill = cx.theme().chrome.control_bg;
+		cx.fill(rect, fill);
+		cx.stroke(rect, 1.0, border);
+		let style = cx.text_style("ui-base");
+		let colour = cx.theme().text.primary;
+		let shown = format!("{}{}", self.value, self.preedit);
+		cx.draw_text(&shown, &style, rect.inset(-8.0), colour, TextAlign::Start);
+	}
+
+	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		match event {
+			WidgetEvent::PointerDown { .. } => cx.consume(),
+			WidgetEvent::Key(key) if key.pressed => {
+				if key.modifiers.ctrl {
+					match &key.key {
+						Key::Character(c) if c.eq_ignore_ascii_case("c") => {
+							cx.command(Command::SetClipboard(self.value.clone()));
+							cx.consume();
+						}
+						Key::Character(c) if c.eq_ignore_ascii_case("o") => {
+							cx.emit(Msg::PickFile);
+							cx.consume();
+						}
+						Key::Character(c) if c.eq_ignore_ascii_case("v") => {
+							cx.command(Command::RequestClipboard);
+							cx.consume();
+						}
+						_ => {}
+					}
+				} else if key.key == Key::Backspace {
+					cx.emit(Msg::Backspace);
+					cx.consume();
+				} else if let Some(text) = &key.text {
+					cx.emit(Msg::Insert(text.clone()));
+					cx.consume();
+				}
+			}
+			WidgetEvent::Paste(text) => {
+				cx.emit(Msg::Insert(text.clone()));
+				cx.consume();
+			}
+			WidgetEvent::Ime(lintel_core::event::ImeEvent::Commit(text)) => {
+				cx.emit(Msg::Insert(text.clone()));
+				cx.consume();
+			}
+			WidgetEvent::Ime(lintel_core::event::ImeEvent::Preedit { text, .. }) => {
+				cx.emit(Msg::Preedit(text.clone()));
+				cx.consume();
+			}
+			_ => {}
+		}
+	}
+
+	fn focusable(&self) -> bool {
+		true
+	}
+
+	fn wants_ime(&self) -> bool {
+		true
+	}
+}
+
+/// The dialog: one Close button.
+struct Dialog;
+
+impl App for Dialog {
+	type Msg = Msg;
+
+	fn update(&mut self, message: Msg) -> Task<Msg> {
+		match message {
+			Msg::CloseDialog => Task::command(Command::Window(WindowAction::Close)),
+			_ => Task::none(),
+		}
+	}
+
+	fn view(&self) -> Element<Msg> {
+		column([Button::new(t(msg::COMMON_CLOSE))
+			.on_press(Msg::CloseDialog)
+			.into_element()
+			.width(Dim::Px(120.0))
+			.height(Dim::Px(36.0))])
+		.padding(Padding::all(Space::S4))
+	}
+
+	fn title(&self) -> UiText {
+		t(msg::COMMON_CANCEL)
+	}
+}
+
+fn main() {
+	let theme = Theme::load(ThemeId::AfterglowLight).expect("the Afterglow light theme");
+	let shell = Arc::new(OnceLock::new());
+	let app = Probe {
+		text: String::new(),
+		preedit: String::new(),
+		shell: Arc::clone(&shell),
+	};
+	let options = ShellOptions {
+		window: WindowConfig {
+			title: "Lintel probe".to_string(),
+			app_id: "lintel-probe".to_string(),
+			..WindowConfig::default()
+		},
+		theme,
+		on_ready: Some(Box::new(move |proxy| {
+			let _ = shell.set(proxy);
+		})),
+	};
+	if let Err(error) = lintel_shell::linux::run(app, FakeMeasure, options) {
+		eprintln!("{error}");
+		std::process::exit(1);
+	}
+}
