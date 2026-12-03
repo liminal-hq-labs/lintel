@@ -1,0 +1,16 @@
+# The design tokens: themes, roles, spacing, radius, type, shadows and motion.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-tokens"
+description = "Design tokens for Lintel: resolved themes and semantic roles"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
