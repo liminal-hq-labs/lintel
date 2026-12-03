@@ -21,7 +21,11 @@ use lintel_i18n::Direction;
 use lintel_scene::DisplayList;
 use lintel_tokens::Theme;
 
+use std::cell::Cell;
+use std::time::Duration;
+
 use crate::a11y;
+use crate::anim::Clock;
 use crate::app::App;
 use crate::event::{Event, Key, KeyEvent, PointerButton, WidgetEvent};
 use crate::focus;
@@ -86,6 +90,9 @@ pub struct Runtime<A: App> {
 	inbox: Inbox<A::Msg>,
 	described: bool,
 	announcement: Option<a11y::Announcement>,
+	now: Duration,
+	reduced_motion: bool,
+	frame_wanted: Cell<bool>,
 	stats: Stats,
 }
 
@@ -131,8 +138,49 @@ impl<A: App> Runtime<A> {
 			inbox,
 			described: false,
 			announcement: None,
+			now: Duration::ZERO,
+			reduced_motion: false,
+			frame_wanted: Cell::new(false),
 			stats: Stats::default(),
 		}
+	}
+
+	/// Tells the runtime the time of the frame about to be drawn, on the shell's monotonic clock
+	/// (an earlier time than the last is ignored). If something asked for a frame, the tree is
+	/// painted again with the new time. Call it before [`frame`](Runtime::frame).
+	pub fn advance(&mut self, now: Duration) -> Outcome {
+		if now > self.now {
+			self.now = now;
+		}
+		if self.frame_wanted.replace(false) {
+			self.dirty.paint = true;
+		}
+		self.outcome()
+	}
+
+	/// The time of the last frame, as the shell passed it to [`advance`](Runtime::advance).
+	pub fn frame_time(&self) -> Duration {
+		self.now
+	}
+
+	/// Whether an animation asked for another frame: the shell draws again at its next vsync, and
+	/// calls [`advance`](Runtime::advance) first.
+	pub fn wants_frame(&self) -> bool {
+		self.frame_wanted.get()
+	}
+
+	/// Sets whether animations collapse to their end state.
+	pub fn set_reduced_motion(&mut self, reduced: bool) -> Outcome {
+		if self.reduced_motion != reduced {
+			self.reduced_motion = reduced;
+			self.dirty.paint = true;
+		}
+		self.outcome()
+	}
+
+	/// Whether animations collapse to their end state.
+	pub fn reduced_motion(&self) -> bool {
+		self.reduced_motion
 	}
 
 	/// A sender any thread can post messages through.
@@ -219,6 +267,7 @@ impl<A: App> Runtime<A> {
 			Command::Announce(text) => {
 				self.announce(&text.resolve());
 			}
+			Command::RequestFrame => self.frame_wanted.set(true),
 			other => self.commands.push(other),
 		}
 	}
@@ -259,7 +308,11 @@ impl<A: App> Runtime<A> {
 	/// What the last event or message changed, as the shell reads it.
 	pub fn outcome(&self) -> Outcome {
 		Outcome {
-			redraw: self.dirty.view || self.dirty.layout || self.dirty.place || self.dirty.paint,
+			redraw: self.dirty.view
+				|| self.dirty.layout
+				|| self.dirty.place
+				|| self.dirty.paint
+				|| self.frame_wanted.get(),
 			access: self.dirty.access,
 		}
 	}
@@ -320,6 +373,11 @@ impl<A: App> Runtime<A> {
 				&self.state,
 				&self.ui,
 				&self.hover_chain,
+				Clock {
+					now: self.now,
+					reduced_motion: self.reduced_motion,
+					wanted: &self.frame_wanted,
+				},
 			);
 			self.dirty.paint = false;
 			self.stats.paints += 1;
@@ -610,6 +668,8 @@ impl<A: App> Runtime<A> {
 				children: &children,
 				scroll: node.scroll,
 				text: &*self.text,
+				now: self.now,
+				reduced_motion: self.reduced_motion,
 				out: &mut effects,
 			};
 			node.widget.event(&mut cx, event);
@@ -624,6 +684,7 @@ impl<A: App> Runtime<A> {
 			consumed,
 			focus,
 			repaint,
+			frame,
 			relayout,
 			replace,
 		} = effects;
@@ -633,6 +694,9 @@ impl<A: App> Runtime<A> {
 		}
 		if consumed || repaint {
 			self.dirty.paint = true;
+		}
+		if frame {
+			self.frame_wanted.set(true);
 		}
 		if relayout {
 			self.dirty.layout = true;

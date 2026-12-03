@@ -11,6 +11,7 @@
 //! Widgets implement [`widget::Widget`]; `reference` holds the two the toolkit's tests are built on.
 
 pub mod a11y;
+pub mod anim;
 pub mod app;
 pub mod element;
 pub mod event;

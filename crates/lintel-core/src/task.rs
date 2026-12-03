@@ -27,6 +27,9 @@ pub enum Command {
 	RequestClipboard,
 	/// Announces text to the screen reader without moving focus (a polite live region).
 	Announce(UiText),
+	/// Keeps frames coming until the next one is drawn: for an animation the app's model drives.
+	/// Core takes it itself (see [`AnimCx`](crate::anim::AnimCx)); the shell never sees it.
+	RequestFrame,
 	/// Ends the app.
 	Quit,
 }

@@ -15,6 +15,7 @@ use lintel_i18n::Direction;
 use lintel_scene::{Brush, Colour, DisplayList, GlyphRun, Shape};
 use lintel_tokens::{Rgba, Theme};
 
+use crate::anim::{AnimCx, Clock};
 use crate::event::WidgetEvent;
 use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
@@ -109,6 +110,21 @@ pub struct PaintCx<'a> {
 	pub(crate) window: WindowState,
 	pub(crate) state: &'a StateMap,
 	pub(crate) id: WidgetId,
+	pub(crate) clock: Clock<'a>,
+}
+
+impl AnimCx for PaintCx<'_> {
+	fn frame_time(&self) -> std::time::Duration {
+		self.clock.now
+	}
+
+	fn request_frame(&mut self) {
+		self.clock.wanted.set(true);
+	}
+
+	fn reduced_motion(&self) -> bool {
+		self.clock.reduced_motion
+	}
 }
 
 impl PaintCx<'_> {
@@ -240,6 +256,7 @@ pub(crate) struct Effects<Msg> {
 	pub consumed: bool,
 	pub focus: Option<FocusRequest>,
 	pub repaint: bool,
+	pub frame: bool,
 	pub relayout: bool,
 	pub replace: bool,
 }
@@ -252,6 +269,7 @@ impl<Msg> Default for Effects<Msg> {
 			consumed: false,
 			focus: None,
 			repaint: false,
+			frame: false,
 			relayout: false,
 			replace: false,
 		}
@@ -283,7 +301,23 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) children: &'a [WidgetId],
 	pub(crate) scroll: Option<ScrollInfo>,
 	pub(crate) text: &'a dyn TextMeasure,
+	pub(crate) now: std::time::Duration,
+	pub(crate) reduced_motion: bool,
 	pub(crate) out: &'a mut Effects<Msg>,
+}
+
+impl<Msg> AnimCx for EventCx<'_, Msg> {
+	fn frame_time(&self) -> std::time::Duration {
+		self.now
+	}
+
+	fn request_frame(&mut self) {
+		self.out.frame = true;
+	}
+
+	fn reduced_motion(&self) -> bool {
+		self.reduced_motion
+	}
 }
 
 impl<Msg> EventCx<'_, Msg> {

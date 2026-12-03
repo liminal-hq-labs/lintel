@@ -12,6 +12,7 @@ use lintel_i18n::Direction;
 use lintel_scene::{DisplayList, Shape};
 use lintel_tokens::Theme;
 
+use crate::anim::Clock;
 use crate::element::Element;
 use crate::focus;
 use crate::geometry::{Point, Rect, Size};
@@ -270,13 +271,15 @@ impl<Msg: 'static> Tree<Msg> {
 		state: &StateMap,
 		ui: &UiState,
 		hover_chain: &[usize],
+		clock: Clock<'_>,
 	) {
 		list.clear();
 		if !self.nodes.is_empty() {
-			self.paint_node(0, list, world, state, ui, hover_chain);
+			self.paint_node(0, list, world, state, ui, hover_chain, clock);
 		}
 	}
 
+	#[allow(clippy::too_many_arguments)]
 	fn paint_node(
 		&self,
 		index: usize,
@@ -285,6 +288,7 @@ impl<Msg: 'static> Tree<Msg> {
 		state: &StateMap,
 		ui: &UiState,
 		hover_chain: &[usize],
+		clock: Clock<'_>,
 	) {
 		let node = &self.nodes[index];
 		let visible = node.rect.intersect(node.clip);
@@ -309,13 +313,14 @@ impl<Msg: 'static> Tree<Msg> {
 			window: ui.window,
 			state,
 			id: node.id,
+			clock,
 		});
 		let scrolls = node.scroll.is_some();
 		if scrolls {
 			list.push_clip(Shape::Rect(node.rect));
 		}
 		for child in &node.children {
-			self.paint_node(*child, list, world, state, ui, hover_chain);
+			self.paint_node(*child, list, world, state, ui, hover_chain, clock);
 		}
 		if scrolls {
 			list.pop_clip();

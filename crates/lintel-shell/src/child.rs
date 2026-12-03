@@ -91,6 +91,11 @@ pub trait Host {
 	fn ime_area(&mut self) -> Option<Rect>;
 	/// The window's title.
 	fn title(&self) -> String;
+	/// Tells the host the time of the frame about to be drawn, on the shell's monotonic clock,
+	/// so animations move. A host with none ignores it.
+	fn advance(&mut self, _now: std::time::Duration) -> Outcome {
+		self.outcome()
+	}
 }
 
 impl<A: App> Host for Runtime<A> {
@@ -145,6 +150,10 @@ impl<A: App> Host for Runtime<A> {
 
 	fn title(&self) -> String {
 		self.app().title().resolve().to_string()
+	}
+
+	fn advance(&mut self, now: std::time::Duration) -> Outcome {
+		Runtime::advance(self, now)
 	}
 }
 
