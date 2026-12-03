@@ -15,7 +15,7 @@ use lintel_i18n::Direction;
 use lintel_scene::{Brush, Colour, DisplayList, GlyphRun, Shape};
 use lintel_tokens::{Rgba, Theme};
 
-use crate::event::WidgetEvent;
+use crate::event::{Modifiers, WidgetEvent};
 use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
 use crate::state::{Interaction, ScrollState, StateMap, WindowState};
@@ -109,9 +109,15 @@ pub struct PaintCx<'a> {
 	pub(crate) window: WindowState,
 	pub(crate) state: &'a StateMap,
 	pub(crate) id: WidgetId,
+	pub(crate) scroll: Option<ScrollInfo>,
 }
 
 impl PaintCx<'_> {
+	/// How far this widget scrolls, when it is a scroll container: what a scrollbar draws from.
+	pub fn scroll_info(&self) -> Option<ScrollInfo> {
+		self.scroll
+	}
+
 	/// The widget's box in window coordinates.
 	pub fn rect(&self) -> Rect {
 		self.rect
@@ -279,6 +285,7 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) direction: Direction,
 	pub(crate) interaction: Interaction,
 	pub(crate) window: WindowState,
+	pub(crate) modifiers: Modifiers,
 	pub(crate) state: &'a mut StateMap,
 	pub(crate) children: &'a [WidgetId],
 	pub(crate) scroll: Option<ScrollInfo>,
@@ -331,6 +338,11 @@ impl<Msg> EventCx<'_, Msg> {
 	/// The window's own state.
 	pub fn window(&self) -> WindowState {
 		self.window
+	}
+
+	/// The modifier keys held now: Shift and Ctrl for a click that extends or toggles a selection.
+	pub fn modifiers(&self) -> Modifiers {
+		self.modifiers
 	}
 
 	/// The text measurer, for widgets that place a caret.

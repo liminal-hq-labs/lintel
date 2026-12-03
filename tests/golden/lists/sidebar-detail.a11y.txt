@@ -1,0 +1,8 @@
+Window name="Licences" focused
+  List name="Steps" active="Look"
+    ListItem name="Recipe" description="Done" unselected item=1 of 6
+    ListItem name="Inputs" description="Done" unselected item=2 of 6
+    ListItem name="Look" description="Current step" selected item=3 of 6
+    ListItem name="Trim" unselected item=4 of 6
+    ListItem name="Files" description="Not available yet" unselected item=5 of 6 disabled
+    ListItem name="Build" description="Not available yet" unselected item=6 of 6 disabled

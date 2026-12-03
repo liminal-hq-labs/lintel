@@ -1,0 +1,12 @@
+Window name="Licences" focused
+  TextInput name="Filter"
+  List name="Licences" multiselectable
+    ListItem name="Package 97" description="Version 8.0" unselected item=98 of 10000
+    ListItem name="Package 98" description="Version 9.0" unselected item=99 of 10000
+    ListItem name="Package 99" description="Version 1.0" unselected item=100 of 10000
+    ListItem name="Package 100" description="Version 2.0" unselected item=101 of 10000
+    ListItem name="Package 101" description="Version 3.0" unselected item=102 of 10000
+    ListItem name="Package 102" description="Version 4.0" unselected item=103 of 10000
+    ListItem name="Package 103" description="Version 5.0" unselected item=104 of 10000
+    ListItem name="Package 104" description="Version 6.0" unselected item=105 of 10000
+    ListItem name="Package 105" description="Version 7.0" unselected item=106 of 10000

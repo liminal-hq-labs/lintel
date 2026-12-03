@@ -29,6 +29,7 @@ pub mod menu_popup;
 pub mod progress;
 pub mod radio;
 pub mod scroll;
+pub mod selection;
 pub mod separator;
 pub mod shortcuts;
 pub mod sidebar;

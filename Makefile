@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test budget headers i18n tokens size markdown banner deny goldens parity gpu-parity gpu-budget parity-docker
+.PHONY: validate fmt clippy test budget lists-budget headers i18n tokens size markdown banner deny goldens parity gpu-parity gpu-budget parity-docker
 
-validate: fmt clippy test budget headers i18n tokens size deny markdown banner
+validate: fmt clippy test budget lists-budget headers i18n tokens size deny markdown banner
 
 fmt:
 	cargo fmt --all -- --check
@@ -25,6 +25,12 @@ headers:
 budget:
 	cargo test --release --locked -p lintel-core --test budget --no-run
 	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-core --test budget -- --nocapture
+
+# The list's speed budget (8 ms a frame while scrolling or selecting 10,000 rows, at 1x), release only,
+# capped the same way: built without a cap, run at 6 GB of address space and 5 minutes.
+lists-budget:
+	cargo test --release --locked -p lintel-test --test lists_budget --no-run
+	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test lists_budget -- --nocapture
 
 i18n:
 	cargo xtask check-i18n

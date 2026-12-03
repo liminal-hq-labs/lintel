@@ -411,7 +411,11 @@ impl<A: App> Runtime<A> {
 					self.bubble(index, &WidgetEvent::Wheel { delta });
 				}
 			}
-			Event::Key(key) => self.key(key),
+			Event::Key(key) => {
+				self.ui.modifiers = key.modifiers;
+				self.key(key);
+			}
+			Event::ModifiersChanged(modifiers) => self.ui.modifiers = modifiers,
 			Event::Ime(ime) => self.send_to_focused(&WidgetEvent::Ime(ime)),
 			Event::Paste(text) => self.send_to_focused(&WidgetEvent::Paste(text)),
 			Event::WindowFocused(focused) => {
@@ -606,6 +610,7 @@ impl<A: App> Runtime<A> {
 				direction: self.direction,
 				interaction,
 				window: self.ui.window,
+				modifiers: self.ui.modifiers,
 				state: &mut self.state,
 				children: &children,
 				scroll: node.scroll,

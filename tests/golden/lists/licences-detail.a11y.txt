@@ -1,0 +1,11 @@
+Window name="Licences" focused
+  TextInput name="Filter"
+  List name="Licences" multiselectable
+    ListItem name="0BSD" unselected item=1 of 19
+    ListItem name="AGPL-3.0-only" unselected item=2 of 19
+    ListItem name="Apache-2.0" selected item=3 of 19
+    ListItem name="Artistic-2.0" unselected item=4 of 19
+    ListItem name="BSD-2-Clause" selected item=5 of 19
+    ListItem name="BSD-3-Clause" unselected item=6 of 19
+    ListItem name="BSL-1.0" unselected item=7 of 19 disabled
+    ListItem name="CC0-1.0" unselected item=8 of 19

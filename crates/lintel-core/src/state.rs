@@ -150,6 +150,9 @@ pub struct UiState {
 	pub pressed: Option<WidgetId>,
 	/// The window's own state.
 	pub window: WindowState,
+	/// The modifier keys held, as the shell last reported them or a key press carried them, so a
+	/// pointer click can be a Shift-click or a Ctrl-click.
+	pub modifiers: crate::event::Modifiers,
 }
 
 /// The scroll offset of a `Scroll` container, kept in the state map.

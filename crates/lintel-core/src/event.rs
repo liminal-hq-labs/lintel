@@ -194,6 +194,10 @@ pub enum Event {
 	},
 	/// A key went down or up.
 	Key(KeyEvent),
+	/// The modifier keys held changed. The shell sends this when a modifier goes down or up on
+	/// its own, so the pointer events that follow can be read as Shift-clicks and Ctrl-clicks
+	/// ([`EventCx::modifiers`](crate::widget::EventCx::modifiers)).
+	ModifiersChanged(Modifiers),
 	/// An input method event.
 	Ime(ImeEvent),
 	/// Text from the clipboard, answering [`Command::RequestClipboard`](crate::task::Command).

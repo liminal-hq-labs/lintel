@@ -68,6 +68,10 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 
 Built in `lintel-widgets` (`title_bar`, `window_buttons`, `window_menu`, `status_bar`; decisions UIK-126 to UIK-133). See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window.
 
+### Lists and navigation
+
+Built in `lintel-widgets` (`list`, `selection`, `filter`, `tabs`, `sidebar`, `scroll`; decisions UIK-138 to UIK-148). See [docs/lists.md](docs/lists.md). One list widget draws, scrolls and describes every row, so 10,000 rows cost what a screenful does; it selects one row, several (Shift and Ctrl ranges) or ticks rows, finds by typed prefix, and shows a tree when rows carry a depth. Tabs have a 2 px accent underline, the sidebar is 220 px with step states, and the scroll view scrolls from the keyboard. The app owns the selection, the filter text, what is expanded and which tab or step is chosen.
+
 ### Text and locales (not built yet)
 
 Every visible string comes from the catalogue. The gallery renders en-CA, en-XA (accented, 30% longer, bracketed) and ar-XB (right to left). Text is shaped by parley with the bundled fonts; no system font lookup by default.
