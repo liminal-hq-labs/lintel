@@ -1,1 +1,14 @@
+# Planning notes stay local; decisions live in docs/decisions.md.
+/PLAN.md
+
+# Rust build output
 /target/
+
+# Banner review frames
+/shots/
+
+# Editor and OS clutter
+.DS_Store
+*.swp
+.vscode/
+.idea/
