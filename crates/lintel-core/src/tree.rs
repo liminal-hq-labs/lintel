@@ -13,6 +13,7 @@ use lintel_scene::{DisplayList, Shape};
 use lintel_tokens::Theme;
 
 use crate::anim::Clock;
+use crate::appearance::Appearance;
 use crate::element::Element;
 use crate::focus;
 use crate::geometry::{Point, Rect, Size};
@@ -44,6 +45,7 @@ pub(crate) struct World<'a> {
 	pub theme: &'a Theme,
 	pub text: &'a dyn TextMeasure,
 	pub direction: Direction,
+	pub appearance: &'a Appearance,
 }
 
 pub(crate) struct Tree<Msg> {
@@ -132,6 +134,7 @@ impl<Msg: 'static> Tree<Msg> {
 			text: world.text,
 			theme: world.theme,
 			direction: world.direction,
+			appearance: world.appearance,
 		};
 		engine.compute(
 			nodes.len(),
@@ -309,6 +312,7 @@ impl<Msg: 'static> Tree<Msg> {
 			theme: world.theme,
 			text: world.text,
 			direction: world.direction,
+			appearance: world.appearance,
 			interaction,
 			window: ui.window,
 			state,

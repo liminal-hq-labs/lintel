@@ -517,6 +517,20 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 		self
 	}
 
+	/// Takes the system's button layout, title bar actions and reduced motion from the
+	/// appearance core reported (what an app keeps from `App::appearance_changed`). A setting the
+	/// system did not give leaves what the bar already has.
+	pub fn appearance(mut self, appearance: &lintel_core::appearance::Appearance) -> Self {
+		if let Some(layout) = &appearance.button_layout {
+			self.layout = ButtonLayout::from_setting(layout);
+		}
+		if let Some(actions) = &appearance.titlebar_actions {
+			self.actions = TitlebarActions::from_setting(actions);
+		}
+		self.reduced_motion = appearance.reduced_motion;
+		self
+	}
+
 	/// What a double, middle and right click on empty space do.
 	pub fn titlebar_actions(mut self, actions: TitlebarActions) -> Self {
 		self.actions = actions;

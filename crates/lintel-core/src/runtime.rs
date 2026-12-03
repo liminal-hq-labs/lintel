@@ -27,6 +27,7 @@ use std::time::Duration;
 use crate::a11y;
 use crate::anim::Clock;
 use crate::app::App;
+use crate::appearance::Appearance;
 use crate::event::{Event, Key, KeyEvent, PointerButton, WidgetEvent};
 use crate::focus;
 use crate::geometry::{Point, Rect, Size};
@@ -93,6 +94,9 @@ pub struct Runtime<A: App> {
 	alert: Option<a11y::Announcement>,
 	now: Duration,
 	reduced_motion: bool,
+	appearance: Appearance,
+	motion: lintel_tokens::Motion,
+	follow_system_theme: bool,
 	frame_wanted: Cell<bool>,
 	stats: Stats,
 }
@@ -115,6 +119,7 @@ impl<A: App> Runtime<A> {
 		let (proxy, inbox) = Proxy::channel(wake);
 		Runtime {
 			app,
+			motion: theme.motion,
 			theme,
 			text: Box::new(text),
 			direction: lintel_i18n::direction(),
@@ -142,6 +147,8 @@ impl<A: App> Runtime<A> {
 			alert: None,
 			now: Duration::ZERO,
 			reduced_motion: false,
+			appearance: Appearance::default(),
+			follow_system_theme: false,
 			frame_wanted: Cell::new(false),
 			stats: Stats::default(),
 		}
@@ -175,9 +182,68 @@ impl<A: App> Runtime<A> {
 	pub fn set_reduced_motion(&mut self, reduced: bool) -> Outcome {
 		if self.reduced_motion != reduced {
 			self.reduced_motion = reduced;
+			self.apply_motion();
 			self.dirty.paint = true;
 		}
 		self.outcome()
+	}
+
+	/// The theme's motion durations: the theme's own, or all zero under reduced motion, so widgets
+	/// that read the tokens hold still too.
+	fn apply_motion(&mut self) {
+		self.theme.motion = if self.reduced_motion {
+			self.motion.reduced()
+		} else {
+			self.motion
+		};
+	}
+
+	/// Whether the theme follows the system's light or dark setting when an
+	/// [`Event::Appearance`] names one. Off by default: an app that chose its theme keeps it.
+	pub fn follow_system_theme(&mut self, follow: bool) {
+		self.follow_system_theme = follow;
+	}
+
+	/// The system's appearance, as the shell last reported it.
+	pub fn appearance(&self) -> &Appearance {
+		&self.appearance
+	}
+
+	/// Takes the system's appearance: reduced motion collapses the clock and the theme's
+	/// durations, the text scale changes every text style (so layout runs again), a new scheme
+	/// switches the theme when the runtime follows the system, and the app is told.
+	fn take_appearance(&mut self, appearance: Appearance) {
+		if appearance == self.appearance {
+			return;
+		}
+		let before = std::mem::replace(&mut self.appearance, appearance);
+		let (reduced, scale, scheme) = (
+			self.appearance.reduced_motion,
+			self.appearance.clamped_text_scale(),
+			self.appearance.scheme,
+		);
+		if reduced != before.reduced_motion {
+			self.reduced_motion = reduced;
+			self.apply_motion();
+		}
+		if scale != before.clamped_text_scale() {
+			self.dirty.layout = true;
+		}
+		if self.follow_system_theme
+			&& scheme != before.scheme
+			&& let Some(scheme) = scheme
+			&& let Ok(theme) = Theme::for_system(scheme)
+		{
+			self.motion = theme.motion;
+			self.theme = theme;
+			self.apply_motion();
+			self.dirty.layout = true;
+		}
+		self.dirty.paint = true;
+		self.dirty.access = true;
+		let task = self.app.appearance_changed(&self.appearance);
+		self.run(task);
+		self.dirty.view = true;
 	}
 
 	/// Whether animations collapse to their end state.
@@ -223,7 +289,9 @@ impl<A: App> Runtime<A> {
 
 	/// Switches theme: sizes may change, so layout runs again.
 	pub fn set_theme(&mut self, theme: Theme) -> Outcome {
+		self.motion = theme.motion;
 		self.theme = theme;
+		self.apply_motion();
 		self.dirty.layout = true;
 		self.dirty.access = true;
 		self.outcome()
@@ -382,6 +450,7 @@ impl<A: App> Runtime<A> {
 				theme: &self.theme,
 				text: &*self.text,
 				direction: self.direction,
+				appearance: &self.appearance,
 			};
 			self.tree.paint(
 				&mut self.list,
@@ -410,6 +479,7 @@ impl<A: App> Runtime<A> {
 			theme: &self.theme,
 			text: &*self.text,
 			direction: self.direction,
+			appearance: &self.appearance,
 		};
 		let title = self.app.title();
 		let update = a11y::build(&a11y::Inputs {
@@ -499,6 +569,7 @@ impl<A: App> Runtime<A> {
 					self.dirty.access = true;
 				}
 			}
+			Event::Appearance(appearance) => self.take_appearance(appearance),
 			Event::WindowMaximised(maximised) => {
 				if self.ui.window.maximised != maximised {
 					self.ui.window.maximised = maximised;
@@ -681,6 +752,7 @@ impl<A: App> Runtime<A> {
 				rect: node.rect,
 				theme: &self.theme,
 				direction: self.direction,
+				appearance: &self.appearance,
 				interaction,
 				window: self.ui.window,
 				state: &mut self.state,
@@ -797,6 +869,7 @@ impl<A: App> Runtime<A> {
 				theme: &self.theme,
 				text: &*self.text,
 				direction: self.direction,
+				appearance: &self.appearance,
 			};
 			self.tree.layout(&world, self.viewport);
 			self.stats.layouts += 1;
@@ -808,6 +881,7 @@ impl<A: App> Runtime<A> {
 				theme: &self.theme,
 				text: &*self.text,
 				direction: self.direction,
+				appearance: &self.appearance,
 			};
 			self.tree.place(&self.state, &world, self.viewport);
 			self.dirty.place = false;

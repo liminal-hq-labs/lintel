@@ -13,6 +13,7 @@
 pub mod a11y;
 pub mod anim;
 pub mod app;
+pub mod appearance;
 pub mod element;
 pub mod event;
 pub mod focus;

@@ -16,6 +16,7 @@ use lintel_scene::{Brush, Colour, DisplayList, GlyphRun, Shape};
 use lintel_tokens::{Rgba, Theme};
 
 use crate::anim::{AnimCx, Clock};
+use crate::appearance::Appearance;
 use crate::event::WidgetEvent;
 use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
@@ -44,6 +45,7 @@ pub struct MeasureCx<'a> {
 	pub(crate) text: &'a dyn TextMeasure,
 	pub(crate) theme: &'a Theme,
 	pub(crate) direction: Direction,
+	pub(crate) appearance: &'a Appearance,
 }
 
 impl MeasureCx<'_> {
@@ -60,7 +62,12 @@ impl MeasureCx<'_> {
 	/// The text style a design token names (`ui-base`, `app-heading`, ...), falling back to the
 	/// base UI style if the theme lacks it.
 	pub fn text_style(&self, token: &str) -> TextStyle {
-		text_style(self.theme, token, self.direction)
+		text_style(self.theme, token, self.direction, self.appearance)
+	}
+
+	/// The system's appearance: text scale, accent, reduced motion.
+	pub fn appearance(&self) -> &Appearance {
+		self.appearance
 	}
 
 	/// The size of `text` in `style`, wrapped at `max_width` when there is one.
@@ -70,7 +77,22 @@ impl MeasureCx<'_> {
 	}
 }
 
-pub(crate) fn text_style(theme: &Theme, token: &str, direction: Direction) -> TextStyle {
+pub(crate) fn text_style(
+	theme: &Theme,
+	token: &str,
+	direction: Direction,
+	appearance: &Appearance,
+) -> TextStyle {
+	let mut style = base_text_style(theme, token, direction);
+	let scale = appearance.clamped_text_scale();
+	if (scale - 1.0).abs() > f32::EPSILON {
+		style.size *= scale;
+		style.line_height *= scale;
+	}
+	style
+}
+
+fn base_text_style(theme: &Theme, token: &str, direction: Direction) -> TextStyle {
 	let rtl = direction == Direction::RightToLeft;
 	match theme
 		.type_style(token)
@@ -106,6 +128,7 @@ pub struct PaintCx<'a> {
 	pub(crate) theme: &'a Theme,
 	pub(crate) text: &'a dyn TextMeasure,
 	pub(crate) direction: Direction,
+	pub(crate) appearance: &'a Appearance,
 	pub(crate) interaction: Interaction,
 	pub(crate) window: WindowState,
 	pub(crate) state: &'a StateMap,
@@ -170,7 +193,19 @@ impl PaintCx<'_> {
 
 	/// The text style a design token names.
 	pub fn text_style(&self, token: &str) -> TextStyle {
-		text_style(self.theme, token, self.direction)
+		text_style(self.theme, token, self.direction, self.appearance)
+	}
+
+	/// The system's appearance: text scale, accent, reduced motion.
+	pub fn appearance(&self) -> &Appearance {
+		self.appearance
+	}
+
+	/// The accent: the system's when it has one, else the theme's.
+	pub fn accent(&self) -> Rgba {
+		self.appearance
+			.accent_colour()
+			.unwrap_or(self.theme.chrome.accent)
 	}
 
 	/// The size of `text` in `style`, wrapped at `max_width` when there is one: what
@@ -303,6 +338,7 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) rect: Rect,
 	pub(crate) theme: &'a Theme,
 	pub(crate) direction: Direction,
+	pub(crate) appearance: &'a Appearance,
 	pub(crate) interaction: Interaction,
 	pub(crate) window: WindowState,
 	pub(crate) state: &'a mut StateMap,
@@ -375,6 +411,11 @@ impl<Msg> EventCx<'_, Msg> {
 		self.window
 	}
 
+	/// The system's appearance: text scale, accent, reduced motion.
+	pub fn appearance(&self) -> &Appearance {
+		self.appearance
+	}
+
 	/// The text measurer, for widgets that place a caret.
 	pub fn text(&self) -> &dyn TextMeasure {
 		self.text
@@ -440,6 +481,7 @@ pub struct AccessCx<'a> {
 	pub(crate) interaction: Interaction,
 	pub(crate) theme: &'a Theme,
 	pub(crate) direction: Direction,
+	pub(crate) appearance: &'a Appearance,
 	pub(crate) state: &'a StateMap,
 	pub(crate) scale: f64,
 	pub(crate) window: WindowState,
@@ -479,6 +521,11 @@ impl AccessCx<'_> {
 	/// The reading direction.
 	pub fn direction(&self) -> Direction {
 		self.direction
+	}
+
+	/// The system's appearance: text scale, accent, reduced motion.
+	pub fn appearance(&self) -> &Appearance {
+		self.appearance
 	}
 
 	/// The window's own state (focused, maximised, as the shell last reported it), so a widget

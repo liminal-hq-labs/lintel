@@ -232,6 +232,15 @@ impl ButtonLayout {
 		}
 	}
 
+	/// The layout the system reported in core's appearance.
+	pub fn from_setting(setting: &lintel_core::appearance::ButtonLayoutSetting) -> ButtonLayout {
+		use lintel_core::appearance::ButtonLayoutSetting;
+		match setting {
+			ButtonLayoutSetting::Gnome(text) => ButtonLayout::from_gnome(text),
+			ButtonLayoutSetting::Kde { left, right } => ButtonLayout::from_kde(left, right),
+		}
+	}
+
 	/// The buttons the chrome draws on a side, with the always on top pin placed where the layout
 	/// says or, when `show_always_on_top` asks for it and the layout has none, before the first
 	/// window button on the trailing side.
@@ -368,6 +377,22 @@ impl Default for TitlebarActions {
 }
 
 impl TitlebarActions {
+	/// The actions the system reported in core's appearance. A name it does not know keeps that
+	/// gesture's default.
+	pub fn from_setting(
+		setting: &lintel_core::appearance::TitlebarActionSetting,
+	) -> TitlebarActions {
+		let default = TitlebarActions::default();
+		let read = |name: &str, fallback: TitlebarAction| {
+			TitlebarAction::from_name(name).unwrap_or(fallback)
+		};
+		TitlebarActions {
+			double_click: read(&setting.double_click, default.double_click),
+			middle_click: read(&setting.middle_click, default.middle_click),
+			right_click: read(&setting.right_click, default.right_click),
+		}
+	}
+
 	/// What the chrome does for `gesture`: the configured action, or `None` if it cannot.
 	pub fn performed(&self, gesture: Gesture) -> TitlebarAction {
 		match gesture {

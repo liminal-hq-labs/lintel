@@ -151,6 +151,7 @@ fn collect<Msg: 'static>(
 		},
 		theme: inputs.world.theme,
 		direction: inputs.world.direction,
+		appearance: inputs.world.appearance,
 		state: inputs.state,
 		scale: inputs.scale,
 		window: inputs.ui.window,

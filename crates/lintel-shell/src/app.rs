@@ -50,6 +50,22 @@ fn frame_time() -> std::time::Duration {
 	EPOCH.get_or_init(std::time::Instant::now).elapsed()
 }
 
+/// The system's appearance as the event core takes it: what this platform's half reads (the
+/// button layout is for the Linux half to add when its reader lands).
+fn system_appearance() -> lintel_core::appearance::Appearance {
+	#[cfg(target_os = "linux")]
+	let read = crate::linux::appearance::read();
+	#[cfg(windows)]
+	let read = crate::windows::appearance::read();
+	lintel_core::appearance::Appearance {
+		scheme: read.scheme,
+		accent: read.accent,
+		reduced_motion: read.reduced_motion,
+		text_scale: read.text_scale,
+		..Default::default()
+	}
+}
+
 /// Logical pixels one wheel notch scrolls.
 pub const LINE_PIXELS: f64 = 40.0;
 
@@ -437,7 +453,7 @@ impl<H: WindowHooks> Shell<H> {
 		window.set_visible(true);
 		let scale = window.scale_factor();
 		log!("session: {session:?}, scale {scale}");
-		let surface = Surface {
+		let mut surface = Surface {
 			key,
 			window,
 			host,
@@ -457,6 +473,7 @@ impl<H: WindowHooks> Shell<H> {
 			on_close,
 			native,
 		};
+		surface.feed([Event::Appearance(system_appearance())]);
 		surface.window.request_redraw();
 		if let Some(child) = child {
 			self.modal.opened(child.id, child.parent, child.modal);
