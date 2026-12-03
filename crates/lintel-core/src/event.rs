@@ -4,3 +4,258 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 //! Pointer, keyboard, IME and focus events.
+//!
+//! [`Event`] is what the shell feeds the runtime, already translated from winit so core has no
+//! platform dependency. [`WidgetEvent`] is what a widget receives after core has routed it:
+//! pointer events to the widget under the pointer, keys and IME to the focused widget, and a click
+//! once a press and a release land on the same widget.
+
+use crate::geometry::{Point, Vec2};
+
+/// A pointer button.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum PointerButton {
+	/// The primary button.
+	Primary,
+	/// The secondary button (context menu).
+	Secondary,
+	/// The middle button.
+	Middle,
+}
+
+/// Modifier keys held down.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Modifiers {
+	/// Shift.
+	pub shift: bool,
+	/// Control.
+	pub ctrl: bool,
+	/// Alt.
+	pub alt: bool,
+	/// The logo key (Windows, Super).
+	pub logo: bool,
+}
+
+impl Modifiers {
+	/// No modifier held.
+	pub const NONE: Modifiers = Modifiers {
+		shift: false,
+		ctrl: false,
+		alt: false,
+		logo: false,
+	};
+
+	/// Only shift held.
+	pub const SHIFT: Modifiers = Modifiers {
+		shift: true,
+		..Modifiers::NONE
+	};
+
+	/// Only control held.
+	pub const CTRL: Modifiers = Modifiers {
+		ctrl: true,
+		..Modifiers::NONE
+	};
+}
+
+/// A key, by what it does rather than by scancode.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+	/// Tab.
+	Tab,
+	/// Enter or Return.
+	Enter,
+	/// The space bar.
+	Space,
+	/// Escape.
+	Escape,
+	/// Backspace.
+	Backspace,
+	/// Delete.
+	Delete,
+	/// Arrow up.
+	ArrowUp,
+	/// Arrow down.
+	ArrowDown,
+	/// Arrow left.
+	ArrowLeft,
+	/// Arrow right.
+	ArrowRight,
+	/// Home.
+	Home,
+	/// End.
+	End,
+	/// Page up.
+	PageUp,
+	/// Page down.
+	PageDown,
+	/// A function key, F1 to F24.
+	Function(u8),
+	/// Alt on its own, for the menu bar.
+	Alt,
+	/// A character key, as the layout produces it with the modifiers applied.
+	Character(String),
+}
+
+/// A key press or release.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyEvent {
+	/// Which key.
+	pub key: Key,
+	/// Pressed, or released.
+	pub pressed: bool,
+	/// The press is an auto-repeat.
+	pub repeat: bool,
+	/// The modifiers held.
+	pub modifiers: Modifiers,
+	/// The text the press types, if any (not for shortcuts or while composing).
+	pub text: Option<String>,
+}
+
+impl KeyEvent {
+	/// A press of `key` with no modifiers and no text.
+	pub fn press(key: Key) -> KeyEvent {
+		KeyEvent {
+			key,
+			pressed: true,
+			repeat: false,
+			modifiers: Modifiers::NONE,
+			text: None,
+		}
+	}
+
+	/// The same press with `modifiers` held.
+	pub fn with(mut self, modifiers: Modifiers) -> KeyEvent {
+		self.modifiers = modifiers;
+		self
+	}
+
+	/// A press of a character key that types `text`.
+	pub fn typed(text: &str) -> KeyEvent {
+		KeyEvent {
+			key: Key::Character(text.to_string()),
+			pressed: true,
+			repeat: false,
+			modifiers: Modifiers::NONE,
+			text: Some(text.to_string()),
+		}
+	}
+}
+
+/// Input method editor events, as winit's `Ime` reports them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImeEvent {
+	/// The input method became active for the focused widget.
+	Enabled,
+	/// Text being composed, not yet committed. `cursor` is a byte range inside `text`.
+	Preedit {
+		/// The composing text. Empty when composition was cancelled.
+		text: String,
+		/// The caret or selection inside `text`, as byte offsets.
+		cursor: Option<(usize, usize)>,
+	},
+	/// Finished text to insert.
+	Commit(String),
+	/// The input method became inactive.
+	Disabled,
+}
+
+/// What the shell feeds the runtime.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+	/// The pointer moved to `pos`, in logical window coordinates.
+	PointerMoved {
+		/// Where.
+		pos: Point,
+	},
+	/// The pointer left the window.
+	PointerLeft,
+	/// A button went down.
+	PointerPressed {
+		/// Where.
+		pos: Point,
+		/// Which button.
+		button: PointerButton,
+	},
+	/// A button came up.
+	PointerReleased {
+		/// Where.
+		pos: Point,
+		/// Which button.
+		button: PointerButton,
+	},
+	/// The wheel or touchpad scrolled, in logical pixels; positive `y` scrolls the content up
+	/// (reveals what is below).
+	Wheel {
+		/// Where the pointer is.
+		pos: Point,
+		/// How far.
+		delta: Vec2,
+	},
+	/// A key went down or up.
+	Key(KeyEvent),
+	/// An input method event.
+	Ime(ImeEvent),
+	/// Text from the clipboard, answering [`Command::RequestClipboard`](crate::task::Command).
+	Paste(String),
+	/// The window gained or lost the keyboard focus.
+	WindowFocused(bool),
+	/// The window was maximised or restored.
+	WindowMaximised(bool),
+}
+
+/// What a widget receives.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WidgetEvent {
+	/// The pointer entered the widget or one of its children.
+	PointerEnter,
+	/// The pointer left the widget and all its children.
+	PointerLeave,
+	/// The pointer moved over the widget.
+	PointerMove {
+		/// Where, in window coordinates.
+		pos: Point,
+	},
+	/// A button went down on the widget. Consume it to receive the matching
+	/// [`PointerUp`](WidgetEvent::PointerUp) and [`Click`](WidgetEvent::Click).
+	PointerDown {
+		/// Where, in window coordinates.
+		pos: Point,
+		/// Which button.
+		button: PointerButton,
+	},
+	/// A button came up, wherever the pointer is, after this widget consumed the press.
+	PointerUp {
+		/// Where, in window coordinates.
+		pos: Point,
+		/// Which button.
+		button: PointerButton,
+	},
+	/// A press and release both landed on this widget.
+	Click {
+		/// Where the button came up.
+		pos: Point,
+		/// Which button.
+		button: PointerButton,
+	},
+	/// The wheel scrolled over the widget.
+	Wheel {
+		/// How far.
+		delta: Vec2,
+	},
+	/// A key, for the focused widget and then its ancestors until one consumes it.
+	Key(KeyEvent),
+	/// An input method event, for the focused widget.
+	Ime(ImeEvent),
+	/// Clipboard text, for the focused widget.
+	Paste(String),
+	/// The widget gained the keyboard focus. `visible` is true when it came by the keyboard.
+	FocusGained {
+		/// Whether the focus ring shows.
+		visible: bool,
+	},
+	/// The widget lost the keyboard focus.
+	FocusLost,
+	/// An assistive technology set the widget's value.
+	SetValue(String),
+}

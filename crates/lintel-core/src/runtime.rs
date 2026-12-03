@@ -1,0 +1,693 @@
+// The runtime: owns the app, the tree and the state, routes events and produces frames.
+//
+// (c) Copyright 2026 Liminal HQ, Scott Morris
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+//! The runtime: owns the app, the retained tree and the state map, routes events, and produces
+//! the display list and the accessibility tree.
+//!
+//! It is platform free. The shell translates winit events into [`Event`]s, calls
+//! [`handle_event`](Runtime::handle_event), and draws [`frame`](Runtime::frame) when the
+//! [`Outcome`] says to; a headless test does the same with scripted events.
+//!
+//! Work is done lazily and only when something changed: a message rebuilds the view, a resize
+//! lays it out again, a scroll only places it again, a hover change only repaints, and an event
+//! nothing reacted to changes nothing, so an idle window has no frames to draw.
+
+use std::collections::VecDeque;
+
+use accesskit::{Action, NodeId, TreeUpdate};
+use lintel_i18n::Direction;
+use lintel_scene::DisplayList;
+use lintel_tokens::Theme;
+
+use crate::a11y;
+use crate::app::App;
+use crate::event::{Event, Key, KeyEvent, PointerButton, WidgetEvent};
+use crate::focus;
+use crate::geometry::{Point, Rect, Size};
+use crate::id::WidgetId;
+use crate::proxy::{Inbox, Proxy};
+use crate::state::{Interaction, StateMap, UiState};
+use crate::task::{Action as TaskAction, Command, Task};
+use crate::text_measure::TextMeasure;
+use crate::tree::{Tree, World};
+use crate::widget::{Effects, EventCx, FocusRequest, centre};
+
+/// What an event or message changed.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Outcome {
+	/// The window needs a new frame: call [`Runtime::frame`].
+	pub redraw: bool,
+	/// The accessibility tree changed: call [`Runtime::accessibility`].
+	pub access: bool,
+}
+
+/// How much work the runtime has done, for tests of idleness and speed.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+	/// Times the view was rebuilt.
+	pub rebuilds: u64,
+	/// Times layout ran.
+	pub layouts: u64,
+	/// Times the tree was painted.
+	pub paints: u64,
+	/// Times `update` ran.
+	pub updates: u64,
+}
+
+#[derive(Default)]
+struct Dirty {
+	view: bool,
+	layout: bool,
+	place: bool,
+	paint: bool,
+	access: bool,
+}
+
+/// The app loop.
+pub struct Runtime<A: App> {
+	app: A,
+	theme: Theme,
+	text: Box<dyn TextMeasure>,
+	direction: Direction,
+	viewport: Size,
+	scale: f64,
+	tree: Tree<A::Msg>,
+	state: StateMap,
+	ui: UiState,
+	hover_chain: Vec<usize>,
+	pointer: Option<Point>,
+	list: DisplayList,
+	dirty: Dirty,
+	pending: VecDeque<A::Msg>,
+	commands: Vec<Command>,
+	proxy: Proxy<A::Msg>,
+	inbox: Inbox<A::Msg>,
+	described: bool,
+	stats: Stats,
+}
+
+impl<A: App> Runtime<A> {
+	/// A runtime for `app`, drawing with `theme` and measuring text with `text`. The reading
+	/// direction starts as the active locale's.
+	pub fn new(app: A, theme: Theme, text: impl TextMeasure + 'static) -> Runtime<A> {
+		Runtime::with_waker(app, theme, text, || {})
+	}
+
+	/// As [`new`](Runtime::new), with a function that wakes the event loop whenever a [`Proxy`]
+	/// posts a message.
+	pub fn with_waker(
+		app: A,
+		theme: Theme,
+		text: impl TextMeasure + 'static,
+		wake: impl Fn() + Send + Sync + 'static,
+	) -> Runtime<A> {
+		let (proxy, inbox) = Proxy::channel(wake);
+		Runtime {
+			app,
+			theme,
+			text: Box::new(text),
+			direction: lintel_i18n::direction(),
+			viewport: Size::new(800.0, 600.0),
+			scale: 1.0,
+			tree: Tree::new(),
+			state: StateMap::new(),
+			ui: UiState::default(),
+			hover_chain: Vec::new(),
+			pointer: None,
+			list: DisplayList::new(),
+			dirty: Dirty {
+				view: true,
+				layout: true,
+				place: true,
+				paint: true,
+				access: true,
+			},
+			pending: VecDeque::new(),
+			commands: Vec::new(),
+			proxy,
+			inbox,
+			described: false,
+			stats: Stats::default(),
+		}
+	}
+
+	/// A sender any thread can post messages through.
+	pub fn proxy(&self) -> Proxy<A::Msg> {
+		self.proxy.clone()
+	}
+
+	/// The app.
+	pub fn app(&self) -> &A {
+		&self.app
+	}
+
+	/// The theme in use.
+	pub fn theme(&self) -> &Theme {
+		&self.theme
+	}
+
+	/// The widget state map.
+	pub fn state(&self) -> &StateMap {
+		&self.state
+	}
+
+	/// The work done so far.
+	pub fn stats(&self) -> Stats {
+		self.stats
+	}
+
+	/// Sets the window's logical size and its scale factor (physical pixels per logical pixel).
+	pub fn set_viewport(&mut self, size: Size, scale: f64) -> Outcome {
+		if size != self.viewport || (scale - self.scale).abs() > f64::EPSILON {
+			self.viewport = size;
+			self.scale = scale;
+			self.dirty.layout = true;
+			self.dirty.access = true;
+		}
+		self.outcome()
+	}
+
+	/// Switches theme: sizes may change, so layout runs again.
+	pub fn set_theme(&mut self, theme: Theme) -> Outcome {
+		self.theme = theme;
+		self.dirty.layout = true;
+		self.dirty.access = true;
+		self.outcome()
+	}
+
+	/// Sets the reading direction (it starts as the active locale's) and lays out again.
+	pub fn set_direction(&mut self, direction: Direction) -> Outcome {
+		if direction != self.direction {
+			self.direction = direction;
+			self.dirty.view = true;
+			self.dirty.access = true;
+		}
+		self.outcome()
+	}
+
+	/// Discards the retained tree and builds it again from the app's view, then lays it out.
+	/// What every message does; also what the speed budget measures.
+	pub fn rebuild(&mut self) {
+		self.dirty.view = true;
+		self.ensure_current();
+	}
+
+	/// Runs `message` through `update`, as if a widget had sent it.
+	pub fn dispatch(&mut self, message: A::Msg) -> Outcome {
+		self.ensure_current();
+		self.pending.push_back(message);
+		self.flush();
+		self.outcome()
+	}
+
+	/// Runs the messages posted through proxies since the last call.
+	pub fn pump(&mut self) -> Outcome {
+		self.ensure_current();
+		self.pending.extend(self.inbox.drain());
+		self.flush();
+		self.outcome()
+	}
+
+	/// The commands updates and widgets have asked the shell for, oldest first.
+	pub fn take_commands(&mut self) -> Vec<Command> {
+		std::mem::take(&mut self.commands)
+	}
+
+	/// What the last event or message changed, as the shell reads it.
+	pub fn outcome(&self) -> Outcome {
+		Outcome {
+			redraw: self.dirty.view || self.dirty.layout || self.dirty.place || self.dirty.paint,
+			access: self.dirty.access,
+		}
+	}
+
+	/// The id of the widget with the keyboard focus.
+	pub fn focused(&self) -> Option<WidgetId> {
+		self.ui.focus
+	}
+
+	/// Whether the focus ring is showing.
+	pub fn focus_visible(&self) -> bool {
+		self.ui.focus_visible
+	}
+
+	/// The widget's ids in Tab order.
+	pub fn focus_order(&mut self) -> Vec<WidgetId> {
+		self.ensure_current();
+		self.tree
+			.focus_order()
+			.into_iter()
+			.map(|index| self.tree.nodes[index].id)
+			.collect()
+	}
+
+	/// Where the input method's candidate window goes: the focused widget's box, when it takes
+	/// text.
+	pub fn ime_area(&mut self) -> Option<Rect> {
+		self.ensure_current();
+		let index = self.tree.index_of(self.ui.focus?)?;
+		let node = &self.tree.nodes[index];
+		node.widget.wants_ime().then_some(node.rect)
+	}
+
+	/// The box of a widget in window coordinates.
+	pub fn rect_of(&mut self, id: WidgetId) -> Option<Rect> {
+		self.ensure_current();
+		Some(self.tree.nodes[self.tree.index_of(id)?].rect)
+	}
+
+	/// The ids of the widgets at the top level and below, in tree order.
+	pub fn ids(&mut self) -> Vec<WidgetId> {
+		self.ensure_current();
+		self.tree.nodes.iter().map(|node| node.id).collect()
+	}
+
+	/// The display list for the current state, built if anything changed.
+	pub fn frame(&mut self) -> &DisplayList {
+		self.ensure_current();
+		if self.dirty.paint {
+			let world = World {
+				theme: &self.theme,
+				text: &*self.text,
+				direction: self.direction,
+			};
+			self.tree.paint(
+				&mut self.list,
+				&world,
+				&self.state,
+				&self.ui,
+				&self.hover_chain,
+			);
+			self.dirty.paint = false;
+			self.stats.paints += 1;
+		}
+		&self.list
+	}
+
+	/// The accessibility tree for the current state. The first call carries the tree's
+	/// description, as a platform adapter's first update must.
+	pub fn accessibility(&mut self) -> TreeUpdate {
+		self.ensure_current();
+		let world = World {
+			theme: &self.theme,
+			text: &*self.text,
+			direction: self.direction,
+		};
+		let title = self.app.title();
+		let update = a11y::build(&a11y::Inputs {
+			tree: &self.tree,
+			world: &world,
+			state: &self.state,
+			ui: &self.ui,
+			scale: self.scale,
+			viewport: self.viewport,
+			title: &title,
+			first: !self.described,
+		});
+		self.described = true;
+		self.dirty.access = false;
+		update
+	}
+
+	/// An assistive technology asked for `action` on `node`. `value` is the text of a
+	/// set-value request.
+	pub fn access_action(
+		&mut self,
+		node: NodeId,
+		action: Action,
+		value: Option<String>,
+	) -> Outcome {
+		self.ensure_current();
+		let target = self
+			.tree
+			.nodes
+			.iter()
+			.position(|candidate| a11y::node_id(candidate.id) == node);
+		if let Some(index) = target {
+			match action {
+				Action::Focus => self.set_focus(Some(index), true),
+				Action::Click => {
+					let pos = centre(self.tree.nodes[index].rect);
+					self.deliver(
+						index,
+						&WidgetEvent::Click {
+							pos,
+							button: PointerButton::Primary,
+						},
+					);
+				}
+				Action::SetValue => {
+					if let Some(text) = value {
+						self.deliver(index, &WidgetEvent::SetValue(text));
+					}
+				}
+				_ => {}
+			}
+		}
+		self.flush();
+		self.outcome()
+	}
+
+	// --- Events ---------------------------------------------------------------------------
+
+	/// Routes one event from the shell, then runs the messages it caused.
+	pub fn handle_event(&mut self, event: Event) -> Outcome {
+		self.ensure_current();
+		match event {
+			Event::PointerMoved { pos } => self.pointer_moved(pos),
+			Event::PointerLeft => {
+				self.pointer = None;
+				self.set_hover(None);
+			}
+			Event::PointerPressed { pos, button } => self.pointer_pressed(pos, button),
+			Event::PointerReleased { pos, button } => self.pointer_released(pos, button),
+			Event::Wheel { pos, delta } => {
+				if let Some(index) = self.tree.hit(pos) {
+					self.bubble(index, &WidgetEvent::Wheel { delta });
+				}
+			}
+			Event::Key(key) => self.key(key),
+			Event::Ime(ime) => self.send_to_focused(&WidgetEvent::Ime(ime)),
+			Event::Paste(text) => self.send_to_focused(&WidgetEvent::Paste(text)),
+			Event::WindowFocused(focused) => {
+				if self.ui.window.focused != focused {
+					self.ui.window.focused = focused;
+					if !focused {
+						self.ui.pressed = None;
+					}
+					self.dirty.paint = true;
+				}
+			}
+			Event::WindowMaximised(maximised) => {
+				if self.ui.window.maximised != maximised {
+					self.ui.window.maximised = maximised;
+					self.dirty.paint = true;
+				}
+			}
+		}
+		self.flush();
+		self.outcome()
+	}
+
+	fn pointer_moved(&mut self, pos: Point) {
+		self.pointer = Some(pos);
+		let hit = self.tree.hit(pos);
+		self.set_hover(hit);
+		if let Some(index) = hit {
+			self.bubble(index, &WidgetEvent::PointerMove { pos });
+		}
+	}
+
+	fn set_hover(&mut self, hit: Option<usize>) {
+		let new_id = hit.map(|index| self.tree.nodes[index].id);
+		if new_id == self.ui.hover {
+			return;
+		}
+		let old_chain = std::mem::take(&mut self.hover_chain);
+		let new_chain = hit.map_or_else(Vec::new, |index| self.tree.chain(index));
+		self.ui.hover = new_id;
+		// Leave from the deepest up, then enter from the shallowest down.
+		for index in &old_chain {
+			if !new_chain.contains(index) {
+				self.deliver(*index, &WidgetEvent::PointerLeave);
+			}
+		}
+		for index in new_chain.iter().rev() {
+			if !old_chain.contains(index) {
+				self.deliver(*index, &WidgetEvent::PointerEnter);
+			}
+		}
+		self.hover_chain = new_chain;
+		self.dirty.paint = true;
+	}
+
+	fn pointer_pressed(&mut self, pos: Point, button: PointerButton) {
+		self.pointer = Some(pos);
+		let hit = self.tree.hit(pos);
+		self.set_hover(hit);
+		let Some(index) = hit else {
+			self.set_focus(None, false);
+			return;
+		};
+		if button == PointerButton::Primary {
+			let target = self.tree.focusable_from(index);
+			self.set_focus(target, false);
+		}
+		let consumer = self.bubble(index, &WidgetEvent::PointerDown { pos, button });
+		self.ui.pressed = consumer.map(|consumer| self.tree.nodes[consumer].id);
+		self.dirty.paint = true;
+	}
+
+	fn pointer_released(&mut self, pos: Point, button: PointerButton) {
+		self.pointer = Some(pos);
+		let hit = self.tree.hit(pos);
+		self.set_hover(hit);
+		let Some(pressed) = self.ui.pressed.take() else {
+			return;
+		};
+		self.dirty.paint = true;
+		let Some(index) = self.tree.index_of(pressed) else {
+			return;
+		};
+		self.deliver(index, &WidgetEvent::PointerUp { pos, button });
+		let over = hit.is_some_and(|hit| self.tree.chain(hit).contains(&index));
+		if over {
+			self.deliver(index, &WidgetEvent::Click { pos, button });
+		}
+	}
+
+	fn key(&mut self, key: KeyEvent) {
+		let start = self
+			.ui
+			.focus
+			.and_then(|id| self.tree.index_of(id))
+			.unwrap_or(0);
+		if key.pressed && self.ui.focus.is_some() && !self.ui.focus_visible {
+			self.ui.focus_visible = true;
+			self.dirty.paint = true;
+		}
+		let consumed = self.bubble(start, &WidgetEvent::Key(key.clone())).is_some();
+		if !consumed
+			&& key.pressed
+			&& key.key == Key::Tab
+			&& !key.modifiers.ctrl
+			&& !key.modifiers.alt
+		{
+			self.move_focus(!key.modifiers.shift);
+		}
+	}
+
+	fn move_focus(&mut self, forward: bool) {
+		let order = self.tree.focus_order();
+		let current = self.ui.focus.and_then(|id| self.tree.index_of(id));
+		let next = focus::step(&order, current, forward);
+		self.set_focus(next, true);
+	}
+
+	fn send_to_focused(&mut self, event: &WidgetEvent) {
+		if let Some(index) = self.ui.focus.and_then(|id| self.tree.index_of(id)) {
+			self.deliver(index, event);
+		}
+	}
+
+	/// Moves the keyboard focus to node `target`, telling the widgets that lose and gain it.
+	fn set_focus(&mut self, target: Option<usize>, visible: bool) {
+		let new_id = target.map(|index| self.tree.nodes[index].id);
+		if new_id == self.ui.focus {
+			if new_id.is_some() && visible && !self.ui.focus_visible {
+				self.ui.focus_visible = true;
+				self.dirty.paint = true;
+			}
+			return;
+		}
+		let old = self.ui.focus.and_then(|id| self.tree.index_of(id));
+		self.ui.focus = new_id;
+		self.ui.focus_visible = visible && new_id.is_some();
+		if let Some(old) = old {
+			self.deliver(old, &WidgetEvent::FocusLost);
+		}
+		if let Some(new) = target {
+			self.deliver(new, &WidgetEvent::FocusGained { visible });
+			if visible && self.tree.scroll_into_view(new, &mut self.state) {
+				self.dirty.place = true;
+			}
+		}
+		self.dirty.paint = true;
+		self.dirty.access = true;
+	}
+
+	/// Delivers `event` to `start` and then up through its ancestors until one consumes it.
+	/// Returns the node that consumed it.
+	fn bubble(&mut self, start: usize, event: &WidgetEvent) -> Option<usize> {
+		let mut at = start;
+		loop {
+			if self.deliver(at, event) {
+				return Some(at);
+			}
+			at = self.tree.nodes[at].parent;
+			if at == crate::tree::NO_PARENT {
+				return None;
+			}
+		}
+	}
+
+	/// Delivers `event` to one widget and applies what it asked for. Returns whether it
+	/// consumed the event. A disabled widget gets nothing, and swallows presses so they do not
+	/// reach what lies beneath it.
+	fn deliver(&mut self, index: usize, event: &WidgetEvent) -> bool {
+		let node = &self.tree.nodes[index];
+		if node.disabled {
+			return matches!(event, WidgetEvent::PointerDown { .. });
+		}
+		let children: Vec<WidgetId> = node
+			.children
+			.iter()
+			.map(|child| self.tree.nodes[*child].id)
+			.collect();
+		let focused = self.ui.focus == Some(node.id);
+		let interaction = Interaction {
+			hovered: self.hover_chain.contains(&index),
+			pressed: self.ui.pressed == Some(node.id),
+			focused,
+			focus_visible: focused && self.ui.focus_visible,
+			disabled: false,
+		};
+		let mut effects = Effects::default();
+		{
+			let mut cx = EventCx {
+				id: node.id,
+				rect: node.rect,
+				theme: &self.theme,
+				direction: self.direction,
+				interaction,
+				window: self.ui.window,
+				state: &mut self.state,
+				children: &children,
+				scroll: node.scroll,
+				text: &*self.text,
+				out: &mut effects,
+			};
+			node.widget.event(&mut cx, event);
+		}
+		self.apply(effects)
+	}
+
+	fn apply(&mut self, effects: Effects<A::Msg>) -> bool {
+		let Effects {
+			messages,
+			commands,
+			consumed,
+			focus,
+			repaint,
+			relayout,
+			replace,
+		} = effects;
+		self.pending.extend(messages);
+		self.commands.extend(commands);
+		if consumed || repaint {
+			self.dirty.paint = true;
+		}
+		if relayout {
+			self.dirty.layout = true;
+		}
+		if replace {
+			self.dirty.place = true;
+		}
+		match focus {
+			Some(FocusRequest::Widget(id)) => {
+				let target = self.tree.index_of(id);
+				self.set_focus(target, true);
+			}
+			Some(FocusRequest::Next) => self.move_focus(true),
+			Some(FocusRequest::Previous) => self.move_focus(false),
+			Some(FocusRequest::Clear) => self.set_focus(None, false),
+			None => {}
+		}
+		consumed
+	}
+
+	// --- Messages -------------------------------------------------------------------------
+
+	fn flush(&mut self) {
+		while let Some(message) = self.pending.pop_front() {
+			let task = self.app.update(message);
+			self.stats.updates += 1;
+			self.run(task);
+			self.dirty.view = true;
+			self.dirty.access = true;
+		}
+		// The view always matches the model once a message has been handled, so what a caller
+		// reads next (focus, boxes, state) is current.
+		self.ensure_current();
+	}
+
+	fn run(&mut self, task: Task<A::Msg>) {
+		for action in task.actions {
+			match action {
+				TaskAction::Message(message) => self.pending.push_back(message),
+				TaskAction::Command(command) => self.commands.push(command),
+				TaskAction::Spawn(work) => {
+					let proxy = self.proxy.clone();
+					std::thread::spawn(move || work(proxy));
+				}
+			}
+		}
+	}
+
+	// --- Passes ---------------------------------------------------------------------------
+
+	/// Brings the tree up to date: rebuild, layout and placement, as far as they are dirty.
+	fn ensure_current(&mut self) {
+		if self.dirty.view {
+			let root = self.app.view();
+			self.tree.rebuild(root, &mut self.state);
+			self.stats.rebuilds += 1;
+			self.dirty.view = false;
+			self.dirty.layout = true;
+			self.dirty.access = true;
+			// State of widgets that left the tree is gone; so is a focus or press on them.
+			if self
+				.ui
+				.focus
+				.is_some_and(|id| self.tree.index_of(id).is_none())
+			{
+				self.ui.focus = None;
+				self.ui.focus_visible = false;
+			}
+			if self
+				.ui
+				.pressed
+				.is_some_and(|id| self.tree.index_of(id).is_none())
+			{
+				self.ui.pressed = None;
+			}
+		}
+		if self.dirty.layout {
+			let world = World {
+				theme: &self.theme,
+				text: &*self.text,
+				direction: self.direction,
+			};
+			self.tree.layout(&world, self.viewport);
+			self.stats.layouts += 1;
+			self.dirty.layout = false;
+			self.dirty.place = true;
+		}
+		if self.dirty.place {
+			let world = World {
+				theme: &self.theme,
+				text: &*self.text,
+				direction: self.direction,
+			};
+			self.tree.place(&self.state, &world, self.viewport);
+			self.dirty.place = false;
+			self.dirty.paint = true;
+			// What is under the pointer may have moved with the layout.
+			let hit = self.pointer.and_then(|pos| self.tree.hit(pos));
+			self.ui.hover = hit.map(|index| self.tree.nodes[index].id);
+			self.hover_chain = hit.map_or_else(Vec::new, |index| self.tree.chain(index));
+		}
+	}
+}

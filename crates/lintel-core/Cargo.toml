@@ -18,3 +18,7 @@ workspace = true
 lintel-tokens = { path = "../lintel-tokens" }
 lintel-i18n = { path = "../lintel-i18n" }
 lintel-scene = { path = "../lintel-scene" }
+# The layout engine, behind core's own containers. Pinned: a minor release must not move pixels.
+taffy = { version = "=0.16.1", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "content_size"] }
+# The accessibility tree the platform bridges (accesskit_winit) take.
+accesskit = "=0.25.2"
