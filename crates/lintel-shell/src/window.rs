@@ -208,7 +208,7 @@ pub struct FrameInfo {
 }
 
 /// Puts a display list on the window. The renderer package supplies the real one; the shell ships a
-/// small stand-in (`linux::present`) so it can be driven before that package merges.
+/// small stand-in (`standin`) so it can be driven before that package merges.
 pub trait Presenter {
 	/// Whether this presenter can show a transparent surface, which the shadow margin needs.
 	fn can_be_transparent(&self) -> bool;

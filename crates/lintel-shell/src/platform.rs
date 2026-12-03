@@ -27,6 +27,8 @@ pub struct Appearance {
 	pub reduced_motion: bool,
 	/// The system's text scale factor, 1.0 for no scaling.
 	pub text_scale: f32,
+	/// The user's accent colour as red, green and blue, if the system has one.
+	pub accent: Option<[u8; 3]>,
 }
 
 impl Default for Appearance {
@@ -35,6 +37,7 @@ impl Default for Appearance {
 			scheme: None,
 			reduced_motion: false,
 			text_scale: 1.0,
+			accent: None,
 		}
 	}
 }

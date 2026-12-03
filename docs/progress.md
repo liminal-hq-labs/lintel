@@ -2,6 +2,27 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Join-up fixes between waves 4 and 5 (WP-UIK-GAPS)
+
+### Done
+
+- The Windows half is wired into the shared loop (UIK-97): `WindowsPlatform` implements `WindowHooks`, `Chrome::attach` runs on every window and `WindowsControls` replace winit's for window actions. `lintel_shell::run` starts an app on either system.
+- `Appearance` has `accent: Option<[u8; 3]>` (UIK-98), filled on Windows.
+- `appearance_defaults_to_no_preference` is skipped on a Windows desktop.
+- `Command::Announce` is a polite live region in core's tree (UIK-99); a screen reader that connects again is sent the whole tree (UIK-100). Tests in `lintel-core/tests/announce.rs`.
+- The core speed budget is a gate, `make budget`, in `make validate` and CI (UIK-101); the header check has no exemption list.
+- The GPU backend is required for v0 (UIK-102).
+
+### Not verified
+
+- A real window on Windows with the shared loop (checked: cross-compile, clippy and the lib tests under Wine; the VM was not used). Appearance changes reach no core event yet.
+- Announcements and reconnect with Orca, Narrator or an AT-SPI client.
+
+### Next
+
+- WP-UIK-6 merges: swap `standin.rs` for a presenter over the renderer, on both halves.
+- Run the shared loop on the Windows VM when it is free (the probe example is a Windows build target).
+
 ## 2026-12-03 — Windows platform shell (WP-UIK-15)
 
 ### Done
@@ -21,7 +42,7 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 - Windows 10 1809 (no machine): square corners, no snap flyout.
 - A physical mouse, touch and pen. A real GPU. Per-monitor changes: the VM has one monitor.
 - Narrator reading the buttons (manual), and right-to-left button placement on a real window.
-- `tests/platform.rs` (not this package's file) asserts no theme preference, which holds on Linux and under Wine but not on a Windows desktop: it needs a `cfg(not(windows))` guard on the Windows CI job.
+- `tests/platform.rs` asserted no theme preference, which fails on a Windows desktop (guarded with `cfg(not(windows))` by WP-UIK-GAPS).
 
 ### Next
 
@@ -46,7 +67,7 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 
 ### Next
 
-- WP-UIK-6 merges: write one `impl Presenter` over its CPU backend and delete `linux/present.rs` (UIK-91).
+- WP-UIK-6 merges: write one `impl Presenter` over its CPU backend and delete `standin.rs` (UIK-91).
 - WP-UIK-15 (Windows platform shell) implements `WindowHooks` for `WindowsPlatform` and calls `app::run`.
 - Core: `Command::Announce` and describing the tree again after a screen reader reconnects (UIK-96); the title bar's double-click and cursor shapes (UIK-75).
 - WP-UIK-8 (window chrome) uses `WindowAction::StartDragging`; WP-UIK-13 (dialogs) builds `ChildRequest`s.

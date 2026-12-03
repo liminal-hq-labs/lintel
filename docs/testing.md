@@ -9,6 +9,7 @@
 | Format | `cargo fmt --all -- --check` | Live |
 | Lints | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Live |
 | Tests | `cargo nextest run --workspace --locked --profile ci` (JUnit at `target/nextest/ci/junit.xml`) | Live |
+| Speed budget | `make budget`: the core budget test in a release build, under `ulimit -v` and `timeout` (500 widgets rebuilt and laid out in 2 ms; measured 0.49 ms) | Live |
 | Goldens | CPU PNGs at 1x and 2x for every gallery page, in three themes and three locales (a selected matrix), plus accessibility-tree text goldens | Stub until WP-UIK-6 |
 | GPU parity | The same pages on the GPU backend over lavapipe, compared with the CPU goldens | Stub until WP-UIK-17 |
 | Windows | Build, clippy and nextest on a Windows runner; CPU goldens byte for byte with Linux's; GPU parity on WARP where offered | Build, clippy and tests live; goldens and parity follow the packages above |

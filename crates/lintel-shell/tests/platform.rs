@@ -17,6 +17,8 @@ fn native_platform_is_this_operating_system() {
 	assert_eq!(Native::default().kind(), expected);
 }
 
+// A Windows desktop has a theme, so this holds on Linux and under Wine only.
+#[cfg(not(windows))]
 #[test]
 fn appearance_defaults_to_no_preference() {
 	let appearance = Native::default().appearance();

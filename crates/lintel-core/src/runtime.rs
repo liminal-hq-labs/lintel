@@ -85,6 +85,7 @@ pub struct Runtime<A: App> {
 	proxy: Proxy<A::Msg>,
 	inbox: Inbox<A::Msg>,
 	described: bool,
+	announcement: Option<a11y::Announcement>,
 	stats: Stats,
 }
 
@@ -129,6 +130,7 @@ impl<A: App> Runtime<A> {
 			proxy,
 			inbox,
 			described: false,
+			announcement: None,
 			stats: Stats::default(),
 		}
 	}
@@ -210,6 +212,45 @@ impl<A: App> Runtime<A> {
 		self.outcome()
 	}
 
+	/// Queues a command for the shell. An announcement is the tree's own business, so core takes it
+	/// here: it becomes the text of a polite live region and the shell is told the tree changed.
+	fn queue(&mut self, command: Command) {
+		match command {
+			Command::Announce(text) => {
+				self.announce(&text.resolve());
+			}
+			other => self.commands.push(other),
+		}
+	}
+
+	/// Announces `text` to a screen reader without moving focus: it becomes the text of a polite
+	/// live region in the next [`accessibility`](Runtime::accessibility) update.
+	pub fn announce(&mut self, text: &str) -> Outcome {
+		let count = self.announcement.as_ref().map_or(1, |last| last.count + 1);
+		self.announcement = Some(a11y::Announcement {
+			text: text.to_string(),
+			count,
+		});
+		self.dirty.access = true;
+		self.outcome()
+	}
+
+	/// Forgets that the tree was described, so the next [`accessibility`](Runtime::accessibility)
+	/// call carries the whole description again. A screen reader that connects after another one
+	/// left needs it: its adapter starts with no tree and takes nothing but a described one.
+	pub fn reset_accessibility(&mut self) {
+		self.described = false;
+		self.dirty.access = true;
+	}
+
+	/// Drops the pending accessibility change because no assistive technology is connected. The
+	/// tree is described again when one connects, so nothing is lost, and the shell stops being told
+	/// the tree changed.
+	pub fn discard_accessibility(&mut self) {
+		self.described = false;
+		self.dirty.access = false;
+	}
+
 	/// The commands updates and widgets have asked the shell for, oldest first.
 	pub fn take_commands(&mut self) -> Vec<Command> {
 		std::mem::take(&mut self.commands)
@@ -286,8 +327,9 @@ impl<A: App> Runtime<A> {
 		&self.list
 	}
 
-	/// The accessibility tree for the current state. The first call carries the tree's
-	/// description, as a platform adapter's first update must.
+	/// The accessibility tree for the current state, whole every time. The first call, and the first
+	/// after [`reset_accessibility`](Runtime::reset_accessibility), carries the tree's description,
+	/// as a platform adapter's first update must.
 	pub fn accessibility(&mut self) -> TreeUpdate {
 		self.ensure_current();
 		let world = World {
@@ -304,6 +346,7 @@ impl<A: App> Runtime<A> {
 			scale: self.scale,
 			viewport: self.viewport,
 			title: &title,
+			announcement: self.announcement.as_ref(),
 			first: !self.described,
 		});
 		self.described = true;
@@ -585,7 +628,9 @@ impl<A: App> Runtime<A> {
 			replace,
 		} = effects;
 		self.pending.extend(messages);
-		self.commands.extend(commands);
+		for command in commands {
+			self.queue(command);
+		}
 		if consumed || repaint {
 			self.dirty.paint = true;
 		}
@@ -627,7 +672,7 @@ impl<A: App> Runtime<A> {
 		for action in task.actions {
 			match action {
 				TaskAction::Message(message) => self.pending.push_back(message),
-				TaskAction::Command(command) => self.commands.push(command),
+				TaskAction::Command(command) => self.queue(command),
 				TaskAction::Spawn(work) => {
 					let proxy = self.proxy.clone();
 					std::thread::spawn(move || work(proxy));

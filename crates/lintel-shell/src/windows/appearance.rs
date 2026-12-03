@@ -6,8 +6,8 @@
 //! Windows system appearance: light or dark from the app-theme setting, the accent colour,
 //! reduced motion and text scale.
 //!
-//! [`read`] answers the platform trait's [`Appearance`]; [`read_full`] adds what the trait has no
-//! field for yet (the accent colour). Reading is split in two so the rules are tested without a
+//! [`read`] answers the platform trait's [`Appearance`], accent colour included. Reading is split
+//! in two so the rules are tested without a
 //! registry: [`Raw`] holds the values as Windows stores them and [`Raw::interpret`] turns them
 //! into the appearance.
 //!
@@ -37,7 +37,8 @@ pub type Accent = [u8; 3];
 pub struct WindowsAppearance {
 	/// What the platform trait reports.
 	pub appearance: Appearance,
-	/// The user's accent colour, if Windows reports one.
+	/// The user's accent colour, if Windows reports one: the same value as `appearance.accent`,
+	/// kept here for the code that read it before the trait had the field.
 	pub accent: Option<Accent>,
 }
 
@@ -67,19 +68,21 @@ impl Raw {
 		let text_scale = self
 			.text_scale_percent
 			.map_or(1.0, |percent| percent.clamp(100, 225) as f32 / 100.0);
+		let accent = self.accent_abgr.map(|abgr| {
+			[
+				(abgr & 0xff) as u8,
+				((abgr >> 8) & 0xff) as u8,
+				((abgr >> 16) & 0xff) as u8,
+			]
+		});
 		WindowsAppearance {
 			appearance: Appearance {
 				scheme,
 				reduced_motion: self.client_area_animation == Some(false),
 				text_scale,
+				accent,
 			},
-			accent: self.accent_abgr.map(|abgr| {
-				[
-					(abgr & 0xff) as u8,
-					((abgr >> 8) & 0xff) as u8,
-					((abgr >> 16) & 0xff) as u8,
-				]
-			}),
+			accent,
 		}
 	}
 }
@@ -155,6 +158,7 @@ mod tests {
 		let result = Raw::default().interpret();
 		assert_eq!(result.appearance, Appearance::default());
 		assert_eq!(result.accent, None);
+		assert_eq!(result.appearance.accent, None);
 	}
 
 	#[test]
@@ -212,6 +216,7 @@ mod tests {
 		};
 		// 0xAABBGGRR: blue 0xd7, green 0x78, red 0x00 is Windows blue #0078d7.
 		assert_eq!(raw.interpret().accent, Some([0x00, 0x78, 0xd7]));
+		assert_eq!(raw.interpret().appearance.accent, Some([0x00, 0x78, 0xd7]));
 	}
 
 	/// The real registry answers without failing, on any machine.

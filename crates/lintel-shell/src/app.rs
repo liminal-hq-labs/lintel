@@ -68,6 +68,27 @@ pub trait WindowHooks: 'static {
 
 	/// The clipboard for the app.
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard>;
+
+	/// Hooks the platform into a window just after it is made, for what only the platform can do
+	/// (on Windows, the caption subclass). `child` is `Some` for a child window. The returned
+	/// value lives as long as the window.
+	fn attach(
+		&self,
+		_window: &Window,
+		_config: &WindowConfig,
+		_child: Option<&ChildSpec>,
+	) -> Option<Box<dyn NativeWindow>> {
+		None
+	}
+}
+
+/// A window's platform state, made by [`WindowHooks::attach`].
+pub trait NativeWindow {
+	/// Controls that act on the window with the platform's own commands, which the shell uses for
+	/// every [`WindowAction`] instead of winit's. `None` keeps winit's.
+	fn controls(&self) -> Option<Box<dyn WindowControls>> {
+		None
+	}
 }
 
 /// What the app gives the shell.
@@ -193,6 +214,7 @@ struct Surface {
 	access_dirty: bool,
 	last_title: String,
 	on_close: Option<Box<dyn FnOnce() + Send>>,
+	native: Option<Box<dyn NativeWindow>>,
 }
 
 impl Surface {
@@ -237,7 +259,12 @@ impl Surface {
 		if outcome.redraw {
 			self.window.request_redraw();
 		}
-		self.access_dirty |= outcome.access;
+		// A new tree is sent on the next frame, so an announcement or a change only the tree has
+		// still reaches a screen reader when nothing needs drawing.
+		if outcome.access {
+			self.access_dirty = true;
+			self.window.request_redraw();
+		}
 	}
 
 	fn update_ime(&mut self) {
@@ -285,7 +312,16 @@ impl Surface {
 		if self.access_dirty {
 			self.access_dirty = false;
 			let host = &mut self.host;
-			self.adapter.update_if_active(|| host.accessibility());
+			let mut sent = false;
+			self.adapter.update_if_active(|| {
+				sent = true;
+				host.accessibility()
+			});
+			if !sent {
+				// No screen reader: the tree is described afresh when one connects, so the
+				// pending change is dropped and does not keep asking for frames.
+				host.discard_accessibility();
+			}
 		}
 		self.update_ime();
 	}
@@ -380,6 +416,7 @@ impl<H: WindowHooks> Shell<H> {
 			let clipboard = self.hooks.clipboard(&window);
 			self.clipboard = Some(clipboard);
 		}
+		let native = self.hooks.attach(&window, config, child);
 		let adapter = accesskit_winit::Adapter::with_event_loop_proxy(
 			event_loop,
 			&window,
@@ -406,6 +443,7 @@ impl<H: WindowHooks> Shell<H> {
 			access_dirty: true,
 			last_title: config.title.clone(),
 			on_close,
+			native,
 		};
 		surface.window.request_redraw();
 		if let Some(child) = child {
@@ -491,6 +529,14 @@ impl<H: WindowHooks> Shell<H> {
 				match command {
 					Command::Window(action) => {
 						let surface = &mut self.surfaces[index];
+						// The platform's own controls, when it has them, close by asking the window,
+						// which comes back as `CloseRequested`.
+						let native_controls =
+							surface.native.as_ref().and_then(|native| native.controls());
+						if let Some(mut native_controls) = native_controls {
+							action.apply(native_controls.as_mut());
+							continue;
+						}
 						let mut controls = WinitControls {
 							window: &surface.window,
 							focused: surface.focused,
@@ -519,7 +565,9 @@ impl<H: WindowHooks> Shell<H> {
 						}
 					}
 					Command::Announce(_) => {
-						// Needs a live-region node in core's accessibility tree: core's to add.
+						// Core turns an announcement into a polite live region in its tree and flags
+						// the tree changed, so it never reaches the shell as a command; the redraw
+						// that follows carries it (UIK-99). Kept so the match stays exhaustive.
 					}
 					Command::Quit => quit = true,
 				}
@@ -753,6 +801,9 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 					accesskit_winit::WindowEvent::InitialTreeRequested => {
 						let surface = &mut self.surfaces[index];
 						let host = &mut surface.host;
+						// A reader that connects after another one left starts with no tree, so
+						// the first update must describe the whole tree again (UIK-100).
+						host.reset_accessibility();
 						surface.adapter.update_if_active(|| host.accessibility());
 						surface.access_dirty = false;
 					}
@@ -769,7 +820,9 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 						surface.note(outcome);
 						self.finish(event_loop, index);
 					}
-					accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
+					accesskit_winit::WindowEvent::AccessibilityDeactivated => {
+						self.surfaces[index].host.reset_accessibility();
+					}
 				}
 			}
 			ShellEvent::OpenChild(request) => self.open_child(event_loop, *request),

@@ -12,7 +12,8 @@
 pub mod appearance;
 pub mod clipboard;
 pub mod dialog;
-pub mod present;
+
+pub use crate::standin as present;
 
 use std::sync::Arc;
 
