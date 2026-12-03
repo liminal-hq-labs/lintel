@@ -6,8 +6,11 @@
 //! Glyph runs positioned by `lintel-text`.
 //!
 //! A [`GlyphRun`] is what shaping hands the display list: a font, a size and positioned glyph
-//! ids. Both renderers draw it from the same font bytes, so glyph outlines agree.
+//! ids. Both renderers draw it from the same font bytes, so glyph outlines agree. Its fields are
+//! those of `lintel-text`'s `GlyphRun` (font, size, glyphs, direction, text range) plus an origin
+//! and a brush, so the hand-off is a field-for-field copy.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use peniko::FontData;
@@ -26,6 +29,11 @@ pub struct Glyph {
 	pub y: f32,
 }
 
+/// A font with no data, for tests and for placeholders that draw nothing.
+pub fn empty_font() -> FontData {
+	FontData::new(peniko::Blob::new(Arc::new([])), 0)
+}
+
 /// A run of glyphs in one font at one size and one brush.
 #[derive(Clone, Debug)]
 pub struct GlyphRun {
@@ -40,6 +48,11 @@ pub struct GlyphRun {
 	pub glyphs: Arc<[Glyph]>,
 	/// The paint.
 	pub brush: Brush,
+	/// Whether the run is right to left.
+	pub is_rtl: bool,
+	/// The bytes of the source text the run covers, so selection and accessibility can map a glyph
+	/// back to its characters.
+	pub text_range: Range<usize>,
 }
 
 impl PartialEq for GlyphRun {
@@ -50,6 +63,8 @@ impl PartialEq for GlyphRun {
 			&& self.origin == other.origin
 			&& self.glyphs == other.glyphs
 			&& self.brush == other.brush
+			&& self.is_rtl == other.is_rtl
+			&& self.text_range == other.text_range
 	}
 }
 
@@ -91,6 +106,8 @@ mod tests {
 				y: 0.0,
 			}]),
 			brush: rgba8(255, 255, 255, 255),
+			is_rtl: false,
+			text_range: 0..1,
 		}
 	}
 
