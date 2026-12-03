@@ -11,8 +11,24 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+# Opt-in: let fontique read the host's installed fonts as a last resort, for scripts and emoji the
+# bundled fonts do not cover. Off by default so output is the same on every host. Even with the
+# feature on, `FontOptions::with_system_fallback` must be asked for.
+system-fonts = ["fontique/system", "parley/system"]
+
 [lints]
 workspace = true
 
 [dependencies]
+lintel-core = { path = "../lintel-core" }
 lintel-scene = { path = "../lintel-scene" }
+# Pinned with `=`: parley and fontique are 0.x and break often.
+parley = { version = "=0.14.0", default-features = false, features = ["std"] }
+fontique = { version = "=0.14.0", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+png = "=0.18.1"
+sha2 = "=0.10.9"
+vello_cpu = { version = "=0.4.0", features = ["f32_pipeline"] }
