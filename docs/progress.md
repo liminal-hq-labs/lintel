@@ -2,6 +2,21 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — text and fonts (WP-UIK-5)
+
+### Done
+
+- `lintel-text` implements core's `TextMeasure` over parley and fontique (`TextSystem`, `Measurer`), with the four bundled OFL fonts (Inter, Space Grotesk, JetBrains Mono, Noto Sans Arabic) and no host font lookup unless the `system-fonts` feature and `FontOptions::with_system_fallback()` are both used.
+- Shaping cache (two generations), line breaking, bidi runs and visual text, caret stops, caret movement by screen direction, hit testing and selection rectangles, and glyph runs (`GlyphRun`) as the hand-off to the display list.
+- `fonts/PROVENANCE.md` records URL, version, SHA-256 and size of each font; `tests/fonts.rs` checks the hashes, the licences and the compiled bytes.
+- Tests: a mixed Arabic and English line in visual order, caret stops across a ligature, an emoji fallback test, and a release benchmark test (1,000 cached labels in 54 µs against 5 ms).
+- Evidence: `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-5/`.
+
+### Next
+
+- WP-UIK-4's scene text run replaces `GlyphRun` (UIK-60); `make validate` after merging both.
+- WP-UIK-6 draws the glyph runs through vello_cpu.
+
 ## 2026-12-03 — repo scaffold and stubs (WP-UIK-1)
 
 ### Done

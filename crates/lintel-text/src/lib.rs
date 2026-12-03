@@ -6,8 +6,19 @@
 //! Text for Lintel: shaping, bidi, line breaking, caret geometry and the bundled fonts. No platform
 //! dependency.
 //!
-//! A stub: the modules below are registered so the work packages that fill them do not contend over
-//! this file.
+//! - [`fonts`]: the four bundled OFL fonts, and the opt-in host fallback.
+//! - [`shaping`]: [`TextSystem`], the shaping cache and [`ShapedText`].
+//! - [`measure`]: [`Measurer`], core's `TextMeasure` over a style.
+//! - [`bidi`], [`caret`], [`glyph_runs`]: queries on shaped text.
+//!
+//! ```
+//! use lintel_core::text_measure::TextMeasure;
+//! use lintel_text::{TextStyle, TextSystem};
+//!
+//! let system = TextSystem::default();
+//! let (width, height) = system.measurer(TextStyle::body()).measure("Save", None);
+//! assert!(width > 0.0 && height > 0.0);
+//! ```
 
 pub mod bidi;
 pub mod caret;
@@ -15,3 +26,9 @@ pub mod fonts;
 pub mod glyph_runs;
 pub mod measure;
 pub mod shaping;
+
+pub use caret::{Affinity, Caret, CaretStop, Rect};
+pub use fonts::{Face, FontOptions};
+pub use glyph_runs::{Glyph, GlyphRun};
+pub use measure::Measurer;
+pub use shaping::{CacheStats, Direction, ShapedText, TextAlign, TextStyle, TextSystem};
