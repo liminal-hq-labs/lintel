@@ -1,0 +1,6 @@
+Window name="OK" bounds=(0,0 320x160)
+  Heading name="Hello, Lintel." level=1 bounds=(16,16 288x24)
+  Label value="3 files" bounds=(16,52 288x20)
+  Label value="0" bounds=(16,84 288x20)
+  Button name="OK" focused actions=[Click,Focus] bounds=(16,116 51x36)
+  Button name="Cancel" actions=[Click,Focus] bounds=(75,116 75x36)

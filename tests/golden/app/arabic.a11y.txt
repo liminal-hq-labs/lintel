@@ -1,0 +1,6 @@
+Window name="موافق" focused bounds=(0,0 320x160)
+  Heading name="Hello, Lintel." level=1 bounds=(16,16 288x24)
+  Label value="3 ملفات" bounds=(16,52 288x20)
+  Label value="0" bounds=(16,84 288x20)
+  Button name="موافق" actions=[Click,Focus] bounds=(239,116 65x36)
+  Button name="إلغاء" actions=[Click,Focus] bounds=(176,116 55x36)
