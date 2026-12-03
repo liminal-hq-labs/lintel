@@ -272,7 +272,9 @@ jobs:
         run: make goldens
 
 
-  # A stub until WP-UIK-17 (GPU backend and parity checks): the same pages on lavapipe against the CPU goldens.
+  # Every golden page is drawn again on the GPU backend, on lavapipe (Mesa's software Vulkan driver),
+  # and held to the CPU goldens by the parity metric. `make parity` writes the report and a heat map
+  # for each page to `target/parity/`, and a failure also writes the GPU frame to `target/golden-failures/`.
   gpu-parity:
     name: GPU parity
     runs-on: ubuntu-24.04
@@ -285,8 +287,37 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lintel
+
+      # lavapipe is the Vulkan driver the GPU backend runs on here; the loader is what wgpu opens.
+      - name: Install lavapipe
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+
       - name: Compare the GPU frames with the CPU goldens
         run: make gpu-parity
+
+      - name: Upload the JUnit report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: gpu-parity-test-results
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: error
+
+      - name: Upload the parity report and heat maps
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: gpu-parity-heat-maps
+          path: |
+            target/parity
+            target/golden-failures
+          if-no-files-found: warn
 
 
   windows-build:
@@ -367,3 +398,58 @@ jobs:
           name: windows-test-results
           path: target/nextest/ci/junit.xml
           if-no-files-found: error
+
+  # The same parity check on WARP, the software DX12 adapter Windows ships, through wgpu's DX12 back end.
+  # Whether a hosted runner offers it is unconfirmed, so a missing adapter skips the pages (no
+  # `LINTEL_GPU_REQUIRED`) and the job may fail without failing the run until it has been seen to work.
+  windows-gpu-parity:
+    name: Windows GPU parity (WARP)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lintel-windows
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      - name: Compare the GPU frames with the CPU goldens
+        env:
+          WGPU_BACKEND: dx12
+          LINTEL_GPU_PARITY: '1'
+          LINTEL_PARITY_REPORT: ${{ github.workspace }}/target/parity/report.txt
+          LINTEL_PARITY_HEAT: ${{ github.workspace }}/target/parity
+        run: |
+          mkdir -p target/parity
+          cargo nextest run -p lintel-render -p lintel-test --locked --profile ci
+
+      - name: Upload the JUnit report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: windows-gpu-parity-test-results
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: warn
+
+      - name: Upload the parity report and heat maps
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: windows-gpu-parity-heat-maps
+          path: |
+            target/parity
+            target/golden-failures
+          if-no-files-found: warn

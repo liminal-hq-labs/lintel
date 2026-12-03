@@ -8,7 +8,8 @@ name: Publish Test Results
 # A separate workflow because the `pull_request` token is read-only for forks, and the publisher needs
 # `checks: write`. A `workflow_run` trigger runs with this file's own permissions, from the default branch,
 # whoever opened the pull request. It reads the `rust-test-results` artefact (the `Tests` job in `ci.yml`),
-# the `windows-test-results` artefact (the `Windows tests` job) and `event-file`. It never checks out
+# the `windows-test-results` artefact (the `Windows tests` job), the `gpu-parity-test-results` and
+# `windows-gpu-parity-test-results` artefacts (the GPU parity jobs) and `event-file`. It never checks out
 # or runs the pull request's code.
 
 on:

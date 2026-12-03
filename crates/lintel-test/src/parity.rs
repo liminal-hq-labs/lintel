@@ -6,20 +6,50 @@
 //! The GPU parity metric and heat maps (UIK-25).
 //!
 //! For each pixel, `d` is the largest difference in any channel. A GPU frame matches a CPU golden
-//! when at most 0.5% of pixels have `d > 2`, at most 0.05% have `d > 16`, and the mean `d` is at
-//! most 0.25. The spike's measurements left 2x to 4x headroom on all three, so the constants stay.
-//! The GPU backend (WP-UIK-17) wires this to its frames; this package supplies the metric.
+//! when at most 1% of pixels have `d > 2`, at most 0.3% have `d > 16`, at most 0.01% have `d > 64`,
+//! and the mean `d` is at most 0.4. UIK-25's first values (0.5%, 0.05%, 0.25) came from the
+//! spike's large pages; the real backend on the small, curve-heavy test pages (rounded corners and
+//! gradients are most of their edge) measured up to 0.66%, 0.20% and 0.27, the same on an
+//! integrated GPU, a discrete GPU and llvmpipe. The new limits leave 1.5x headroom over that
+//! worst case, and `d > 64` (a wrong colour or a missing glyph, not a rounding) has 20x (UIK-114).
+//!
+//! [`assert_gpu_parity`] draws a display list on the GPU backend and holds it to the committed CPU
+//! golden. With `LINTEL_GPU_PARITY=1` every `assert_png` and `assert_list_png` does it too, so each
+//! golden page is a parity page with no second list to keep in step. It uses whatever adapter is
+//! there, software included (this is `gpu`, not `auto`); with `LINTEL_GPU_REQUIRED=1` a missing
+//! adapter fails instead of skipping.
+//!
+//! - `LINTEL_PARITY_REPORT=<file>` appends one line per comparison.
+//! - `LINTEL_PARITY_OBSERVE=1` fails nothing, so every page is measured; it is how the tolerance
+//!   was calibrated.
+//! - `LINTEL_PARITY_HEAT=<folder>` writes every heat map, not only the failing ones.
+//! - A failing comparison writes the GPU frame and a heat map to the golden failure folder.
 
 use std::fmt::Write as _;
+use std::fs;
+use std::io::Write as _;
+use std::path::Path;
+use std::sync::Mutex;
 
-use lintel_render::Frame;
+use lintel_render::gpu::{AdapterPolicy, GpuBackend};
+use lintel_render::{Backend, Frame, Target};
+use lintel_scene::DisplayList;
+
+use crate::golden::{self, decode_png, encode_png};
+
+/// The environment variable that turns the GPU check on for every golden.
+pub const ENABLE_VARIABLE: &str = "LINTEL_GPU_PARITY";
+/// The environment variable that makes a missing adapter a failure.
+pub const REQUIRED_VARIABLE: &str = "LINTEL_GPU_REQUIRED";
 
 /// The largest share of pixels allowed to differ by more than 2.
-pub const MAX_SHARE_OVER_2: f64 = 0.005;
+pub const MAX_SHARE_OVER_2: f64 = 0.01;
 /// The largest share of pixels allowed to differ by more than 16.
-pub const MAX_SHARE_OVER_16: f64 = 0.0005;
+pub const MAX_SHARE_OVER_16: f64 = 0.003;
+/// The largest share of pixels allowed to differ by more than 64.
+pub const MAX_SHARE_OVER_64: f64 = 0.0001;
 /// The largest mean difference allowed.
-pub const MAX_MEAN: f64 = 0.25;
+pub const MAX_MEAN: f64 = 0.4;
 
 /// How far one frame is from another.
 #[derive(Clone, Debug)]
@@ -34,6 +64,8 @@ pub struct Parity {
 	pub share_over_2: f64,
 	/// The share of pixels with `d > 16`.
 	pub share_over_16: f64,
+	/// The share of pixels with `d > 64`.
+	pub share_over_64: f64,
 	/// The largest `d`.
 	pub max: u8,
 }
@@ -74,6 +106,7 @@ impl Parity {
 			mean: sum as f64 / pixels as f64,
 			share_over_2: over(2),
 			share_over_16: over(16),
+			share_over_64: over(64),
 			max: histogram.iter().rposition(|count| *count > 0).unwrap_or(0) as u8,
 			histogram,
 		}
@@ -83,6 +116,7 @@ impl Parity {
 	pub fn passes(&self) -> bool {
 		self.share_over_2 <= MAX_SHARE_OVER_2
 			&& self.share_over_16 <= MAX_SHARE_OVER_16
+			&& self.share_over_64 <= MAX_SHARE_OVER_64
 			&& self.mean <= MAX_MEAN
 	}
 
@@ -92,7 +126,7 @@ impl Parity {
 		let mut text = String::new();
 		let _ = write!(
 			text,
-			"pixels {}; d=0 {}; d=1 {}; d=2 {}; d 3-4 {}; d 5-8 {}; d 9-16 {}; d 17-64 {}; d>64 {}; max d {}; mean {:.4}; share d>2 {:.4}%; share d>16 {:.4}%",
+			"pixels {}; d=0 {}; d=1 {}; d=2 {}; d 3-4 {}; d 5-8 {}; d 9-16 {}; d 17-64 {}; d>64 {}; max d {}; mean {:.4}; share d>2 {:.4}%; share d>16 {:.4}%; share d>64 {:.4}%",
 			self.pixels,
 			self.histogram[0],
 			self.histogram[1],
@@ -106,6 +140,7 @@ impl Parity {
 			self.mean,
 			self.share_over_2 * 100.0,
 			self.share_over_16 * 100.0,
+			self.share_over_64 * 100.0,
 		);
 		text
 	}
@@ -136,6 +171,161 @@ pub fn heat_map(expected: &Frame, actual: &Frame) -> Frame {
 		height: expected.height,
 		rgba,
 	}
+}
+
+/// One GPU backend for the process, made on first use (starting vello compiles its shaders). A
+/// static is never dropped, which suits a GPU device: tearing one down in a thread's exit
+/// handler aborts the test binary.
+static GPU: Mutex<Option<Result<GpuBackend, String>>> = Mutex::new(None);
+
+fn gpu_slot() -> std::sync::MutexGuard<'static, Option<Result<GpuBackend, String>>> {
+	GPU.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Whether `LINTEL_GPU_PARITY=1`.
+pub fn enabled() -> bool {
+	std::env::var_os(ENABLE_VARIABLE).is_some_and(|value| value == "1")
+}
+
+/// Whether `LINTEL_PARITY_OBSERVE=1`: record every comparison and fail none, to gather the numbers
+/// the tolerance is set from.
+fn observing() -> bool {
+	std::env::var_os("LINTEL_PARITY_OBSERVE").is_some_and(|value| value == "1")
+}
+
+fn required() -> bool {
+	std::env::var_os(REQUIRED_VARIABLE).is_some_and(|value| value == "1")
+}
+
+/// Draws `list` on the GPU backend, on whatever adapter there is, software included. `Err` says
+/// why there is no adapter.
+pub fn gpu_frame(list: &DisplayList, width: f64, height: f64, scale: f64) -> Result<Frame, String> {
+	let mut slot = gpu_slot();
+	let gpu = slot
+		.get_or_insert_with(|| GpuBackend::new(AdapterPolicy::Any))
+		.as_mut()
+		.map_err(|reason| reason.clone())?;
+	gpu.render(list, Target::from_logical(width, height, scale))
+		.map_err(|error| error.to_string())?;
+	gpu.read_frame().map_err(|error| error.to_string())
+}
+
+/// The adapter the process's GPU backend started on, for reports.
+pub fn adapter_line() -> String {
+	match gpu_slot().as_ref() {
+		Some(Ok(gpu)) => gpu.info().to_string(),
+		Some(Err(reason)) => format!("no adapter ({reason})"),
+		None => "not started".to_string(),
+	}
+}
+
+/// Draws `list` on the GPU backend and holds it to the golden `name` at `scale` by the parity
+/// metric. Returns the comparison, or `None` when there is no adapter (a skip; a panic if
+/// `LINTEL_GPU_REQUIRED=1`).
+///
+/// # Panics
+///
+/// If the golden is missing, or the frames differ by more than the tolerance (the GPU frame and a
+/// heat map are written to the golden failure folder first).
+pub fn assert_gpu_parity(
+	name: &str,
+	list: &DisplayList,
+	width: f64,
+	height: f64,
+	scale: f32,
+) -> Option<Parity> {
+	let goldens = golden::Goldens::from_environment();
+	let path = goldens.png_path(name, scale);
+	let label = golden::scale_label(scale);
+	let bytes = fs::read(&path).unwrap_or_else(|error| {
+		panic!("GPU parity needs the CPU golden {path:?}, which cannot be read: {error}")
+	});
+	let decoded = decode_png(&bytes).unwrap_or_else(|error| panic!("golden {path:?}: {error}"));
+	let expected = Frame::from_straight(decoded.width, decoded.height, decoded.rgba);
+
+	let actual = match gpu_frame(list, width, height, f64::from(scale)) {
+		Ok(frame) => frame,
+		Err(reason) => {
+			assert!(
+				!required(),
+				"a GPU was required for {name} at {label}: {reason}"
+			);
+			eprintln!("GPU parity skipped for {name} at {label}: {reason}");
+			return None;
+		}
+	};
+	assert_eq!(
+		(expected.width, expected.height),
+		(actual.width, actual.height),
+		"GPU parity {name} at {label}: the golden is {}x{} and the GPU frame is {}x{}",
+		expected.width,
+		expected.height,
+		actual.width,
+		actual.height
+	);
+	let parity = Parity::compare(&expected, &actual);
+	let verdict = if parity.passes() { "PASS" } else { "FAIL" };
+	let line = format!(
+		"{name} {label}: {} => {verdict} [{}]",
+		parity.summary(),
+		adapter_line()
+	);
+	if let Some(report) = std::env::var_os("LINTEL_PARITY_REPORT").filter(|path| !path.is_empty())
+		&& let Ok(mut file) = fs::OpenOptions::new()
+			.create(true)
+			.append(true)
+			.open(report)
+	{
+		let _ = writeln!(file, "{line}");
+	}
+	let heat = heat_map(&expected, &actual);
+	if let Some(folder) = std::env::var_os("LINTEL_PARITY_HEAT").filter(|path| !path.is_empty()) {
+		write_png(
+			&Path::new(&folder).join(format!("{name}.{label}.heat.png")),
+			&heat,
+		);
+		write_png(
+			&Path::new(&folder).join(format!("{name}.{label}.gpu.png")),
+			&actual,
+		);
+	}
+	if !parity.passes() && !observing() {
+		let failures = goldens.failures;
+		write_png(&failures.join(format!("{name}.{label}.gpu.png")), &actual);
+		let heat_path = failures.join(format!("{name}.{label}.gpu-heat.png"));
+		write_png(&heat_path, &heat);
+		panic!(
+			"GPU parity {name} at {label} is outside the tolerance on {}\n  {}\n  limits: share d>2 at most {:.2}%, share d>16 at most {:.2}%, share d>64 at most {:.3}%, mean at most {}\n  heat map: {heat_path:?}",
+			adapter_line(),
+			parity.summary(),
+			MAX_SHARE_OVER_2 * 100.0,
+			MAX_SHARE_OVER_16 * 100.0,
+			MAX_SHARE_OVER_64 * 100.0,
+			MAX_MEAN
+		);
+	}
+	Some(parity)
+}
+
+/// [`assert_gpu_parity`] when `LINTEL_GPU_PARITY=1`, and nothing otherwise. Goldens being rewritten
+/// are not checked.
+pub fn assert_gpu_parity_if_enabled(
+	name: &str,
+	list: &DisplayList,
+	width: f64,
+	height: f64,
+	scale: f32,
+) {
+	if enabled() && !golden::updating() {
+		assert_gpu_parity(name, list, width, height, scale);
+	}
+}
+
+fn write_png(path: &Path, frame: &Frame) {
+	if let Some(parent) = path.parent() {
+		let _ = fs::create_dir_all(parent);
+	}
+	let _ = fs::write(path, encode_png(frame));
 }
 
 #[cfg(test)]
@@ -181,6 +371,18 @@ mod tests {
 		assert!(!parity.passes());
 		assert_eq!(parity.max, 40);
 		assert!((parity.share_over_16 - 0.01).abs() < 1e-9);
+	}
+
+	#[test]
+	fn a_wrong_colour_fails_even_when_it_is_a_small_share() {
+		let expected = flat(100, 100, 100);
+		let mut actual = expected.clone();
+		for pixel in actual.rgba.as_chunks_mut::<4>().0.iter_mut().take(5) {
+			pixel[0] += 90;
+		}
+		let parity = Parity::compare(&expected, &actual);
+		assert!(parity.share_over_16 < MAX_SHARE_OVER_16);
+		assert!(!parity.passes(), "{}", parity.summary());
 	}
 
 	#[test]
