@@ -20,6 +20,7 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 ### Next
 
 - The shell: `show_system_menu` through winit's Wayland `show_window_menu`, and `WindowAction`s for Size and Move to workspace. The follow-up package refines the header (wordmark), the ribbon and the About dialog.
+
 ## 2026-12-04 — Menus as popup surfaces (WP-UIK-POPUPS)
 
 ### Done
