@@ -2,6 +2,21 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — The log view's parity (WP-UIK-PARITY-LOG)
+
+### Done
+
+- Why the log goldens failed (UIK-192, resolved by UIK-193): not a defect. Both backends place the glyphs identically; they antialias glyph edges differently, as on every text page (about one edge pixel in six differs by more than 2). The log is nothing but small text, so its `d > 2` share reaches 2.0% to 2.6% against 2%, with no pixel over 64, `d > 16` at most 0.13% and the same numbers on both RADV adapters, llvmpipe and Docker lavapipe. Its mean (0.88 to 0.92) is the translucent `bg-code` ground rounding by one level over the whole frame, which UIK-120 already covers.
+- The parity metric counts edge pixels and, for the pages in `DENSE_TEXT_PAGES` (`progress/log-`), sets the `d > 2` limit at 0.30 of the edge share, between 2% and 4%. Every other page, and every other limit, is unchanged. `make parity` passes on the integrated GPU, the discrete GPU and llvmpipe, `make parity-docker` passes on lavapipe, and the CPU goldens are byte-identical in Docker.
+
+### Not verified
+
+- A Windows adapter (WARP) and a GL adapter. The mean has 1.1x headroom on the log pages (0.918 against 1.0), the thinnest margin in the metric.
+
+### Next
+
+- A dense text page added later joins `DENSE_TEXT_PAGES`.
+
 ## 2026-12-03 — Linux appearance and shell follow-ups (WP-UIK-16, WP-UIK-SHELL2)
 
 ### Done

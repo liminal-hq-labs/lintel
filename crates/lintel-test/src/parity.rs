@@ -18,6 +18,13 @@
 //!
 //! - Shares and the mean are taken over at least [`MIN_PIXELS`] pixels, because a 100 by 40 control
 //!   swatch is mostly edge and a few curve pixels would otherwise read as a few percent.
+//! - Dense text widens the `d > 2` limit, for the pages named in [`DENSE_TEXT_PAGES`], and nothing
+//!   else (UIK-193). Glyph edges are where the two rasterisers disagree: about one edge pixel in
+//!   six differs by more than 2, on any page, and the log view's small monospace text is nothing
+//!   but edges, so its share of pixels over 2 runs past 2% with no wrong pixel anywhere. For those
+//!   pages the `d > 2` limit is [`EDGE_ALLOWANCE`] times the share of pixels that are edges in the
+//!   golden, held between [`MAX_SHARE_OVER_2`] and [`MAX_SHARE_OVER_2_DENSE`]. Every other page
+//!   keeps 2%.
 //! - The limits leave about 1.5x headroom over the worst page (`d > 2` 1.37%, `d > 16` 0.17%,
 //!   mean 0.65), and `d > 64`, a wrong colour or a missing glyph, has 20x (UIK-114).
 //!
@@ -54,6 +61,17 @@ pub const REQUIRED_VARIABLE: &str = "LINTEL_GPU_REQUIRED";
 pub const MIN_PIXELS: u64 = 50_000;
 /// The largest share of pixels allowed to differ by more than 2.
 pub const MAX_SHARE_OVER_2: f64 = 0.02;
+/// The pages whose `d > 2` limit follows their edge share: the log view's goldens, which are lines
+/// of small monospace text on a dark ground. A name matches when it starts with one of these.
+pub const DENSE_TEXT_PAGES: &[&str] = &["progress/log-"];
+/// The largest `d > 2` share a page full of edges (dense text) is allowed.
+pub const MAX_SHARE_OVER_2_DENSE: f64 = 0.04;
+/// How much of a page's edge share may differ by more than 2 (the backends differ on about 0.2 of
+/// it at the worst, 0.21 measured on `progress/log-tail` at 2x).
+pub const EDGE_ALLOWANCE: f64 = 0.30;
+/// A pixel is an edge when its golden colour steps by more than this, in any channel, from the one
+/// to its left or the one above.
+pub const EDGE_STEP: u8 = 32;
 /// The largest share of pixels allowed to differ by more than 16.
 pub const MAX_SHARE_OVER_16: f64 = 0.003;
 /// The largest share of pixels allowed to differ by more than 64.
@@ -78,6 +96,25 @@ pub struct Parity {
 	pub share_over_64: f64,
 	/// The largest `d`.
 	pub max: u8,
+	/// The share of pixels that are edges in the expected frame, over at least [`MIN_PIXELS`]
+	/// pixels. It sets the `d > 2` limit of a dense text page.
+	pub edge_share: f64,
+	/// Whether the page is one of [`DENSE_TEXT_PAGES`].
+	pub dense_text: bool,
+}
+
+/// How many pixels of `frame` step by more than [`EDGE_STEP`] from the pixel to their left or the
+/// one above.
+fn count_edges(frame: &Frame) -> u64 {
+	let width = frame.width as usize;
+	let pixels = frame.rgba.as_chunks::<4>().0;
+	let mut edges = 0_u64;
+	for (index, pixel) in pixels.iter().enumerate() {
+		let left = index % width != 0 && pixel_distance(pixel, &pixels[index - 1]) > EDGE_STEP;
+		let above = index >= width && pixel_distance(pixel, &pixels[index - width]) > EDGE_STEP;
+		edges += u64::from(left || above);
+	}
+	edges
 }
 
 fn pixel_distance(a: &[u8; 4], b: &[u8; 4]) -> u8 {
@@ -110,6 +147,7 @@ impl Parity {
 			sum += u64::from(d);
 		}
 		let pixels = histogram.iter().sum::<u64>().max(1);
+		let edges = count_edges(expected);
 		let weighed = pixels.max(MIN_PIXELS) as f64;
 		let over = |limit: usize| histogram[limit + 1..].iter().sum::<u64>() as f64 / weighed;
 		Parity {
@@ -119,13 +157,36 @@ impl Parity {
 			share_over_16: over(16),
 			share_over_64: over(64),
 			max: histogram.iter().rposition(|count| *count > 0).unwrap_or(0) as u8,
+			edge_share: edges as f64 / weighed,
+			dense_text: false,
 			histogram,
+		}
+	}
+
+	/// Marks the comparison as the golden `name`'s, so a page in [`DENSE_TEXT_PAGES`] gets its
+	/// own `d > 2` limit.
+	#[must_use]
+	pub fn for_page(mut self, name: &str) -> Parity {
+		self.dense_text = DENSE_TEXT_PAGES
+			.iter()
+			.any(|prefix| name.starts_with(prefix));
+		self
+	}
+
+	/// The most pixels over `d` 2 this page may have, as a share: [`MAX_SHARE_OVER_2`], or for a
+	/// dense text page [`EDGE_ALLOWANCE`] of its edge share, no less than that and no more than
+	/// [`MAX_SHARE_OVER_2_DENSE`].
+	pub fn limit_over_2(&self) -> f64 {
+		if self.dense_text {
+			(self.edge_share * EDGE_ALLOWANCE).clamp(MAX_SHARE_OVER_2, MAX_SHARE_OVER_2_DENSE)
+		} else {
+			MAX_SHARE_OVER_2
 		}
 	}
 
 	/// Whether the frames match within the tolerance.
 	pub fn passes(&self) -> bool {
-		self.share_over_2 <= MAX_SHARE_OVER_2
+		self.share_over_2 <= self.limit_over_2()
 			&& self.share_over_16 <= MAX_SHARE_OVER_16
 			&& self.share_over_64 <= MAX_SHARE_OVER_64
 			&& self.mean <= MAX_MEAN
@@ -137,7 +198,7 @@ impl Parity {
 		let mut text = String::new();
 		let _ = write!(
 			text,
-			"pixels {}; d=0 {}; d=1 {}; d=2 {}; d 3-4 {}; d 5-8 {}; d 9-16 {}; d 17-64 {}; d>64 {}; max d {}; mean {:.4}; share d>2 {:.4}%; share d>16 {:.4}%; share d>64 {:.4}%",
+			"pixels {}; d=0 {}; d=1 {}; d=2 {}; d 3-4 {}; d 5-8 {}; d 9-16 {}; d 17-64 {}; d>64 {}; max d {}; mean {:.4}; share d>2 {:.4}% (limit {:.2}%, edges {:.1}%); share d>16 {:.4}%; share d>64 {:.4}%",
 			self.pixels,
 			self.histogram[0],
 			self.histogram[1],
@@ -150,6 +211,8 @@ impl Parity {
 			self.max,
 			self.mean,
 			self.share_over_2 * 100.0,
+			self.limit_over_2() * 100.0,
+			self.edge_share * 100.0,
 			self.share_over_16 * 100.0,
 			self.share_over_64 * 100.0,
 		);
@@ -274,7 +337,7 @@ pub fn assert_gpu_parity(
 		actual.width,
 		actual.height
 	);
-	let parity = Parity::compare(&expected, &actual);
+	let parity = Parity::compare(&expected, &actual).for_page(name);
 	let verdict = if parity.passes() { "PASS" } else { "FAIL" };
 	let line = format!(
 		"{name} {label}: {} => {verdict} [{}]",
@@ -306,10 +369,10 @@ pub fn assert_gpu_parity(
 		let heat_path = failures.join(format!("{name}.{label}.gpu-heat.png"));
 		write_png(&heat_path, &heat);
 		panic!(
-			"GPU parity {name} at {label} is outside the tolerance on {}\n  {}\n  limits: share d>2 at most {:.2}%, share d>16 at most {:.2}%, share d>64 at most {:.3}%, mean at most {}\n  heat map: {heat_path:?}",
+			"GPU parity {name} at {label} is outside the tolerance on {}\n  {}\n  limits: share d>2 at most {:.2}% (of this page), share d>16 at most {:.2}%, share d>64 at most {:.3}%, mean at most {}\n  heat map: {heat_path:?}",
 			adapter_line(),
 			parity.summary(),
-			MAX_SHARE_OVER_2 * 100.0,
+			parity.limit_over_2() * 100.0,
 			MAX_SHARE_OVER_16 * 100.0,
 			MAX_SHARE_OVER_64 * 100.0,
 			MAX_MEAN
@@ -410,6 +473,59 @@ mod tests {
 		// A whole frame that is wrong by a wide margin is still caught.
 		let all = Parity::compare(&expected, &flat(10, 10, 220));
 		assert!(!all.passes());
+	}
+
+	#[test]
+	fn a_dense_text_page_may_differ_more_over_2_but_only_on_its_edges() {
+		// Stripes one pixel wide: every pixel is an edge, so the limit is the dense one.
+		let stripes = |width: u32, height: u32| {
+			let mut rgba = Vec::new();
+			for index in 0..width * height {
+				let value = if index % 2 == 0 { 0 } else { 255 };
+				rgba.extend_from_slice(&[value, value, value, 255]);
+			}
+			Frame {
+				width,
+				height,
+				rgba,
+			}
+		};
+		let expected = stripes(300, 200);
+		let mut actual = expected.clone();
+		// 3% of the pixels off by 5: over 2%, under the dense 4%.
+		for pixel in actual.rgba.as_chunks_mut::<4>().0.iter_mut().take(1800) {
+			pixel[0] = if pixel[0] == 0 { 5 } else { 250 };
+		}
+		let parity = Parity::compare(&expected, &actual).for_page("progress/log-tail");
+		assert!(parity.edge_share > 0.9);
+		assert_eq!(parity.limit_over_2(), MAX_SHARE_OVER_2_DENSE);
+		assert!(
+			parity.share_over_2 > MAX_SHARE_OVER_2,
+			"{}",
+			parity.summary()
+		);
+		assert!(parity.passes(), "{}", parity.summary());
+
+		// The same frames on a page that is not a dense text page keep 2% and fail.
+		let other = Parity::compare(&expected, &actual).for_page("widgets/text-field");
+		assert_eq!(other.limit_over_2(), MAX_SHARE_OVER_2);
+		assert!(!other.passes(), "{}", other.summary());
+
+		// The same share of flat colour, wrong by 5, has no edges to blame and fails.
+		let flat_expected = flat(300, 200, 100);
+		let mut flat_actual = flat_expected.clone();
+		for pixel in flat_actual
+			.rgba
+			.as_chunks_mut::<4>()
+			.0
+			.iter_mut()
+			.take(1800)
+		{
+			pixel[0] = 105;
+		}
+		let parity = Parity::compare(&flat_expected, &flat_actual).for_page("progress/log-tail");
+		assert_eq!(parity.limit_over_2(), MAX_SHARE_OVER_2);
+		assert!(!parity.passes(), "{}", parity.summary());
 	}
 
 	#[test]
