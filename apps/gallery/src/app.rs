@@ -23,13 +23,14 @@ use lintel_widgets::checkbox::CheckState;
 use lintel_widgets::dialog::{DialogAnswer, DialogSpec, MessageDialog};
 use lintel_widgets::list::{ItemId, Selection};
 use lintel_widgets::log_view::{BatchSummary, LogBuffer, Severity};
-use lintel_widgets::menu_model::{MenuEvent, MenuState, MnemonicMode};
+use lintel_widgets::menu_model::{MenuEvent, MenuState, MnemonicMode, Session, Source};
 use lintel_widgets::progress::ticker;
+use lintel_widgets::ribbon::{RibbonEvent, RibbonState};
 use lintel_widgets::toast::{Toast, ToastId, ToastQueue, ToastTone};
 use lintel_widgets::window_buttons::ControlsStyle;
 
 use crate::pages::Page;
-use crate::settings::Settings;
+use crate::settings::{CommandsRow, Settings};
 use crate::text::ShellText;
 
 /// The title bar's controls style on this platform.
@@ -42,6 +43,9 @@ pub const STYLE: ControlsStyle = ControlsStyle::Gnome;
 /// Starts the gallery again with other settings. The binary's is a new process; the tests' records
 /// the call.
 pub type Launcher = Box<dyn Fn(&Settings, Page)>;
+
+/// Saves the settings the app menu changes. The binary's writes the settings file.
+pub type Saver = Box<dyn Fn(&Settings)>;
 
 /// The lists on the lists page, so one message can say which changed.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -144,6 +148,14 @@ pub enum Msg {
 	Controls(Option<ControlsStyle>),
 	/// Show the marked letters of menu labels in this way.
 	Mnemonics(MnemonicMode),
+	/// Show or hide the menu bar.
+	MenuBar(bool),
+	/// Show or hide the title bar.
+	TitleBar(bool),
+	/// Choose what sits under the menu bar.
+	Commands(CommandsRow),
+	/// The ribbon or the classic toolbar reported.
+	Ribbon(RibbonEvent),
 	/// Close the window.
 	Quit,
 	/// A menu item on the menus page was chosen.
@@ -233,6 +245,8 @@ pub struct Gallery {
 	pub(crate) answer: Option<DialogAnswer>,
 	pub(crate) style: ControlsStyle,
 	pub(crate) scale_switch: bool,
+	pub(crate) ribbon: RibbonState,
+	persist: Option<Saver>,
 }
 
 impl Gallery {
@@ -273,6 +287,21 @@ impl Gallery {
 			answer: None,
 			style: STYLE,
 			scale_switch: cfg!(not(windows)),
+			ribbon: RibbonState::default(),
+			persist: None,
+		}
+	}
+
+	/// Calls `save` with the settings whenever the app menu or the View menu changes one that is
+	/// kept in the settings file. The binary writes the file; a test records the calls.
+	pub fn with_persistence(mut self, save: Saver) -> Gallery {
+		self.persist = Some(save);
+		self
+	}
+
+	fn save(&self) {
+		if let Some(save) = &self.persist {
+			save(&self.settings);
 		}
 	}
 
@@ -288,6 +317,11 @@ impl Gallery {
 	/// dialog windows. A gallery in a test never fills it.
 	pub fn shell_slot(&self) -> Arc<OnceLock<Arc<ShellProxy>>> {
 		Arc::clone(&self.shell)
+	}
+
+	/// What menu is open, if any: for tests of where the keyboard opens one.
+	pub fn menu_source(&self) -> Option<Source> {
+		self.menus.session().map(|session| session.source)
 	}
 
 	/// The page showing.
@@ -392,8 +426,43 @@ impl App for Gallery {
 				self.settings = settings;
 				return Task::command(Command::Quit);
 			}
-			Msg::Controls(style) => self.settings.controls = style,
-			Msg::Mnemonics(mode) => self.settings.mnemonics = mode,
+			Msg::Controls(style) => {
+				self.settings.controls = style;
+				self.save();
+			}
+			Msg::Mnemonics(mode) => {
+				self.settings.mnemonics = mode;
+				self.save();
+			}
+			Msg::MenuBar(on) => {
+				self.settings.menu_bar = on;
+				self.settings.keep_a_row(false);
+				self.save();
+			}
+			Msg::TitleBar(on) => {
+				self.settings.title_bar = on;
+				self.settings.keep_a_row(true);
+				self.save();
+			}
+			Msg::Commands(row) => {
+				self.settings.commands = row;
+				self.save();
+			}
+			Msg::Ribbon(event) => {
+				self.ribbon.apply(&event);
+				match event {
+					RibbonEvent::File => {
+						self.menus
+							.apply(MenuEvent::Set(Some(Session::new(Source::App, None))));
+					}
+					RibbonEvent::Command(id) => {
+						if let Some(message) = self.command_message(id) {
+							return self.update(message);
+						}
+					}
+					RibbonEvent::Tab(_) | RibbonEvent::Mode(_) => {}
+				}
+			}
 			Msg::Quit => return Task::command(Command::Quit),
 			Msg::Picked(picked) => {
 				self.picked = Some(picked);

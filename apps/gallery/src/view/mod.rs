@@ -6,11 +6,13 @@
 //! The gallery's window and what its pages share.
 
 mod chrome;
+mod commands;
 mod dialogs;
 mod forms;
 mod lists;
 mod menus;
 mod progress;
+mod ribbon_page;
 mod toasts;
 
 use lintel_core::element::Element;
@@ -20,6 +22,7 @@ use lintel_widgets::heading::Heading;
 use lintel_widgets::label::{Label, LabelTone};
 use lintel_widgets::menu_model::{Menu, MenuEntry, MenuItem, MenuModel, Menus, MnemonicMode};
 use lintel_widgets::scroll::scroll_view;
+use lintel_widgets::shortcuts::Shortcut;
 use lintel_widgets::sidebar::{SidebarItem, sidebar};
 use lintel_widgets::status_bar::StatusBar;
 use lintel_widgets::title_bar::{TitleAlign, TitleBar};
@@ -28,7 +31,7 @@ use lintel_widgets::window_buttons::ControlsStyle;
 
 use crate::app::{Gallery, Msg};
 use crate::pages::Page;
-use crate::settings::{LOCALES, Renderer, SCALES, Settings, theme_label};
+use crate::settings::{CommandsRow, LOCALES, Renderer, SCALES, Settings, theme_label};
 
 /// The width long text is given. The layout engine measures a label that has no width of its own
 /// on one line, and a line wider than the window widens everything above it, so a label that may
@@ -72,21 +75,15 @@ const fn mnemonic_label(mode: MnemonicMode) -> Text {
 impl Gallery {
 	/// The window's content.
 	pub(crate) fn window(&self) -> Element<Msg> {
-		let mut menus = Menus::new(self.menu_model(), &self.menus, Msg::Menu)
-			.mnemonics(self.settings.mnemonics);
+		let style = self.controls_style();
+		let settings = &self.settings;
+		let mut menus = Menus::new(self.menu_model(style), &self.menus, Msg::Menu)
+			.bar_visible(settings.menu_bar)
+			.mnemonics(settings.mnemonics)
+			.app_entries(self.app_entries());
 		if self.page == Page::Menus {
 			menus = menus.with_context_menu(self.context_menu());
 		}
-		let style = self.controls_style();
-		let title = TitleBar::new()
-			.title(t(msg::GALLERY_TITLE))
-			.subtitle(t(self.page.title()))
-			.controls_style(style)
-			.title_align(if style.is_flush() {
-				TitleAlign::Start
-			} else {
-				TitleAlign::Center
-			});
 		let nav = sidebar(
 			t(msg::GALLERY_NAV),
 			Page::ALL
@@ -105,7 +102,50 @@ impl Gallery {
 					.tone(LabelTone::Muted),
 			)
 			.rounded(style.rounds_corners());
-		let mut top: Vec<Element<Msg>> = vec![title.into(), menus.bar()];
+		let mut top: Vec<Element<Msg>> = Vec::new();
+		// Where the app menu button goes is the style's own: macOS has none (its app menu is the
+		// bold first menu of the bar, unless the bar is hidden); KDE puts it at the end of the
+		// bar, as Breeze apps do; everyone else at the start (UIK-201).
+		let mac = style == ControlsStyle::MacOs;
+		let wants_button = !mac || !settings.menu_bar;
+		let app_button = || menus.app_button(t(msg::MENU_APP));
+		if settings.title_bar {
+			let mut title = TitleBar::new()
+				.title(t(msg::GALLERY_TITLE))
+				.subtitle(t(self.page.title()))
+				.controls_style(style)
+				.title_align(if style.is_flush() || style == ControlsStyle::Cinnamon {
+					TitleAlign::Start
+				} else {
+					TitleAlign::Center
+				});
+			if wants_button {
+				title = if style == ControlsStyle::Kde {
+					title.end(app_button())
+				} else {
+					title.start(app_button())
+				};
+			}
+			top.push(title.into());
+			if settings.menu_bar {
+				top.push(menus.bar());
+			}
+		} else {
+			// No title bar: the menu bar's row takes the window buttons, the app menu button and
+			// the bar's gestures, and the title is dropped (UIK-198).
+			let mut start: Vec<Element<Msg>> = Vec::new();
+			if wants_button {
+				start.push(app_button());
+			}
+			start.push(menus.bar());
+			let merged = TitleBar::new()
+				.controls_style(style)
+				.start(row(start).align(Align::Center));
+			top.push(merged.into());
+		}
+		if let Some(commands) = self.commands_row() {
+			top.push(commands);
+		}
 		let page = scroll_view(t(self.page.title()), self.page_content(&menus))
 			.grow(1.0)
 			.min_width(Dim::Px(0.0));
@@ -115,8 +155,14 @@ impl Gallery {
 			.min_width(Dim::Px(0.0));
 		top.push(body);
 		top.push(status.into());
-		let window = menus.host(column(top).align(Align::Stretch));
-		toast_layer(window, &self.toasts, Msg::Dismiss)
+		// The host is the root, so a key press with nothing focused reaches its shortcuts and F10;
+		// the toasts float inside it, under any open menu.
+		let content = toast_layer(
+			column(top).align(Align::Stretch),
+			&self.toasts,
+			Msg::Dismiss,
+		);
+		menus.host(content)
 	}
 
 	fn settings_line(&self) -> UiText {
@@ -144,6 +190,7 @@ impl Gallery {
 			Page::Progress => self.progress_page(),
 			Page::Toasts => self.toasts_page(),
 			Page::Dialogs => self.dialogs_page(),
+			Page::Ribbon => self.ribbon_page(),
 		});
 		column(content)
 			.gap(Space::S4)
@@ -151,43 +198,46 @@ impl Gallery {
 			.align(Align::Stretch)
 	}
 
-	fn menu_model(&self) -> MenuModel<Msg> {
+	/// The submenus of settings the View menu and the app menu both list.
+	fn settings_menus(&self) -> Vec<MenuEntry<Msg>> {
 		let settings = &self.settings;
 		let change = |edit: &dyn Fn(&mut Settings)| {
 			let mut next = settings.clone();
 			edit(&mut next);
 			Msg::Relaunch(next)
 		};
-		let themes: Vec<MenuEntry<Msg>> = lintel_tokens::ThemeId::ALL
-			.into_iter()
-			.map(|theme| {
-				MenuItem::radio(
-					t(theme_label(theme)),
-					settings.theme == theme,
-					change(&|next| next.theme = theme),
-				)
-				.into()
-			})
-			.collect();
-		let locales: Vec<MenuEntry<Msg>> = LOCALES
-			.into_iter()
-			.map(|(tag, label)| {
-				MenuItem::radio(
-					t(label),
-					settings.locale == tag,
-					change(&|next| next.locale = tag.to_string()),
-				)
-				.into()
-			})
-			.collect();
-		let mut scales: Vec<MenuEntry<Msg>> = vec![
-			MenuItem::radio(
-				t(msg::GALLERY_SCALE_SYSTEM),
-				settings.scale.is_none(),
-				change(&|next| next.scale = None),
-			)
-			.into(),
-		];
+		let radios = |items: Vec<MenuItem<Msg>>| -> Vec<MenuEntry<Msg>> {
+			items.into_iter().map(MenuEntry::from).collect()
+		};
+		let themes = radios(
+			lintel_tokens::ThemeId::ALL
+				.into_iter()
+				.map(|theme| {
+					MenuItem::radio(
+						t(theme_label(theme)),
+						settings.theme == theme,
+						change(&|next| next.theme = theme),
+					)
+				})
+				.collect(),
+		);
+		let locales = radios(
+			LOCALES
+				.into_iter()
+				.map(|(tag, label)| {
+					MenuItem::radio(
+						t(label),
+						settings.locale == tag,
+						change(&|next| next.locale = tag.to_string()),
+					)
+				})
+				.collect(),
+		);
+		let mut scales = vec![MenuItem::radio(
+			t(msg::GALLERY_SCALE_SYSTEM),
+			settings.scale.is_none(),
+			change(&|next| next.scale = None),
+		)];
 		scales.extend(SCALES.into_iter().map(|percent| {
 			MenuItem::radio(
 				t(msg::GALLERY_SCALE_PERCENT).arg("percent", percent),
@@ -195,69 +245,126 @@ impl Gallery {
 				change(&|next| next.scale = Some(percent)),
 			)
 			.enabled(self.scale_switch)
-			.into()
 		}));
-		let renderers: Vec<MenuEntry<Msg>> = Renderer::ALL
-			.into_iter()
-			.map(|renderer| {
-				MenuItem::radio(
-					t(renderer.label()),
-					settings.renderer == renderer,
-					change(&|next| next.renderer = renderer),
-				)
-				.into()
-			})
-			.collect();
-		let mnemonics: Vec<MenuEntry<Msg>> = MnemonicMode::ALL
-			.into_iter()
-			.map(|mode| {
-				MenuItem::radio(
-					t(mnemonic_label(mode)),
-					settings.mnemonics == mode,
-					Msg::Mnemonics(mode),
-				)
-				.into()
-			})
-			.collect();
-		let mut controls: Vec<MenuEntry<Msg>> = vec![
-			MenuItem::radio(
-				t(msg::GALLERY_CONTROLS_SYSTEM),
-				settings.controls.is_none(),
-				Msg::Controls(None),
-			)
-			.into(),
-		];
+		let renderers = radios(
+			Renderer::ALL
+				.into_iter()
+				.map(|renderer| {
+					MenuItem::radio(
+						t(renderer.label()),
+						settings.renderer == renderer,
+						change(&|next| next.renderer = renderer),
+					)
+				})
+				.collect(),
+		);
+		let mut controls = vec![MenuItem::radio(
+			t(msg::GALLERY_CONTROLS_SYSTEM),
+			settings.controls.is_none(),
+			Msg::Controls(None),
+		)];
 		controls.extend(ControlsStyle::ALL.into_iter().map(|style| {
 			MenuItem::radio(
 				t(chrome::style_name(style)),
 				settings.controls == Some(style),
 				Msg::Controls(Some(style)),
 			)
-			.into()
 		}));
+		let commands = radios(
+			CommandsRow::ALL
+				.into_iter()
+				.map(|row| {
+					MenuItem::radio(t(row.label()), settings.commands == row, Msg::Commands(row))
+				})
+				.collect(),
+		);
+		let mnemonics = radios(
+			MnemonicMode::ALL
+				.into_iter()
+				.map(|mode| {
+					MenuItem::radio(
+						t(mnemonic_label(mode)),
+						settings.mnemonics == mode,
+						Msg::Mnemonics(mode),
+					)
+				})
+				.collect(),
+		);
+		vec![
+			Menu::new(t(msg::GALLERY_MENU_THEME), themes).into(),
+			Menu::new(t(msg::GALLERY_MENU_LANGUAGE), locales).into(),
+			Menu::new(t(msg::GALLERY_MENU_SCALE), radios(scales)).into(),
+			Menu::new(t(msg::GALLERY_MENU_RENDERER), renderers).into(),
+			Menu::new(t(msg::GALLERY_MENU_CONTROLS), radios(controls)).into(),
+			Menu::new(t(msg::GALLERY_MENU_COMMANDS), commands).into(),
+			Menu::new(t(msg::GALLERY_MENU_MNEMONICS), mnemonics).into(),
+		]
+	}
+
+	/// The two toggles the app menu leads with, with their keys.
+	fn toggles(&self) -> Vec<MenuEntry<Msg>> {
+		vec![
+			MenuItem::check(
+				t(msg::GALLERY_MENU_SHOW_MENU_BAR),
+				self.settings.menu_bar,
+				Msg::MenuBar(!self.settings.menu_bar),
+			)
+			.shortcut(Shortcut::ctrl('m').with_shift())
+			.into(),
+			MenuItem::check(
+				t(msg::GALLERY_MENU_SHOW_TITLE_BAR),
+				self.settings.title_bar,
+				Msg::TitleBar(!self.settings.title_bar),
+			)
+			.shortcut(Shortcut::ctrl('t').with_shift())
+			.into(),
+		]
+	}
+
+	/// The app menu button's list: the toggles, then every setting, then About and Quit. It is
+	/// the same in every style; macOS' bar is the bold-named menu holding the same items.
+	pub(crate) fn app_entries(&self) -> Vec<MenuEntry<Msg>> {
+		let mut entries = self.toggles();
+		entries.push(MenuEntry::Separator);
+		entries.extend(self.settings_menus());
+		entries.push(MenuEntry::Separator);
+		entries.push(self.about().into());
+		entries.push(MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit).into());
+		entries
+	}
+
+	fn about(&self) -> MenuItem<Msg> {
+		MenuItem::new(
+			t(msg::MENUS_HELP_ABOUT),
+			Msg::OpenDialog(crate::app::DialogKind::About),
+		)
+	}
+
+	/// The menu bar's menus. Everywhere but macOS: File, View (the toggles, then the settings)
+	/// and Help. macOS: the bold app-name menu first, holding About, the toggles and Quit as the
+	/// HIG orders them, then View, since the window draws the bar itself (UIK-201).
+	fn menu_model(&self, style: ControlsStyle) -> MenuModel<Msg> {
+		let mut view_entries = self.toggles();
+		view_entries.push(MenuEntry::Separator);
+		view_entries.extend(self.settings_menus());
+		let view = Menu::new(t(msg::MENUS_VIEW), view_entries);
+		if style == ControlsStyle::MacOs {
+			let mut entries: Vec<MenuEntry<Msg>> = vec![self.about().into(), MenuEntry::Separator];
+			entries.extend(self.toggles());
+			entries.push(MenuEntry::Separator);
+			entries.push(
+				MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit)
+					.shortcut(Shortcut::ctrl('q'))
+					.into(),
+			);
+			let app = Menu::new(t(msg::GALLERY_MENU_APP_NAME), entries).strong(true);
+			return MenuModel::new([app, view]);
+		}
 		let file = Menu::new(
 			t(msg::MENUS_FILE),
 			[MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit).into()],
 		);
-		let view = Menu::new(
-			t(msg::MENUS_VIEW),
-			[
-				Menu::new(t(msg::GALLERY_MENU_THEME), themes).into(),
-				Menu::new(t(msg::GALLERY_MENU_LANGUAGE), locales).into(),
-				Menu::new(t(msg::GALLERY_MENU_SCALE), scales).into(),
-				Menu::new(t(msg::GALLERY_MENU_RENDERER), renderers).into(),
-				Menu::new(t(msg::GALLERY_MENU_CONTROLS), controls).into(),
-				Menu::new(t(msg::GALLERY_MENU_MNEMONICS), mnemonics).into(),
-			],
-		);
-		let help = Menu::new(
-			t(msg::MENUS_HELP),
-			[MenuItem::new(
-				t(msg::MENUS_HELP_ABOUT),
-				Msg::OpenDialog(crate::app::DialogKind::About),
-			)
-			.into()],
-		);
+		let help = Menu::new(t(msg::MENUS_HELP), [self.about().into()]);
 		MenuModel::new([file, view, help])
 	}
 }

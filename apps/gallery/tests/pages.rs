@@ -29,13 +29,14 @@ const WIDTH: f64 = 880.0;
 /// it. The binary's window is 600 high and scrolls.
 fn tall(page: Page) -> f64 {
 	match page {
-		Page::Chrome => 900.0,
-		Page::Forms => 1210.0,
-		Page::Menus => 620.0,
-		Page::Lists => 1240.0,
-		Page::Progress => 880.0,
-		Page::Toasts => 420.0,
-		Page::Dialogs => 800.0,
+		Page::Chrome => 1070.0,
+		Page::Forms => 1380.0,
+		Page::Menus => 790.0,
+		Page::Lists => 1410.0,
+		Page::Progress => 1050.0,
+		Page::Toasts => 590.0,
+		Page::Dialogs => 970.0,
+		Page::Ribbon => 1000.0,
 	}
 }
 
