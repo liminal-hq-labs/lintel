@@ -92,14 +92,15 @@ impl WindowHooks for WindowsPlatform {
 	}
 
 	fn appearance(&self) -> lintel_core::appearance::Appearance {
-		let read = super::appearance::read();
-		lintel_core::appearance::Appearance {
-			scheme: read.scheme,
-			accent: read.accent,
-			reduced_motion: read.reduced_motion,
-			text_scale: read.text_scale,
-			..Default::default()
-		}
+		super::appearance::read_core()
+	}
+
+	fn watch_appearance(
+		&self,
+		initial: &lintel_core::appearance::Appearance,
+		notify: crate::app::AppearanceNotify,
+	) -> Option<Box<dyn Send>> {
+		Some(Box::new(super::appearance::watch(initial.clone(), notify)))
 	}
 
 	fn attach(

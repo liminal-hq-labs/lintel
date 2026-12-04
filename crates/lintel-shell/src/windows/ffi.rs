@@ -184,8 +184,51 @@ unsafe extern "system" {
 	) -> i32;
 }
 
+pub const KEY_NOTIFY: u32 = 0x0010;
+#[cfg(test)]
+pub const KEY_SET_VALUE: u32 = 0x0002;
+pub const REG_NOTIFY_CHANGE_LAST_SET: u32 = 0x0000_0004;
+#[cfg(test)]
+pub const REG_DWORD: u32 = 4;
+pub const INFINITE: u32 = 0xffff_ffff;
+pub const WAIT_OBJECT_0: u32 = 0;
+pub const WAIT_TIMEOUT: u32 = 0x102;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+	pub fn CreateEventW(
+		attributes: *const c_void,
+		manual_reset: i32,
+		initial: i32,
+		name: *const u16,
+	) -> isize;
+	pub fn SetEvent(event: isize) -> i32;
+	pub fn CloseHandle(handle: isize) -> i32;
+	pub fn WaitForMultipleObjects(
+		count: u32,
+		handles: *const isize,
+		wait_all: i32,
+		millis: u32,
+	) -> u32;
+}
+
 #[link(name = "advapi32")]
 unsafe extern "system" {
+	pub fn RegOpenKeyExW(
+		key: isize,
+		sub_key: *const u16,
+		options: u32,
+		access: u32,
+		opened: *mut isize,
+	) -> i32;
+	pub fn RegCloseKey(key: isize) -> i32;
+	pub fn RegNotifyChangeKeyValue(
+		key: isize,
+		watch_subtree: i32,
+		filter: u32,
+		event: isize,
+		asynchronous: i32,
+	) -> i32;
 	pub fn RegGetValueW(
 		key: isize,
 		sub_key: *const u16,
@@ -195,4 +238,30 @@ unsafe extern "system" {
 		data: *mut c_void,
 		size: *mut u32,
 	) -> i32;
+}
+
+// Only the tests write to the registry.
+#[cfg(test)]
+#[link(name = "advapi32")]
+unsafe extern "system" {
+	pub fn RegCreateKeyExW(
+		key: isize,
+		sub_key: *const u16,
+		reserved: u32,
+		class: *const u16,
+		options: u32,
+		access: u32,
+		attributes: *const c_void,
+		opened: *mut isize,
+		disposition: *mut u32,
+	) -> i32;
+	pub fn RegSetValueExW(
+		key: isize,
+		value: *const u16,
+		reserved: u32,
+		kind: u32,
+		data: *const u8,
+		size: u32,
+	) -> i32;
+	pub fn RegDeleteTreeW(key: isize, sub_key: *const u16) -> i32;
 }
