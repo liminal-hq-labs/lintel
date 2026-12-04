@@ -19,7 +19,7 @@ Keys: a grab moves the keyboard focus to the popup. The winit patch registers th
 
 ## X11, Windows and macOS
 
-- **X11 and Xwayland** (`winit_popup.rs`; the GPU presenter there is a swap chain over the popup window, which has not shown the Wayland crash but also has not been exercised): an override-redirect `POPUP_MENU` window, placed by the shell, never focused, so the keyboard stays with the window. No pointer grab: a click on another application shows as the window losing the focus, which closes the menu; a click on a bare desktop does not.
+- **X11 and Xwayland** (`winit_popup.rs`; the GPU presenter there is a swap chain over the popup window, run in mutter's Xwayland for a menu, with no crash): an override-redirect `POPUP_MENU` window, placed by the shell, never focused, so the keyboard stays with the window. No pointer grab: a click on another application shows as the window losing the focus, which closes the menu; a click on a bare desktop does not.
 - **Windows** (`winit_popup.rs`, `platform_window`): a `WS_POPUP` winit window with `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`. **Never run on Windows**; compiles for `x86_64-pc-windows-msvc` and `-gnu`. No layered per-pixel alpha, so no shadow.
 - **macOS:** `popup_host` answers `None` (not supported), so menus are drawn. See [macos.md](macos.md).
 

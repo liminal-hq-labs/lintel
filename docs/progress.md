@@ -33,7 +33,8 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 ### Not verified
 
 - A real GNOME, KDE or wlroots session, Windows, macOS. The Windows and macOS code compiles and was not run. `OWNER-CHECK.md` lists a five-minute check.
-- X11 popups were run only if the evidence folder says so.
+- X11 popups ran only in mutter's Xwayland (CPU and GPU, open, hover, choose, Escape); not on a real X server with another window manager, and with no pointer grab (UIK-213).
+- The window menu's More options on Linux sent `xdg_toplevel.show_window_menu` and the compositor did not object; headless mutter has no shell to draw the menu.
 
 ### Next
 
