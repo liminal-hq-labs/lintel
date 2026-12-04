@@ -236,6 +236,11 @@ pub trait Presenter {
 
 	/// Draws `list` and shows it.
 	fn present(&mut self, list: &DisplayList, frame: FrameInfo) -> Result<(), PresentError>;
+
+	/// Whether this presenter draws on the GPU, so popups do too.
+	fn uses_gpu(&self) -> bool {
+		false
+	}
 }
 
 #[cfg(test)]

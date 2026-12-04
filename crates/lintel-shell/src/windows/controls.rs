@@ -135,6 +135,24 @@ impl WindowControls for WindowsControls {
 		}
 	}
 
+	/// The system menu's Size: `SC_SIZE` through `WM_SYSCOMMAND`, which starts the keyboard sizing
+	/// mode. Written, never run on Windows.
+	fn start_resizing(&mut self) {
+		const SC_SIZE: usize = 0xF000;
+		// SAFETY: posts one message to our own window.
+		unsafe {
+			ffi::PostMessageW(self.hwnd, ffi::WM_SYSCOMMAND, SC_SIZE, 0);
+		}
+	}
+
+	fn supports_system_menu(&self) -> bool {
+		true
+	}
+
+	fn supports_resizing(&self) -> bool {
+		true
+	}
+
 	fn handles_double_click_natively(&self) -> bool {
 		self.state
 			.as_ref()

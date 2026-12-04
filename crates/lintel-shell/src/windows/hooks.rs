@@ -92,6 +92,12 @@ impl WindowHooks for WindowsPlatform {
 		Box::new(ArboardClipboard::new())
 	}
 
+	/// Popups as tool windows that do not take the activation (UIK-213). Written and
+	/// compile-checked, never run on Windows.
+	fn popup_host(&self, window: &Arc<Window>) -> Option<Box<dyn crate::popup::PopupHost>> {
+		Some(Box::new(crate::winit_popup::WinitPopups::new(window)))
+	}
+
 	fn appearance(&self) -> lintel_core::appearance::Appearance {
 		super::appearance::read_core()
 	}

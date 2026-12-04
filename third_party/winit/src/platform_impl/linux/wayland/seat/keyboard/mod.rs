@@ -62,6 +62,16 @@ impl Dispatch<WlKeyboard, KeyboardData, WinitState> for WinitState {
                 },
             },
             WlKeyboardEvent::Enter { surface, .. } => {
+                // Lintel patch: the focus moving to one of the window's popups is still the
+                // window's focus, and its keys are the window's keys.
+                if let Some(owner) = wayland::popup_owner(&surface) {
+                    keyboard_state.current_repeat = None;
+                    if let Some(token) = keyboard_state.repeat_token.take() {
+                        keyboard_state.loop_handle.remove(token);
+                    }
+                    *data.window_id.lock().unwrap() = Some(owner);
+                    return;
+                }
                 let window_id = wayland::make_wid(&surface);
 
                 // Mark the window as focused.
@@ -98,6 +108,16 @@ impl Dispatch<WlKeyboard, KeyboardData, WinitState> for WinitState {
             },
             WlKeyboardEvent::Leave { surface, .. } => {
                 let window_id = wayland::make_wid(&surface);
+
+                // Lintel patch: leaving a popup, or leaving the window for its popup, is not a
+                // change of focus.
+                if wayland::popup_owner(&surface).is_some() || wayland::has_popup(window_id) {
+                    keyboard_state.current_repeat = None;
+                    if let Some(token) = keyboard_state.repeat_token.take() {
+                        keyboard_state.loop_handle.remove(token);
+                    }
+                    return;
+                }
 
                 // NOTE: we should drop the repeat regardless whether it was for the present
                 // window of for the window which just went gone.

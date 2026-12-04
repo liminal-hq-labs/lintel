@@ -45,6 +45,22 @@ pub trait WindowControls {
 	fn handles_double_click_natively(&self) -> bool {
 		false
 	}
+
+	/// Starts resizing with the keyboard, as the system menu's Size does: the pointer moves to an
+	/// edge and the arrow keys size the window. Does nothing where the system has no such mode.
+	fn start_resizing(&mut self) {}
+
+	/// Whether [`show_system_menu`](WindowControls::show_system_menu) shows the system's own window
+	/// menu here (Windows; GNOME and KDE on Wayland and X11 through the compositor). Lets an app
+	/// dim or hide its "More options" entry where it would do nothing.
+	fn supports_system_menu(&self) -> bool {
+		false
+	}
+
+	/// Whether [`start_resizing`](WindowControls::start_resizing) does anything here.
+	fn supports_resizing(&self) -> bool {
+		false
+	}
 }
 
 /// One request to the host window, as data, so a widget can ask without owning the window.
@@ -62,6 +78,8 @@ pub enum WindowAction {
 	SetAlwaysOnTop(bool),
 	/// [`WindowControls::show_system_menu`].
 	ShowSystemMenu(Point),
+	/// Size with the keyboard.
+	StartResizing,
 }
 
 impl WindowAction {
@@ -74,6 +92,7 @@ impl WindowAction {
 			WindowAction::StartDragging => window.start_dragging(),
 			WindowAction::SetAlwaysOnTop(on_top) => window.set_always_on_top(on_top),
 			WindowAction::ShowSystemMenu(at) => window.show_system_menu(at),
+			WindowAction::StartResizing => window.start_resizing(),
 		}
 	}
 }
@@ -121,6 +140,18 @@ impl WindowControls for RecordingWindow {
 
 	fn show_system_menu(&mut self, at: Point) {
 		self.actions.push(WindowAction::ShowSystemMenu(at));
+	}
+
+	fn start_resizing(&mut self) {
+		self.actions.push(WindowAction::StartResizing);
+	}
+
+	fn supports_system_menu(&self) -> bool {
+		true
+	}
+
+	fn supports_resizing(&self) -> bool {
+		true
 	}
 }
 

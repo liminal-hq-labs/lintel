@@ -101,6 +101,14 @@ pub trait Host {
 	fn advance(&mut self, _now: std::time::Duration) -> Outcome {
 		self.outcome()
 	}
+	/// Says whether the shell shows popup surfaces. A host with none ignores it.
+	fn set_popups(&mut self, _supported: bool) -> Outcome {
+		self.outcome()
+	}
+	/// The popups the current frame asks for. A host with none gives none.
+	fn popup_frames(&mut self) -> Vec<lintel_core::popup::PopupFrame> {
+		Vec::new()
+	}
 }
 
 impl<A: App> Host for Runtime<A> {
@@ -160,6 +168,14 @@ impl<A: App> Host for Runtime<A> {
 	fn ground(&self) -> Option<[u8; 3]> {
 		let ground = self.theme().ground();
 		Some([ground.r, ground.g, ground.b])
+	}
+
+	fn set_popups(&mut self, supported: bool) -> Outcome {
+		Runtime::set_popups(self, supported)
+	}
+
+	fn popup_frames(&mut self) -> Vec<lintel_core::popup::PopupFrame> {
+		Runtime::popup_frames(self)
 	}
 
 	fn advance(&mut self, now: std::time::Duration) -> Outcome {

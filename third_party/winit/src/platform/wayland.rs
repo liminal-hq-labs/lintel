@@ -93,6 +93,19 @@ pub trait WindowExtWayland {
 
     /// Returns `xdg_toplevel` of the window or [`None`] if the window is X11 window.
     fn xdg_toplevel(&self) -> Option<NonNull<c_void>>;
+
+    /// Lintel patch. The window's `xdg_surface`, which a popup names as its parent, or [`None`]
+    /// for an X11 window.
+    fn xdg_surface(&self) -> Option<NonNull<c_void>>;
+
+    /// Lintel patch. Declares `surface` (a `wl_surface` the client made itself) to be a popup of
+    /// this window, so that keyboard focus moving to it and back (an `xdg_popup` grab) is not a
+    /// focus change of the window: winit sends no `Focused` event for it, and keys typed while the
+    /// popup has the focus reach this window as its own.
+    fn add_popup_surface(&self, surface: NonNull<c_void>);
+
+    /// Lintel patch. Undoes [`add_popup_surface`](WindowExtWayland::add_popup_surface).
+    fn remove_popup_surface(&self, surface: NonNull<c_void>);
 }
 
 impl WindowExtWayland for Window {
@@ -135,6 +148,39 @@ impl WindowExtWayland for Window {
             crate::platform_impl::Window::X(_) => None,
             #[cfg(wayland_platform)]
             crate::platform_impl::Window::Wayland(window) => window.xdg_toplevel(),
+        }
+    }
+
+    #[inline]
+    fn xdg_surface(&self) -> Option<NonNull<c_void>> {
+        #[allow(clippy::single_match)]
+        match &self.window {
+            #[cfg(x11_platform)]
+            crate::platform_impl::Window::X(_) => None,
+            #[cfg(wayland_platform)]
+            crate::platform_impl::Window::Wayland(window) => window.xdg_surface(),
+        }
+    }
+
+    #[inline]
+    fn add_popup_surface(&self, surface: NonNull<c_void>) {
+        #[allow(clippy::single_match)]
+        match &self.window {
+            #[cfg(x11_platform)]
+            crate::platform_impl::Window::X(_) => (),
+            #[cfg(wayland_platform)]
+            crate::platform_impl::Window::Wayland(window) => window.add_popup_surface(surface),
+        }
+    }
+
+    #[inline]
+    fn remove_popup_surface(&self, surface: NonNull<c_void>) {
+        #[allow(clippy::single_match)]
+        match &self.window {
+            #[cfg(x11_platform)]
+            crate::platform_impl::Window::X(_) => (),
+            #[cfg(wayland_platform)]
+            crate::platform_impl::Window::Wayland(window) => window.remove_popup_surface(surface),
         }
     }
 }

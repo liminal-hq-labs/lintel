@@ -41,6 +41,9 @@ smithay-clipboard = "=0.7.3"
 # The window's own Wayland surface: an ARGB buffer for the CPU backend (softbuffer presents XRGB),
 # and the opaque and input regions (UIK-202). Both are already built for winit and smithay-clipboard.
 wayland-client = "=0.31.15"
+# The popup surfaces: xdg_popup and its positioner, a viewport for fractional scales and the cursor
+# shape over a popup (UIK-211). Already built for winit.
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 wayland-backend = { version = "=0.3.17", default-features = false, features = ["client_system"] }
 libc = "0.2"
 

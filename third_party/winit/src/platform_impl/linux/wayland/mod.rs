@@ -14,6 +14,25 @@ pub use event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 pub use output::{MonitorHandle, VideoModeHandle};
 pub use window::Window;
 
+/// Lintel patch: the `wl_surface`s (as addresses) of popups the client made itself, with the
+/// window each belongs to. See `WindowExtWayland::add_popup_surface`.
+pub(crate) fn popup_surfaces() -> &'static std::sync::Mutex<Vec<(usize, WindowId)>> {
+    static SURFACES: std::sync::Mutex<Vec<(usize, WindowId)>> = std::sync::Mutex::new(Vec::new());
+    &SURFACES
+}
+
+/// Lintel patch: the window a popup surface belongs to, if `surface` is one.
+pub(crate) fn popup_owner(surface: &WlSurface) -> Option<WindowId> {
+    let address = surface.id().as_ptr() as usize;
+    popup_surfaces().lock().unwrap().iter().find(|(popup, _)| *popup == address).map(|(_, owner)| *owner)
+}
+
+/// Lintel patch: whether `window` has a popup open, so that the keyboard focus leaving the window
+/// for it is not a loss of focus.
+pub(crate) fn has_popup(window: WindowId) -> bool {
+    popup_surfaces().lock().unwrap().iter().any(|(_, owner)| *owner == window)
+}
+
 mod event_loop;
 mod output;
 mod seat;
