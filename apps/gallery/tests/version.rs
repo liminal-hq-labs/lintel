@@ -10,6 +10,7 @@ use std::process::Command;
 #[test]
 fn prints_its_version() {
 	let output = Command::new(env!("CARGO_BIN_EXE_lintel-gallery"))
+		.arg("--version")
 		.output()
 		.expect("runs");
 	assert!(output.status.success());

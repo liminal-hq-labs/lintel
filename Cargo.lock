@@ -1282,8 +1282,10 @@ dependencies = [
  "lintel-core",
  "lintel-i18n",
  "lintel-render",
+ "lintel-scene",
  "lintel-shell",
  "lintel-test",
+ "lintel-text",
  "lintel-tokens",
  "lintel-widgets",
 ]

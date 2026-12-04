@@ -525,3 +525,291 @@
 
 # translator: Label of the file path field in the sample form dialog, which asks where a project goes.
 "dialogs.form.folder" = "Project folder"
+
+# translator: Title of the gallery window and name of the demo app.
+"gallery.title" = "Lintel gallery"
+
+# translator: Name of the list of pages on the left of the gallery window.
+"gallery.nav" = "Pages"
+
+# translator: Name of a gallery page about window chrome: the title bar and status bar.
+"gallery.page.chrome" = "Window chrome"
+
+# translator: Name of a gallery page that shows buttons, text fields, checkboxes and other form controls.
+"gallery.page.forms" = "Form controls"
+
+# translator: Name of a gallery page that shows menus.
+"gallery.page.menus" = "Menus"
+
+# translator: Name of a gallery page that shows lists, trees and tabs.
+"gallery.page.lists" = "Lists and navigation"
+
+# translator: Name of a gallery page that shows progress bars and a log.
+"gallery.page.progress" = "Progress and log"
+
+# translator: Name of a gallery page that shows toasts, which are short notices in the corner of the window.
+"gallery.page.toasts" = "Toasts"
+
+# translator: Name of a gallery page that shows dialogs and the file picker.
+"gallery.page.dialogs" = "Dialogs and file picker"
+
+# translator: One line under the title of the chrome page, saying what it shows.
+"gallery.intro.chrome" = "The title bar in each controls style, and the status bar. The window you are in uses the style of your system."
+
+# translator: One line under the title of the form controls page.
+"gallery.intro.forms" = "Every form control at rest, disabled and invalid. The first of each is live: click it, or reach it with Tab."
+
+# translator: One line under the title of the menus page.
+"gallery.intro.menus" = "The menu bar is at the top of this window. Open the View menu to change the theme, language, scale and renderer."
+
+# translator: One line under the title of the lists page.
+"gallery.intro.lists" = "One list draws, scrolls and describes every row, so ten thousand rows cost what a screenful does."
+
+# translator: One line under the title of the progress page.
+"gallery.intro.progress" = "Determinate and indeterminate bars, a list of phases and a log that follows its tail."
+
+# translator: One line under the title of the toasts page.
+"gallery.intro.toasts" = "A toast says what happened and may offer one action. Errors stay until you dismiss them."
+
+# translator: One line under the title of the dialogs page.
+"gallery.intro.dialogs" = "Dialogs are windows of their own that block the window behind them. The file picker opens the system's chooser."
+
+# translator: Name of a submenu that lists the colour themes.
+"gallery.menu.theme" = "Theme"
+
+# translator: Name of a submenu that lists the languages the gallery can show.
+"gallery.menu.language" = "Language"
+
+# translator: Name of a submenu that lists the window scales, such as 100% and 200%.
+"gallery.menu.scale" = "Scale"
+
+# translator: Name of a submenu that lists the ways the window is drawn: on the processor or on the graphics card.
+"gallery.menu.renderer" = "Renderer"
+
+# translator: Name of the default colour theme, a dark one called Afterglow. A product name.
+"gallery.theme.afterglow" = "Afterglow"
+
+# translator: Name of a dark colour theme with a violet tint.
+"gallery.theme.dark" = "Afterglow dark"
+
+# translator: Name of the light colour theme.
+"gallery.theme.light" = "Afterglow light"
+
+# translator: Name of the colour theme that uses the boot palette of navy, cream and gold.
+"gallery.theme.classic" = "Afterglow classic"
+
+# translator: Name of the language English as spoken in Canada, in a menu of languages.
+"gallery.locale.en_ca" = "English (Canada)"
+
+# translator: Name of a test language that is English with accents and longer words, to show where text is cut off.
+"gallery.locale.en_xa" = "English, accented and lengthened (test)"
+
+# translator: Name of a test language that is English wrapped to read right to left, to show where layout does not mirror.
+"gallery.locale.ar_xb" = "Right to left (test)"
+
+# translator: Name of the Arabic language, in a menu of languages.
+"gallery.locale.ar" = "Arabic"
+
+# translator: A window scale in a menu or status bar. {percent} is a whole number such as 100.
+"gallery.scale.percent" = "{percent}%"
+
+# translator: A menu item that leaves the window scale to the operating system.
+"gallery.scale.system" = "System scale"
+
+# translator: A menu item that lets the app choose between the graphics card and the processor.
+"gallery.renderer.auto" = "Automatic"
+
+# translator: A menu item that draws the window on the processor.
+"gallery.renderer.cpu" = "CPU"
+
+# translator: A menu item that draws the window on the graphics card.
+"gallery.renderer.gpu" = "GPU"
+
+# translator: Text at the start of the status bar. {theme} is the name of the colour theme.
+"gallery.status" = "Theme: {theme}"
+
+# translator: Text at the end of the status bar. {locale} is a language tag such as en-CA, {scale} is a window scale and {renderer} says how the window is drawn.
+"gallery.settings" = "{locale} · {scale} · {renderer}"
+
+# translator: Caption above a sample control that is not disabled, focused or in error.
+"gallery.state.rest" = "At rest"
+
+# translator: Caption above a sample control that cannot be used.
+"gallery.state.disabled" = "Disabled"
+
+# translator: Caption above a sample control that shows an error.
+"gallery.state.invalid" = "Invalid"
+
+# translator: Caption above a sample text field that holds text.
+"gallery.state.filled" = "Filled"
+
+# translator: Name of the window controls style used by the GNOME desktop.
+"gallery.style.gnome" = "GNOME"
+
+# translator: Name of the window controls style used by the KDE Plasma desktop.
+"gallery.style.kde" = "KDE Plasma"
+
+# translator: Name of the window controls style used by the Cinnamon desktop.
+"gallery.style.cinnamon" = "Cinnamon"
+
+# translator: Name of the window controls style used by Windows 11.
+"gallery.style.win11" = "Windows 11"
+
+# translator: Heading above the title bar samples.
+"gallery.chrome.bars" = "Title bars"
+
+# translator: Heading above the status bar sample.
+"gallery.chrome.status" = "Status bar"
+
+# translator: Sample text at the start of a status bar.
+"gallery.chrome.ready" = "Ready"
+
+# translator: Sample text at the end of a status bar.
+"gallery.chrome.end" = "3 files"
+
+# translator: Heading above the button samples.
+"gallery.forms.buttons" = "Buttons"
+
+# translator: Heading above the text field samples.
+"gallery.forms.fields" = "Text fields"
+
+# translator: Heading above the checkbox, switch and radio samples.
+"gallery.forms.choices" = "Choices"
+
+# translator: Heading above the dropdown samples.
+"gallery.forms.dropdowns" = "Dropdowns"
+
+# translator: Heading above the badge and card samples.
+"gallery.forms.cards" = "Badges and cards"
+
+# translator: Heading above the note about the menu bar.
+"gallery.menus.bar" = "Menu bar"
+
+# translator: Note about the menu bar at the top of the window.
+"gallery.menus.bar.note" = "The bar above this page has File, View and Help. View holds radio items and submenus; open it with the mouse, or with Alt and a letter."
+
+# translator: Heading above the app menu sample.
+"gallery.menus.app" = "App menu"
+
+# translator: Caption above the app menu button, which opens one flat list of every menu.
+"gallery.menus.app.note" = "The same menus as one flat list, for a window that has no room for a bar."
+
+# translator: Heading above the context menu sample.
+"gallery.menus.context" = "Context menu"
+
+# translator: Text in a card that opens a menu on a right click.
+"gallery.menus.context.note" = "Right-click this card for a context menu."
+
+# translator: Says which context menu item was chosen last. {item} is the item's name.
+"gallery.menus.last" = "Last chosen: {item}"
+
+# translator: Says that no context menu item has been chosen yet.
+"gallery.menus.none" = "Nothing chosen yet."
+
+# translator: Heading above a list of ten thousand rows.
+"gallery.lists.long" = "Ten thousand rows"
+
+# translator: Caption above the long list.
+"gallery.lists.long.note" = "Select with the pointer, with Shift and Ctrl, or by typing a name."
+
+# translator: Heading above a list whose rows have checkboxes.
+"gallery.lists.ticked" = "Ticked rows"
+
+# translator: Caption above the list of files with checkboxes.
+"gallery.lists.ticked.note" = "Space ticks the row you are on."
+
+# translator: Heading above a tree of items that open and close.
+"gallery.lists.tree" = "Tree"
+
+# translator: Heading above the list of steps in a wizard.
+"gallery.lists.steps" = "Steps"
+
+# translator: Heading above the tabs and the scroll view.
+"gallery.lists.tabs" = "Tabs and scrolling"
+
+# translator: Caption above a block of text that scrolls.
+"gallery.lists.scroll.note" = "The block below scrolls with the wheel, the arrow keys, Page Up, Page Down, Home and End."
+
+# translator: Heading above the progress bar samples.
+"gallery.progress.bars" = "Progress bars"
+
+# translator: Caption above a progress bar that shows how far along the work is.
+"gallery.progress.determinate" = "Determinate: the build below moves it."
+
+# translator: Caption above a progress bar that shows work of unknown length.
+"gallery.progress.indeterminate" = "Indeterminate: it holds still when reduced motion is on."
+
+# translator: Caption above progress bars that show a finished and a failed job.
+"gallery.progress.tones" = "Finished and failed"
+
+# translator: Heading above the list of build phases.
+"gallery.progress.steps" = "Phases"
+
+# translator: Heading above the log view.
+"gallery.progress.log" = "Log"
+
+# translator: Label of a button that starts a pretend build, whose output streams into the log below it.
+"gallery.progress.start" = "Start a pretend build"
+
+# translator: Heading above the buttons that show toasts.
+"gallery.toasts.tones" = "Show a toast"
+
+# translator: Caption above the toast buttons.
+"gallery.toasts.note" = "Toasts appear at the bottom end of the window. Each is announced to a screen reader."
+
+# translator: Label of a button that shows an information toast.
+"gallery.toasts.info" = "Information"
+
+# translator: Label of a button that shows a success toast.
+"gallery.toasts.success" = "Success"
+
+# translator: Label of a button that shows a warning toast.
+"gallery.toasts.warning" = "Warning"
+
+# translator: Label of a button that shows an error toast.
+"gallery.toasts.error" = "Error"
+
+# translator: Label of a button that opens an information dialog.
+"gallery.dialog.info" = "Information…"
+
+# translator: Label of a button that opens a dialog asking to confirm.
+"gallery.dialog.confirm" = "Confirm…"
+
+# translator: Label of a button that opens a dialog asking to confirm something that cannot be undone.
+"gallery.dialog.danger" = "Delete…"
+
+# translator: Label of a button that opens the About dialog.
+"gallery.dialog.about" = "About…"
+
+# translator: Heading above the buttons that open dialogs.
+"gallery.dialogs.messages" = "Message dialogs"
+
+# translator: Caption above the dialog buttons.
+"gallery.dialogs.note" = "Each opens a window of its own over this one. Escape closes it without choosing."
+
+# translator: Heading above a dialog drawn inside the page.
+"gallery.dialogs.preview" = "A dialog drawn in the page"
+
+# translator: Heading above the file picker sample.
+"gallery.dialogs.picker" = "File picker"
+
+# translator: Caption above the folder field and its Browse button.
+"gallery.dialogs.picker.note" = "Type a path, or press Browse to open the system's chooser."
+
+# translator: Title of the system's window for choosing a folder.
+"gallery.dialogs.choose_folder" = "Choose a folder"
+
+# translator: Says that no dialog has been answered yet.
+"gallery.dialogs.none" = "No dialog answered yet."
+
+# translator: Says that the last dialog was closed with OK.
+"gallery.dialogs.ok" = "Last answer: OK."
+
+# translator: Says that the last dialog was confirmed.
+"gallery.dialogs.confirmed" = "Last answer: confirmed."
+
+# translator: Says that the last dialog was cancelled.
+"gallery.dialogs.cancelled" = "Last answer: cancelled."
+
+# translator: Says that the last dialog was closed without choosing.
+"gallery.dialogs.dismissed" = "Last answer: closed without choosing."

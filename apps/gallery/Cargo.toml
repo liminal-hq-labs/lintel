@@ -30,7 +30,10 @@ lintel-core = { path = "../../crates/lintel-core" }
 lintel-widgets = { path = "../../crates/lintel-widgets" }
 lintel-render = { path = "../../crates/lintel-render", default-features = false }
 lintel-shell = { path = "../../crates/lintel-shell", default-features = false }
+lintel-scene = { path = "../../crates/lintel-scene" }
+lintel-text = { path = "../../crates/lintel-text" }
 
 [dev-dependencies]
-# Real text for the chrome example: the harness's shaping adapter over `lintel-text`.
+# The headless harness for the page goldens (it carries the GPU backend and the PNG encoder, which
+# the binary must not).
 lintel-test = { path = "../../crates/lintel-test" }
