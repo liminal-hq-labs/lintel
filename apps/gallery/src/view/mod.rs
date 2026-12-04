@@ -26,7 +26,7 @@ use lintel_widgets::title_bar::{TitleAlign, TitleBar};
 use lintel_widgets::toast::toast_layer;
 use lintel_widgets::window_buttons::ControlsStyle;
 
-use crate::app::{Gallery, Msg, STYLE};
+use crate::app::{Gallery, Msg};
 use crate::pages::Page;
 use crate::settings::{LOCALES, Renderer, SCALES, Settings, theme_label};
 
@@ -71,8 +71,8 @@ impl Gallery {
 		let title = TitleBar::new()
 			.title(t(msg::GALLERY_TITLE))
 			.subtitle(t(self.page.title()))
-			.controls_style(STYLE)
-			.title_align(if STYLE == ControlsStyle::Win11 {
+			.controls_style(self.style)
+			.title_align(if self.style == ControlsStyle::Win11 {
 				TitleAlign::Start
 			} else {
 				TitleAlign::Center
@@ -94,7 +94,7 @@ impl Gallery {
 					.style("ui-sm")
 					.tone(LabelTone::Muted),
 			)
-			.rounded(STYLE.rounds_corners());
+			.rounded(self.style.rounds_corners());
 		let mut top: Vec<Element<Msg>> = vec![title.into(), menus.bar()];
 		let page = scroll_view(t(self.page.title()), self.page_content(&menus))
 			.grow(1.0)
@@ -184,7 +184,7 @@ impl Gallery {
 				settings.scale == Some(percent),
 				change(&|next| next.scale = Some(percent)),
 			)
-			.enabled(cfg!(not(windows)))
+			.enabled(self.scale_switch)
 			.into()
 		}));
 		let renderers: Vec<MenuEntry<Msg>> = Renderer::ALL

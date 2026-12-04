@@ -227,6 +227,8 @@ pub struct Gallery {
 	ticking: Option<Arc<AtomicBool>>,
 	pub(crate) path: String,
 	pub(crate) answer: Option<DialogAnswer>,
+	pub(crate) style: ControlsStyle,
+	pub(crate) scale_switch: bool,
 }
 
 impl Gallery {
@@ -265,7 +267,17 @@ impl Gallery {
 			ticking: None,
 			path: String::new(),
 			answer: None,
+			style: STYLE,
+			scale_switch: cfg!(not(windows)),
 		}
+	}
+
+	/// Shows the window controls in `style` and the scale items enabled or not, instead of this
+	/// platform's: the goldens use one of each, so they are the same bytes on every platform.
+	pub fn on_platform(mut self, style: ControlsStyle, scale_switch: bool) -> Gallery {
+		self.style = style;
+		self.scale_switch = scale_switch;
+		self
 	}
 
 	/// The place the shell hands its proxy to once the window exists, so the gallery can open

@@ -20,6 +20,7 @@ use lintel_widgets::dialog::DialogAnswer;
 use lintel_widgets::list::Selection;
 use lintel_widgets::log_view::Severity;
 use lintel_widgets::toast::ToastTone;
+use lintel_widgets::window_buttons::ControlsStyle;
 
 /// The window's width in logical pixels, as the binary opens it.
 const WIDTH: f64 = 880.0;
@@ -47,7 +48,9 @@ fn gallery_with(settings: Settings, page: Page) -> (Gallery, Calls) {
 		settings,
 		page,
 		Box::new(move |settings, page| record.borrow_mut().push((settings.clone(), page))),
-	);
+	)
+	// One platform's chrome for every golden, so Windows draws the same bytes as Linux.
+	.on_platform(ControlsStyle::Gnome, true);
 	(app, calls)
 }
 
@@ -194,7 +197,8 @@ fn a_switcher_starts_the_gallery_again_with_the_new_setting_and_closes_this_wind
 		Settings::default(),
 		Page::Lists,
 		Box::new(move |settings, page| record.borrow_mut().push((settings.clone(), page))),
-	);
+	)
+	.on_platform(ControlsStyle::Gnome, true);
 	let mut ui = Harness::builder().size(WIDTH, 460.0).build(app);
 	ui.describe();
 	ui.click_named("View");

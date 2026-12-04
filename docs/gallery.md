@@ -1,0 +1,67 @@
+# Gallery
+
+`apps/gallery` is the demo app, the source of the gallery goldens and the app the evidence screenshots are taken from. It is an ordinary core app (`Gallery`, in the `lintel-gallery` library) run by the real shell, so what a screenshot shows is what the shell draws.
+
+## Pages
+
+The sidebar lists seven pages. Each shows its widgets in their states: at rest, disabled and invalid, with the first of each kind live (it changes the model) so a person can click and type.
+
+| Page | Shows |
+| --- | --- |
+| Window chrome | The title bar in the GNOME, KDE Plasma, Cinnamon and Windows 11 controls styles (drawn disabled, so a click never acts on the gallery's own window), and the status bar |
+| Form controls | Buttons in four variants, text fields (rest, filled, invalid, disabled), checkboxes (off, on, mixed, invalid, disabled), switches, radios, dropdowns, badges and a card |
+| Menus | The window's own menu bar (File, View, Help), the app menu's flat list, and a context menu with a tick, a separator, shortcut text and a disabled item |
+| Lists and navigation | A 10,000-row virtual list with a filter, a ticked list, the tree, the tab strip, the step sidebar and a scroll view |
+| Progress and log | Determinate, indeterminate (on the frame clock), finished and failed bars, the phase list, and a log view that a pretend build streams into from a thread |
+| Toasts | A button for each tone; toasts float over the window, go by themselves (errors stay) and are announced |
+| Dialogs and file picker | Buttons that open the four message dialogs as modal windows, a dialog drawn inside the page, the last answer, and the folder picker with its Browse button |
+
+The window's own title bar, menu bar, page list and status bar are the chrome, menus, lists and status widgets in use. Every visible string is in `messages/en-CA.toml` under `gallery.*` (or the widgets' own sample strings); `cargo xtask check-i18n` keeps it so.
+
+## The four switchers
+
+The View menu holds a submenu for each switch, with the current choice ticked. The status bar says what is in force.
+
+| Switch | Choices | How it reaches the window |
+| --- | --- | --- |
+| Theme | afterglow, afterglow-dark, afterglow-light, afterglow-classic | `Theme::load` before the window opens |
+| Language | en-CA, en-XA (accented and 30% longer), ar-XB (right to left), ar | `lintel_i18n::set_locale` before the window opens; the reading direction is read then |
+| Scale | system, 100%, 150%, 200% | `WINIT_X11_SCALE_FACTOR` (X11 only; on Windows the system sets it and the items are disabled) |
+| Renderer | automatic, CPU, GPU | `LINTEL_RENDERER` (see "What the renderer switch does") |
+
+The shell owns a window's theme, scale and renderer, and a locale's direction is read when the window opens, so none of them can change under a running window. A switcher therefore starts the gallery again with the new setting (`Settings::args`), on the same page, and closes the old window. The command line takes the same switches, which is how the evidence is made:
+
+```sh
+lintel-gallery --page forms --theme afterglow-light --locale ar-XB --scale 200 --renderer cpu
+```
+
+`--version` and `--help` print and exit. A run that asks for a scale or a renderer the environment does not hold yet starts itself again with the variable set, because the shell reads both before the window exists.
+
+**A change the gallery would like from the shell and core** (the shell's owner decides; UIK-178): an app-level command to change the theme (`Runtime::set_theme` exists but the app cannot reach it), a locale change that also sets the direction (`Runtime::set_direction`), and a scale override. With those the switchers would change the open window and the gallery would not need to start itself again.
+
+### What the renderer switch does
+
+`gpu` and `auto` pick the GPU backend where there is a real adapter, and the shell logs it (`LINTEL_SHELL_LOG=1`), but the shell does not present GPU frames yet (`render.rs` draws any choice on the CPU backend until `attach_window` is wired). So the switch is wired and honest, and a window on the GPU is not shown. GPU output is checked headless instead: every gallery golden is drawn again on the GPU backend and held to the CPU frame by the parity metric (`make parity`).
+
+## Goldens
+
+`apps/gallery/tests/pages.rs` drives the gallery in the harness and checks `tests/golden/gallery/`:
+
+- Every page at 1x and 2x, with its accessibility tree, in the default theme and en-CA. The window is as tall as the page, so the golden holds all of it.
+- Every page at 1x in en-XA and in ar-XB.
+- Chrome, forms, lists and progress at 1x in afterglow-dark, afterglow-light and afterglow-classic.
+- The window as the binary opens it (880 by 600, so it scrolls) at 1x and 2x, the View menu on its Theme submenu at 1x and 2x, the Language submenu, the open toasts, the context menu, and a changed state of the forms, lists, progress and dialogs pages.
+
+`make goldens` runs them on the host and then inside the pinned Rust image (`scripts/goldens-docker.sh`), byte for byte. `make parity` draws each of them again on the GPU backend (lavapipe in CI) and compares. `LINTEL_UPDATE_GOLDEN=1` rewrites them; make them inside Docker (`scripts/goldens-docker.sh --update`) so the bytes are the CI image's.
+
+## On the real shell
+
+`scripts/shell-linux/gallery.sh` runs the binary in a private headless mutter with real pointer and key input: every page, the themes, locales, scales and renderers, the sidebar, a live checkbox, the toasts (and that the timed ones go), the dialogs (a second window opens, the parent ignores a click, Escape closes it, the page shows the answer), the View menu, a theme switch and a language switch (one window remains, in the new setting), the context menu and the pretend build. It prints PASS or FAIL for each check. `make gallery-linux GALLERY_SHOTS=<folder>` builds and runs it and keeps the screenshots.
+
+**Windows.** The goldens are made with one platform's chrome (`Gallery::on_platform(ControlsStyle::Gnome, true)`), so the same test binary built for Windows draws the same bytes: the gallery's 19 page tests, cross-built with `cargo xwin test --target x86_64-pc-windows-msvc -p lintel-gallery --no-run` and run under Wine, pass against the Linux goldens byte for byte. The binary itself uses Windows 11 controls on Windows. A run in the Windows 11 VM goes through `scripts/windows/` (`vm.sh`, `launch.ps1`) with the EXE built on the host by `cargo-xwin` and nothing else copied in; it was not made for this package because another agent had the VM running (see the evidence folder's README).
+
+## Known gaps
+
+- `ShellText` (`apps/gallery/src/text.rs`) is a copy of the harness's `SharedText`, the one adapter that gives the shell real shaped text (`lintel-text`'s own `Measurer` does not draw glyphs). The harness crate carries the GPU backend and the PNG encoder, which the CPU-only binary must not, so the gallery cannot depend on it; a runtime adapter in `lintel-text` retires both copies (UIK-176).
+- Long text is given a width (`TEXT_WIDTH`), because the layout engine measures a label with no width of its own on one line, and one line wider than the window widens everything above it, the title bar's buttons included. Wrapping at the window's width is core's to do (UIK-179).
+- The dropdown's open list sits in the field's box (UIK-175), so the open dropdown is not on a page.
