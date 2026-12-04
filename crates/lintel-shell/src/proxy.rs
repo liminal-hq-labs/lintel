@@ -23,6 +23,8 @@ pub enum ShellEvent {
 	Wake,
 	/// The accessibility bridge has something for the app.
 	Access(accesskit_winit::Event),
+	/// The system's appearance changed.
+	Appearance(Box<lintel_core::appearance::Appearance>),
 	/// Open a child window.
 	OpenChild(Box<ChildRequest>),
 	/// Close a child window.
@@ -36,6 +38,7 @@ impl std::fmt::Debug for ShellEvent {
 		f.write_str(match self {
 			ShellEvent::Wake => "Wake",
 			ShellEvent::Access(_) => "Access",
+			ShellEvent::Appearance(_) => "Appearance",
 			ShellEvent::OpenChild(_) => "OpenChild",
 			ShellEvent::CloseChild(_) => "CloseChild",
 			ShellEvent::Quit => "Quit",

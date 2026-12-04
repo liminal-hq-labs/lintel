@@ -50,24 +50,11 @@ fn frame_time() -> std::time::Duration {
 	EPOCH.get_or_init(std::time::Instant::now).elapsed()
 }
 
-/// The system's appearance as the event core takes it: what this platform's half reads (the
-/// button layout is for the Linux half to add when its reader lands).
-fn system_appearance() -> lintel_core::appearance::Appearance {
-	#[cfg(target_os = "linux")]
-	let read = crate::linux::appearance::read();
-	#[cfg(windows)]
-	let read = crate::windows::appearance::read();
-	lintel_core::appearance::Appearance {
-		scheme: read.scheme,
-		accent: read.accent,
-		reduced_motion: read.reduced_motion,
-		text_scale: read.text_scale,
-		..Default::default()
-	}
-}
-
 /// Logical pixels one wheel notch scrolls.
 pub const LINE_PIXELS: f64 = 40.0;
+
+/// What a platform's appearance watcher calls with each changed appearance.
+pub type AppearanceNotify = Box<dyn Fn(lintel_core::appearance::Appearance) + Send + 'static>;
 
 /// What differs between operating systems, for the shared loop.
 pub trait WindowHooks: 'static {
@@ -91,6 +78,23 @@ pub trait WindowHooks: 'static {
 
 	/// The clipboard for the app.
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard>;
+
+	/// What the system says about how the app should look, as core takes it. Read when a window
+	/// opens, in the first window's case before it is shown.
+	fn appearance(&self) -> lintel_core::appearance::Appearance {
+		lintel_core::appearance::Appearance::default()
+	}
+
+	/// Starts telling `notify` when the system's appearance changes from `initial`, from a thread of
+	/// the platform's own. The returned guard stops it when dropped, at the end of the app. `None`
+	/// when the platform has no change notification.
+	fn watch_appearance(
+		&self,
+		_initial: &lintel_core::appearance::Appearance,
+		_notify: AppearanceNotify,
+	) -> Option<Box<dyn Send>> {
+		None
+	}
 
 	/// Hooks the platform into a window just after it is made, for what only the platform can do
 	/// (on Windows, the caption subclass). `child` is `Some` for a child window. The returned
@@ -202,6 +206,8 @@ pub fn run<A: App, H: WindowHooks>(
 		surfaces: Vec::new(),
 		modal: ModalStack::default(),
 		clipboard: None,
+		appearance: None,
+		appearance_watch: None,
 		failure: None,
 	};
 	event_loop
@@ -365,6 +371,10 @@ struct Shell<H: WindowHooks> {
 	surfaces: Vec<Surface>,
 	modal: ModalStack,
 	clipboard: Option<Box<dyn Clipboard>>,
+	/// The appearance the windows were last told of, which a new window starts with.
+	appearance: Option<lintel_core::appearance::Appearance>,
+	/// Keeps the platform's appearance watcher alive for the life of the loop.
+	appearance_watch: Option<Box<dyn Send>>,
 	failure: Option<ShellError>,
 }
 
@@ -484,7 +494,8 @@ impl<H: WindowHooks> Shell<H> {
 			on_close,
 			native,
 		};
-		surface.feed([Event::Appearance(system_appearance())]);
+		let appearance = self.current_appearance();
+		surface.feed([Event::Appearance(appearance)]);
 		surface.window.request_redraw();
 		if let Some(child) = child {
 			self.modal.opened(child.id, child.parent, child.modal);
@@ -497,6 +508,24 @@ impl<H: WindowHooks> Shell<H> {
 		}
 		self.surfaces.push(surface);
 		Ok(())
+	}
+
+	/// The appearance a window opening now starts with. The first window reads it from the system
+	/// and starts the platform's watcher; later windows take what the windows were last told.
+	fn current_appearance(&mut self) -> lintel_core::appearance::Appearance {
+		if let Some(known) = &self.appearance {
+			return known.clone();
+		}
+		let read = self.hooks.appearance();
+		self.appearance = Some(read.clone());
+		let proxy = Arc::clone(&self.proxy);
+		self.appearance_watch = self.hooks.watch_appearance(
+			&read,
+			Box::new(move |appearance| {
+				proxy.send(ShellEvent::Appearance(Box::new(appearance)));
+			}),
+		);
+		read
 	}
 
 	fn index_of(&self, key: WindowKey) -> Option<usize> {
@@ -884,6 +913,18 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 					accesskit_winit::WindowEvent::AccessibilityDeactivated => {
 						self.surfaces[index].host.reset_accessibility();
 					}
+				}
+			}
+			ShellEvent::Appearance(appearance) => {
+				let appearance = *appearance;
+				if self.appearance.as_ref() == Some(&appearance) {
+					return;
+				}
+				log!("appearance changed: {appearance:?}");
+				self.appearance = Some(appearance.clone());
+				for index in 0..self.surfaces.len() {
+					self.surfaces[index].feed([Event::Appearance(appearance.clone())]);
+					self.finish(event_loop, index);
 				}
 			}
 			ShellEvent::OpenChild(request) => self.open_child(event_loop, *request),

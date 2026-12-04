@@ -17,11 +17,12 @@ fn native_platform_is_this_operating_system() {
 	assert_eq!(Native::default().kind(), expected);
 }
 
-// A Windows desktop has a theme, so this holds on Linux and under Wine only.
+// Linux reads the desktop it runs on, so the values depend on the machine; what holds anywhere is
+// that the read answers and the text scale is one the shell would believe. The readers' rules are
+// tested from fixtures in `linux::appearance`.
 #[cfg(not(windows))]
 #[test]
-fn appearance_defaults_to_no_preference() {
+fn the_desktop_appearance_is_read_without_failing() {
 	let appearance = Native::default().appearance();
-	assert_eq!(appearance.scheme, None);
-	assert!(!appearance.reduced_motion);
+	assert!((0.25..=8.0).contains(&appearance.text_scale));
 }

@@ -55,6 +55,9 @@ pub struct Appearance {
 	pub reduced_motion: bool,
 	/// The text scale factor, 1.0 for none.
 	pub text_scale: f32,
+	/// The system asks for more contrast (the portal's `contrast`, GNOME's high-contrast switch).
+	/// Core keeps it for widgets and the app; it changes nothing by itself.
+	pub high_contrast: bool,
 	/// The desktop's window button layout, if it has one.
 	pub button_layout: Option<ButtonLayoutSetting>,
 	/// What the desktop does for clicks on the title bar, if it says.
@@ -68,6 +71,7 @@ impl Default for Appearance {
 			accent: None,
 			reduced_motion: false,
 			text_scale: 1.0,
+			high_contrast: false,
 			button_layout: None,
 			titlebar_actions: None,
 		}

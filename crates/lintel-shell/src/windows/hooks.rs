@@ -91,6 +91,17 @@ impl WindowHooks for WindowsPlatform {
 		Box::new(ArboardClipboard::new())
 	}
 
+	fn appearance(&self) -> lintel_core::appearance::Appearance {
+		let read = super::appearance::read();
+		lintel_core::appearance::Appearance {
+			scheme: read.scheme,
+			accent: read.accent,
+			reduced_motion: read.reduced_motion,
+			text_scale: read.text_scale,
+			..Default::default()
+		}
+	}
+
 	fn attach(
 		&self,
 		window: &Window,

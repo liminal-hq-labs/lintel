@@ -85,6 +85,22 @@ impl WindowHooks for LinuxPlatform {
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard> {
 		Box::new(clipboard::LinuxClipboard::new(window))
 	}
+
+	fn appearance(&self) -> lintel_core::appearance::Appearance {
+		appearance::read_full()
+	}
+
+	fn watch_appearance(
+		&self,
+		initial: &lintel_core::appearance::Appearance,
+		notify: crate::app::AppearanceNotify,
+	) -> Option<Box<dyn Send>> {
+		Some(Box::new(appearance::watch(
+			appearance::SystemEnv::default(),
+			initial.clone(),
+			notify,
+		)))
+	}
 }
 
 /// Runs `app` on Linux until its window closes.
