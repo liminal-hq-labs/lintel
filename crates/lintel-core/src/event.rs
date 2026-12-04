@@ -209,6 +209,36 @@ pub enum Event {
 	WindowMaximised(bool),
 	/// The system's appearance, when the window opens and whenever it changes.
 	Appearance(Appearance),
+	/// The shell put a popup somewhere (see [`crate::popup`]): its rectangle in window
+	/// coordinates, which may reach outside the window.
+	PopupPlaced {
+		/// Which popup.
+		key: crate::popup::PopupKey,
+		/// Where it is.
+		rect: crate::geometry::Rect,
+	},
+	/// The pointer did something over a popup, at `pos` in window coordinates (which may lie
+	/// outside the window).
+	PopupPointer {
+		/// Which popup.
+		key: crate::popup::PopupKey,
+		/// What happened.
+		what: crate::popup::PopupPointer,
+		/// Where, in window coordinates.
+		pos: Point,
+	},
+	/// The popup is gone (the compositor dismissed it, or the shell closed it), not by the app.
+	PopupClosed {
+		/// Which popup.
+		key: crate::popup::PopupKey,
+	},
+	/// The shell took the popup down because the app no longer asks for it: forget where it was.
+	PopupRetired {
+		/// Which popup.
+		key: crate::popup::PopupKey,
+	},
+	/// The window moved, was resized, minimised or lost the focus: every open popup closes.
+	WindowDisturbed,
 }
 
 /// What a widget receives.
@@ -265,4 +295,7 @@ pub enum WidgetEvent {
 	FocusLost,
 	/// An assistive technology set the widget's value.
 	SetValue(String),
+	/// A popup this widget owns is gone (the compositor dismissed it, or the window moved, was
+	/// resized, minimised or lost the focus). Close what the popup belonged to.
+	PopupClosed,
 }

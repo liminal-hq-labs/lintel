@@ -30,9 +30,12 @@ use lintel_scene::Shape;
 use lintel_text::{Face, FontOptions, ShapedText, TextSystem};
 use lintel_tokens::Theme;
 
+use lintel_core::popup::Placements;
+
 use crate::menu_model::{
 	AppMark, ItemKind, MenuEntry, MenuHeader, Menus, Mnemonic, Session, Source,
 };
+use crate::popup_seam::{self, PopupAware};
 
 /// The width of a hairline, in logical pixels.
 const HAIRLINE: f64 = 1.0;
@@ -297,6 +300,19 @@ pub(crate) fn layout<Msg: Clone + 'static>(
 	theme: &Theme,
 	rtl: bool,
 ) -> Vec<Panel> {
+	layout_placed(menus, session, viewport, theme, rtl, None)
+}
+
+/// As [`layout`], and with popups: `placed` holds where the shell put each panel's popup, which
+/// replaces the panel's own idea of where it goes (the compositor may have flipped or slid it).
+pub(crate) fn layout_placed<Msg: Clone + 'static>(
+	menus: &Menus<Msg>,
+	session: &Session,
+	viewport: Rect,
+	theme: &Theme,
+	rtl: bool,
+	placed: Option<&Placements>,
+) -> Vec<Panel> {
 	let metrics = Metrics::new(theme, rtl);
 	let mut panels: Vec<Panel> = Vec::new();
 	for level in 0..session.highlight.len() {
@@ -361,6 +377,10 @@ pub(crate) fn layout<Msg: Clone + 'static>(
 		};
 		let x0 = x0.min(viewport.x1 - width).max(viewport.x0);
 		let y0 = y0.min(viewport.y1 - height).max(viewport.y0);
+		let (x0, y0) = match popup_seam::placed(placed, level) {
+			Some(rect) => (rect.x0, rect.y0),
+			None => (x0, y0),
+		};
 		panel.rect = Rect::new(x0, y0, x0 + width, y0 + height);
 		place_rows(&mut panel, entries, &metrics);
 		panels.push(panel);
@@ -435,12 +455,14 @@ fn paint_panel<Msg: Clone + 'static>(
 	session: &Session,
 	panel: &Panel,
 	metrics: &Metrics,
+	shadow: bool,
 ) {
 	let entries = menus.entries_at(session, panel.level);
 	let theme_shadow = cx.theme().shadow.panel;
 	let outer = Shape::rounded(panel.rect, f64::from(cx.theme().radius.md));
-	// A soft shadow: three growing rounded rectangles, each faint, under the panel.
-	for step in 1..=3_u32 {
+	// A soft shadow: three growing rounded rectangles, each faint, under the panel. A popup has
+	// the shell's own shadow, drawn around its surface.
+	for step in 1..=(if shadow { 3_u32 } else { 0 }) {
 		let grow = f64::from(step) * (f64::from(theme_shadow.blur.max(6.0)) / 6.0);
 		let shape = Shape::rounded(
 			Rect::new(
@@ -683,6 +705,68 @@ impl<Msg: Clone + 'static> MenuLayer<Msg> {
 		anchors.titles.iter().position(|title| title.contains(pos))
 	}
 
+	/// The open panels as an event sees them: inside the window, or where the shell put each popup.
+	fn panels_for_event(&self, cx: &mut EventCx<'_, Msg>, session: &Session) -> Vec<Panel> {
+		let rtl = cx.direction() == Direction::RightToLeft;
+		if cx.wants_popups() {
+			let placed = cx.state_mut::<Placements>().clone();
+			layout_placed(
+				&self.menus,
+				session,
+				popup_seam::UNBOUNDED,
+				cx.theme(),
+				rtl,
+				Some(&placed),
+			)
+		} else {
+			layout(&self.menus, session, cx.rect(), cx.theme(), rtl)
+		}
+	}
+
+	/// What a popup for the panel at `level` asks of the shell: where it opens from and how it may
+	/// be moved to stay on the screen.
+	fn popup_spec(
+		&self,
+		owner: lintel_core::id::WidgetId,
+		session: &Session,
+		panels: &[Panel],
+		level: usize,
+		theme: &Theme,
+		rtl: bool,
+	) -> lintel_core::popup::PopupSpec {
+		let size = panels[level].rect.size();
+		if level == 0 {
+			let anchors = self.menus.state().anchors();
+			let gap = drop_gap(theme);
+			let below = |rect: Rect| Rect::new(rect.x0, rect.y0, rect.x1, rect.y1 + gap);
+			return match session.source {
+				Source::Bar { menu } => {
+					let title = anchors.titles.get(menu).copied().unwrap_or(panels[0].rect);
+					popup_seam::below(owner, below(title), size, rtl)
+				}
+				Source::App => {
+					let button = anchors
+						.app_button
+						.map_or(panels[0].rect, |(_, button)| button);
+					popup_seam::below(owner, below(button), size, rtl)
+				}
+				Source::Context { at, .. } => popup_seam::at_point(owner, at, size, rtl),
+			};
+		}
+		let parent = &panels[level - 1];
+		let chosen = session.highlight[level - 1];
+		let (top, bottom) = parent
+			.rows
+			.iter()
+			.find(|row| Some(row.entry) == chosen)
+			.map_or((parent.rect.y0, parent.rect.y0), |row| {
+				(row.rect.y0 - Metrics::new(theme, rtl).pad_y, row.rect.y1)
+			});
+		let lap = overlap(theme);
+		let anchor = Rect::new(parent.rect.x0 + lap, top, parent.rect.x1 - lap, bottom);
+		popup_seam::beside(owner, level, anchor, size, rtl)
+	}
+
 	fn set(&self, cx: &mut EventCx<'_, Msg>, session: &Session, next: Session) {
 		if &next != session {
 			cx.emit(
@@ -716,13 +800,7 @@ impl<Msg: Clone + 'static> MenuLayer<Msg> {
 	}
 
 	fn click(&self, cx: &mut EventCx<'_, Msg>, session: &Session, pos: Point) {
-		let panels = layout(
-			&self.menus,
-			session,
-			cx.rect(),
-			cx.theme(),
-			cx.direction() == Direction::RightToLeft,
-		);
+		let panels = self.panels_for_event(cx, session);
 		if let Some((level, entry)) = Self::row_at(&panels, pos) {
 			let entries = self.menus.entries_at(session, level);
 			match entries.get(entry) {
@@ -743,13 +821,7 @@ impl<Msg: Clone + 'static> MenuLayer<Msg> {
 	}
 
 	fn pointer_move(&self, cx: &mut EventCx<'_, Msg>, session: &Session, pos: Point) {
-		let panels = layout(
-			&self.menus,
-			session,
-			cx.rect(),
-			cx.theme(),
-			cx.direction() == Direction::RightToLeft,
-		);
+		let panels = self.panels_for_event(cx, session);
 		if let Some((level, entry)) = Self::row_at(&panels, pos) {
 			self.hover(cx, session, level, entry);
 			return;
@@ -784,10 +856,32 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuLayer<Msg> {
 			return;
 		};
 		let rtl = cx.is_rtl();
-		let panels = layout(&self.menus, session, cx.rect(), cx.theme(), rtl);
 		let metrics = Metrics::new(cx.theme(), rtl);
+		if cx.wants_popups() {
+			// One popup surface for each open panel. The list is in window coordinates, and
+			// the shell draws the part inside `panel.rect` into its own surface.
+			let placed = cx.state::<Placements>().cloned();
+			let panels = layout_placed(
+				&self.menus,
+				session,
+				popup_seam::UNBOUNDED,
+				cx.theme(),
+				rtl,
+				placed.as_ref(),
+			);
+			let owner = cx.id();
+			for (level, panel) in panels.iter().enumerate() {
+				let mut spec = self.popup_spec(owner, session, &panels, level, cx.theme(), rtl);
+				spec.radius = f64::from(cx.theme().radius.md);
+				cx.popup(spec, panel.rect, |inner| {
+					paint_panel(inner, &self.menus, session, panel, &metrics, false);
+				});
+			}
+			return;
+		}
+		let panels = layout(&self.menus, session, cx.rect(), cx.theme(), rtl);
 		for panel in &panels {
-			paint_panel(cx, &self.menus, session, panel, &metrics);
+			paint_panel(cx, &self.menus, session, panel, &metrics, true);
 		}
 	}
 
@@ -809,6 +903,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuLayer<Msg> {
 				self.menus.close(cx, session);
 				cx.consume();
 			}
+			WidgetEvent::PopupClosed => self.menus.close(cx, session),
 			WidgetEvent::FocusLost => {
 				cx.emit(self.menus.send(crate::menu_model::MenuEvent::Set(None)));
 			}
@@ -843,7 +938,18 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuLayer<Msg> {
 	fn access(&self, cx: &AccessCx<'_>) -> Option<Access> {
 		let session = self.menus.state().session()?;
 		let rtl = cx.direction() == Direction::RightToLeft;
-		let panels = layout(&self.menus, session, cx.rect(), cx.theme(), rtl);
+		let panels = if cx.wants_popups() {
+			layout_placed(
+				&self.menus,
+				session,
+				popup_seam::UNBOUNDED,
+				cx.theme(),
+				rtl,
+				cx.state::<Placements>(),
+			)
+		} else {
+			layout(&self.menus, session, cx.rect(), cx.theme(), rtl)
+		};
 		let mut menu = Node::new(Role::Menu);
 		menu.set_label(self.name(session));
 		menu.set_orientation(Orientation::Vertical);
