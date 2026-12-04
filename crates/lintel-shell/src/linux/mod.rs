@@ -12,6 +12,7 @@
 pub mod appearance;
 pub mod clipboard;
 pub mod dialog;
+pub mod wayland_surface;
 
 use std::sync::Arc;
 

@@ -16,6 +16,8 @@ pub enum PlatformKind {
 	Linux,
 	/// Windows 10 1809 and later.
 	Windows,
+	/// macOS (a placeholder, unverified).
+	MacOs,
 }
 
 /// What the system says about how the app should look.

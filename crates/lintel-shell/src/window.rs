@@ -17,8 +17,12 @@
 
 use lintel_scene::DisplayList;
 
-/// The shadow margin on Wayland, in logical pixels on each side (the spike's figure).
-pub const SHADOW_MARGIN: f64 = 8.0;
+/// The shadow margin on Wayland, in logical pixels on each side. libadwaita's focused shadow reaches
+/// about 17 px (a 9 px blur and its spread and offset), so 24 leaves room for the blur to fade out.
+pub const SHADOW_MARGIN: f64 = 24.0;
+
+/// How far outside the frame, inside the shadow margin, a press still starts a resize.
+pub const RESIZE_OUTSIDE: f64 = 8.0;
 
 /// How far in from an edge, in logical pixels, a press starts a resize when there is no margin.
 pub const RESIZE_BORDER: f64 = 6.0;
@@ -103,16 +107,17 @@ impl Default for WindowConfig {
 
 /// The margin the window really has right now.
 ///
-/// It is the configured margin on Wayland while the window is neither maximised nor fullscreen, and
+/// It is the configured margin on Wayland while the window is not maximised, fullscreen or tiled, and
 /// only when the presenter can show a transparent surface; otherwise zero.
 pub fn effective_margin(
 	configured: f64,
 	session: Session,
 	maximised: bool,
 	fullscreen: bool,
+	tiled: bool,
 	can_be_transparent: bool,
 ) -> f64 {
-	if session == Session::Wayland && !maximised && !fullscreen && can_be_transparent {
+	if session == Session::Wayland && !maximised && !fullscreen && !tiled && can_be_transparent {
 		configured.max(0.0)
 	} else {
 		0.0
@@ -145,10 +150,16 @@ pub fn hit_test(
 	if !resizable || maximised {
 		return Hit::Client;
 	}
-	// The zone runs from the window's edge in to the margin plus the border, so a margin of 8 and
-	// a border of 6 resize from 14 logical pixels in; with no margin it is the border alone.
-	let band = if margin > 0.0 { margin } else { RESIZE_BORDER };
-	let corner = band.max(RESIZE_CORNER);
+	// With a margin, a press resizes from `RESIZE_OUTSIDE` pixels outside the frame to the
+	// border just inside it, as GTK's windows do, and the rest of the shadow does nothing (the
+	// window's input region leaves it to the window behind). With none, the zone is the border.
+	let reach = margin.min(RESIZE_OUTSIDE);
+	let start = margin - reach;
+	if margin > 0.0 && (x < start || y < start || x >= width - start || y >= height - start) {
+		return Hit::Outside;
+	}
+	let band = margin + RESIZE_BORDER;
+	let corner = margin + RESIZE_CORNER;
 	let near_left = x < band;
 	let near_right = x >= width - band;
 	let near_top = y < band;
@@ -205,6 +216,9 @@ pub struct FrameInfo {
 	pub scale: f64,
 	/// The shadow margin in logical pixels; the display list's origin is inside it.
 	pub margin: f64,
+	/// Whether the window has the keyboard focus, which the shadow shows (a focused window's is
+	/// darker).
+	pub focused: bool,
 	/// The ground colour the host's theme has now (red, green, blue), which can change while the
 	/// window is open when the theme follows the system. `None` keeps the colour the presenter was
 	/// made with.
@@ -228,109 +242,92 @@ pub trait Presenter {
 mod tests {
 	use super::*;
 
-	const WINDOW: (f64, f64) = (976.0, 656.0);
+	const WINDOW: (f64, f64) = (1008.0, 688.0);
 
 	#[test]
-	fn the_margin_exists_only_on_wayland_and_only_while_not_maximised() {
+	fn the_margin_exists_only_on_wayland_and_only_while_floating() {
+		let wayland = |maximised, fullscreen, tiled, alpha| {
+			effective_margin(24.0, Session::Wayland, maximised, fullscreen, tiled, alpha)
+		};
+		assert_eq!(wayland(false, false, false, true), 24.0);
+		assert_eq!(wayland(true, false, false, true), 0.0);
+		assert_eq!(wayland(false, true, false, true), 0.0);
+		assert_eq!(wayland(false, false, true, true), 0.0);
 		assert_eq!(
-			effective_margin(8.0, Session::Wayland, false, false, true),
-			8.0
-		);
-		assert_eq!(
-			effective_margin(8.0, Session::Wayland, true, false, true),
+			effective_margin(24.0, Session::X11, false, false, false, true),
 			0.0
 		);
 		assert_eq!(
-			effective_margin(8.0, Session::Wayland, false, true, true),
-			0.0
-		);
-		assert_eq!(effective_margin(8.0, Session::X11, false, false, true), 0.0);
-		assert_eq!(
-			effective_margin(8.0, Session::Other, false, false, true),
+			effective_margin(24.0, Session::Other, false, false, false, true),
 			0.0
 		);
 		// A presenter that cannot be transparent drops the margin (UIK-36).
+		assert_eq!(wayland(false, false, false, false), 0.0);
 		assert_eq!(
-			effective_margin(8.0, Session::Wayland, false, false, false),
-			0.0
-		);
-		assert_eq!(
-			effective_margin(-3.0, Session::Wayland, false, false, true),
+			effective_margin(-3.0, Session::Wayland, false, false, false, true),
 			0.0
 		);
 	}
 
 	#[test]
 	fn the_frame_is_the_window_less_the_margin_and_never_negative() {
-		assert_eq!(frame_in((976.0, 656.0), 8.0), (8.0, 8.0, 960.0, 640.0));
-		assert_eq!(frame_in((10.0, 10.0), 8.0), (8.0, 8.0, 0.0, 0.0));
+		assert_eq!(frame_in((1008.0, 688.0), 24.0), (24.0, 24.0, 960.0, 640.0));
+		assert_eq!(frame_in((10.0, 10.0), 24.0), (24.0, 24.0, 0.0, 0.0));
 		assert_eq!(frame_in((100.0, 50.0), 0.0), (0.0, 0.0, 100.0, 50.0));
 	}
 
 	#[test]
-	fn with_a_margin_the_whole_margin_resizes() {
+	fn with_a_margin_the_resize_zone_straddles_the_frame_edge() {
+		// The frame's left edge is at 24: 16 to 30 resizes, left of that is shadow, right is client.
 		assert_eq!(
-			hit_test((0.0, 300.0), WINDOW, 8.0, true, false),
+			hit_test((10.0, 300.0), WINDOW, 24.0, true, false),
+			Hit::Outside
+		);
+		assert_eq!(
+			hit_test((16.0, 300.0), WINDOW, 24.0, true, false),
 			Hit::Resize(Edge::West)
 		);
 		assert_eq!(
-			hit_test((7.9, 300.0), WINDOW, 8.0, true, false),
+			hit_test((29.9, 300.0), WINDOW, 24.0, true, false),
 			Hit::Resize(Edge::West)
 		);
 		assert_eq!(
-			hit_test((8.0, 300.0), WINDOW, 8.0, true, false),
+			hit_test((30.0, 300.0), WINDOW, 24.0, true, false),
 			Hit::Client
 		);
 		assert_eq!(
-			hit_test((WINDOW.0 - 1.0, 300.0), WINDOW, 8.0, true, false),
+			hit_test((WINDOW.0 - 17.0, 300.0), WINDOW, 24.0, true, false),
 			Hit::Resize(Edge::East)
 		);
 		assert_eq!(
-			hit_test((400.0, 2.0), WINDOW, 8.0, true, false),
+			hit_test((WINDOW.0 - 9.0, 300.0), WINDOW, 24.0, true, false),
+			Hit::Outside
+		);
+		assert_eq!(
+			hit_test((400.0, 20.0), WINDOW, 24.0, true, false),
 			Hit::Resize(Edge::North)
 		);
 		assert_eq!(
-			hit_test((400.0, WINDOW.1 - 2.0), WINDOW, 8.0, true, false),
+			hit_test((400.0, WINDOW.1 - 20.0), WINDOW, 24.0, true, false),
 			Hit::Resize(Edge::South)
 		);
 	}
 
 	#[test]
 	fn corners_win_over_edges_and_are_wider() {
+		let at = |x: f64, y: f64| hit_test((x, y), WINDOW, 24.0, true, false);
+		assert_eq!(at(20.0, 20.0), Hit::Resize(Edge::NorthWest));
+		assert_eq!(at(WINDOW.0 - 20.0, 20.0), Hit::Resize(Edge::NorthEast));
+		assert_eq!(at(20.0, WINDOW.1 - 20.0), Hit::Resize(Edge::SouthWest));
 		assert_eq!(
-			hit_test((2.0, 2.0), WINDOW, 8.0, true, false),
-			Hit::Resize(Edge::NorthWest)
-		);
-		assert_eq!(
-			hit_test((WINDOW.0 - 2.0, 2.0), WINDOW, 8.0, true, false),
-			Hit::Resize(Edge::NorthEast)
-		);
-		assert_eq!(
-			hit_test((2.0, WINDOW.1 - 2.0), WINDOW, 8.0, true, false),
-			Hit::Resize(Edge::SouthWest)
-		);
-		assert_eq!(
-			hit_test((WINDOW.0 - 2.0, WINDOW.1 - 2.0), WINDOW, 8.0, true, false),
+			at(WINDOW.0 - 20.0, WINDOW.1 - 20.0),
 			Hit::Resize(Edge::SouthEast)
 		);
-		// 10 px along the top edge is still the corner, because the corner is 12 px wide.
-		assert_eq!(
-			hit_test((10.0, 2.0), WINDOW, 8.0, true, false),
-			Hit::Resize(Edge::NorthWest)
-		);
-		assert_eq!(
-			hit_test((13.0, 2.0), WINDOW, 8.0, true, false),
-			Hit::Resize(Edge::North)
-		);
-		// And down the side.
-		assert_eq!(
-			hit_test((2.0, 10.0), WINDOW, 8.0, true, false),
-			Hit::Resize(Edge::NorthWest)
-		);
-		assert_eq!(
-			hit_test((2.0, 13.0), WINDOW, 8.0, true, false),
-			Hit::Resize(Edge::West)
-		);
+		// 35 px along the top is still the corner (24 + 12 = 36 wide), 37 is the edge.
+		assert_eq!(at(35.0, 20.0), Hit::Resize(Edge::NorthWest));
+		assert_eq!(at(37.0, 20.0), Hit::Resize(Edge::North));
+		assert_eq!(at(20.0, 35.0), Hit::Resize(Edge::NorthWest));
+		assert_eq!(at(20.0, 37.0), Hit::Resize(Edge::West));
 	}
 
 	#[test]
@@ -367,24 +364,21 @@ mod tests {
 	#[test]
 	fn a_point_outside_the_window_is_margin() {
 		assert_eq!(
-			hit_test((-1.0, 5.0), WINDOW, 8.0, true, false),
+			hit_test((-1.0, 5.0), WINDOW, 24.0, true, false),
 			Hit::Outside
 		);
 		assert_eq!(
-			hit_test((WINDOW.0, 5.0), WINDOW, 8.0, true, false),
+			hit_test((WINDOW.0, 5.0), WINDOW, 24.0, true, false),
 			Hit::Outside
 		);
 	}
 
 	#[test]
-	fn the_client_area_starts_where_the_band_ends() {
+	fn a_small_margin_reaches_to_the_window_edge() {
+		// A margin under the outside reach has no dead shadow: the zone starts at the edge.
 		assert_eq!(
-			hit_test((19.9, 300.0), (1000.0, 700.0), 20.0, true, false),
+			hit_test((0.0, 300.0), WINDOW, 4.0, true, false),
 			Hit::Resize(Edge::West)
-		);
-		assert_eq!(
-			hit_test((20.0, 300.0), (1000.0, 700.0), 20.0, true, false),
-			Hit::Client
 		);
 	}
 }

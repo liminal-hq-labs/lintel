@@ -18,6 +18,8 @@ members = [
 	"crates/lintel-widgets",
 	"xtask",
 ]
+# Vendored crates keep their own build and licence; see third_party/winit/PROVENANCE.md.
+exclude = ["third_party"]
 
 [workspace.package]
 edition = "2024"
@@ -39,3 +41,8 @@ todo = "warn"
 lto = "thin"
 strip = "symbols"
 codegen-units = 1
+
+# winit 0.30.13 with a small Wayland patch for the window shadow margin (UIK-202): the window geometry
+# and the tiled state, which winit does not expose. Drop the patch when winit does.
+[patch.crates-io]
+winit = { path = "third_party/winit" }

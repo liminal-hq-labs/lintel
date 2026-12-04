@@ -69,12 +69,14 @@ impl Translator {
 		out: &mut vello::Scene,
 		list: &DisplayList,
 		scale: f64,
+		origin: [f32; 2],
 		width: u32,
 		height: u32,
 	) {
 		out.reset();
 		let mut patched = false;
-		let base = Affine::scale(scale);
+		let base =
+			Affine::translate((f64::from(origin[0]), f64::from(origin[1]))) * Affine::scale(scale);
 		let window = vello::kurbo::Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
 		let mut clips = 0_usize;
 		let mut layers = 0_usize;

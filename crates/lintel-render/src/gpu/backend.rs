@@ -154,6 +154,28 @@ impl GpuBackend {
 		Ok(())
 	}
 
+	/// The composite alpha mode the window's surface was configured with, if one is attached. A
+	/// window can show a transparent margin (a client-side shadow) only with a premultiplied or
+	/// post-multiplied mode; the frame is drawn premultiplied.
+	pub fn alpha_mode(&self) -> Option<&'static str> {
+		self.surface
+			.as_ref()
+			.map(|state| match state.config.alpha_mode {
+				wgpu::CompositeAlphaMode::PreMultiplied => "premultiplied",
+				wgpu::CompositeAlphaMode::PostMultiplied => "postmultiplied",
+				wgpu::CompositeAlphaMode::Inherit => "inherit",
+				_ => "opaque",
+			})
+	}
+
+	/// Whether the attached window's surface blends with what is behind it, so a transparent
+	/// margin shows the desktop.
+	pub fn can_show_alpha(&self) -> bool {
+		self.surface
+			.as_ref()
+			.is_some_and(|state| state.config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied)
+	}
+
 	/// Shows the last frame in the window. `Ok(false)` means the window cannot take a frame right
 	/// now (it was resized, or is hidden) and the caller should draw again.
 	pub fn present(&mut self) -> Result<bool, RenderError> {
@@ -268,6 +290,7 @@ impl Backend for GpuBackend {
 			&mut self.scene,
 			list,
 			f64::from(target.scale),
+			target.origin,
 			target.width,
 			target.height,
 		);

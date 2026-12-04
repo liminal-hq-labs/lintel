@@ -22,10 +22,13 @@
 //! device. If the GPU cannot present to the window, that window draws on the CPU, with the reason
 //! in the log.
 //!
-//! softbuffer 0.4.8 presents a Wayland surface as XRGB, with no alpha, and the GPU surface is kept
-//! opaque too, so this presenter cannot show the transparent shadow margin (UIK-36, UIK-46). It
-//! says so through `can_be_transparent`, the shell drops the margin, and the frame it is asked to
-//! draw never has one.
+//! **Shadow (UIK-202).** On Wayland a window can have a transparent margin in which the frame's
+//! shadow is drawn, as GTK's and Firefox's windows do. The GPU surface asks for a premultiplied
+//! composite alpha mode, and the CPU frame goes to the compositor as an `ARGB8888` `wl_shm` buffer of
+//! the shell's own, because softbuffer 0.4.8 presents a Wayland surface as XRGB. `can_be_transparent`
+//! says which of the two this window has; when neither does, the shell drops the margin and the
+//! frame is square and shadowless, as before. The frame is drawn at an offset (`Target::origin`)
+//! with the shadow and the rounded ground around it, all in the one display list.
 
 use std::sync::{Arc, OnceLock};
 
@@ -34,10 +37,14 @@ use lintel_render::backend::{Backend, BackendKind, Target};
 use lintel_render::choose::create;
 use lintel_render::choose::{Decision, RendererChoice, choose, probe_gpu};
 use lintel_render::cpu::{CpuBackend, Presenter as FramePresenter};
-use lintel_scene::{Brush, Colour, DisplayList, Rect};
+use lintel_render::shadow::{ShadowCache, ShadowSpec};
+use lintel_scene::{Brush, Colour, DisplayList, Rect, Shape, Vec2};
 use winit::window::Window;
 
 use crate::window::{FrameInfo, PresentError, Presenter};
+
+#[cfg(all(unix, not(target_os = "macos")))]
+use crate::linux::wayland_surface::{Region, WaylandSurface};
 
 #[cfg(feature = "gpu")]
 use lintel_render::gpu::{AdapterPolicy, GpuBackend, RecoveringBackend, take_probed};
@@ -102,6 +109,14 @@ impl NoGpu {
 	}
 
 	fn simulate_device_loss(&self) {}
+
+	fn can_show_alpha(&self) -> bool {
+		false
+	}
+
+	fn alpha_mode(&self) -> Option<&'static str> {
+		None
+	}
 }
 
 /// A presenter over a `lintel-render` backend, shown through the GPU surface or softbuffer.
@@ -112,7 +127,7 @@ pub struct BackendPresenter {
 	/// GPU never makes one, because a window takes one kind of surface.
 	frames: Option<FramePresenter<Arc<Window>, Arc<Window>>>,
 	ground: [u8; 3],
-	scratch: DisplayList,
+	composer: Composer,
 	description: String,
 	/// Whether the move from the GPU to the CPU has been said.
 	said_fallback: bool,
@@ -120,6 +135,124 @@ pub struct BackendPresenter {
 	/// real window (`LINTEL_SHELL_SIMULATE_DEVICE_LOSS`).
 	loss_on_frame: Option<u64>,
 	drawn_frames: u64,
+	/// The window's own Wayland surface, for its regions and (on the CPU) its ARGB buffers.
+	#[cfg(all(unix, not(target_os = "macos")))]
+	wayland: Option<WaylandSurface>,
+	/// Whether this window can show a transparent margin.
+	alpha: bool,
+}
+
+/// The window's corner radius with a shadow, in logical pixels (UIK-51).
+const WINDOW_RADIUS: f64 = 12.0;
+
+/// One layer of the window shadow, as CSS writes it: offset down, blur, spread and an alpha.
+struct ShadowLayer {
+	down: f64,
+	blur: f32,
+	spread: f64,
+	alpha: u8,
+}
+
+/// libadwaita's window shadow (UIK-202): focused is `0 3px 9px 1px` at .5 and `0 2px 6px 2px` at
+/// .2; unfocused is `0 2px 6px 1px` at .2 and `0 1px 3px 1px` at .1.
+const FOCUSED_SHADOW: [ShadowLayer; 2] = [
+	ShadowLayer {
+		down: 3.0,
+		blur: 9.0,
+		spread: 1.0,
+		alpha: 128,
+	},
+	ShadowLayer {
+		down: 2.0,
+		blur: 6.0,
+		spread: 2.0,
+		alpha: 51,
+	},
+];
+const UNFOCUSED_SHADOW: [ShadowLayer; 2] = [
+	ShadowLayer {
+		down: 2.0,
+		blur: 6.0,
+		spread: 1.0,
+		alpha: 51,
+	},
+	ShadowLayer {
+		down: 1.0,
+		blur: 3.0,
+		spread: 1.0,
+		alpha: 26,
+	},
+];
+/// The 1 px outline around the frame, `rgba(0, 0, 0, .23)`.
+const OUTLINE_ALPHA: u8 = 59;
+
+/// Builds the list a window shows: the app's frame, and with a shadow margin the shadow, the
+/// rounded ground and the outline around it (UIK-202).
+#[derive(Default)]
+struct Composer {
+	/// The shadow images, made once.
+	shadows: ShadowCache,
+	scratch: DisplayList,
+}
+
+impl Composer {
+	/// Fills `self.scratch` for `frame` and says where the list lands in the window.
+	fn compose(&mut self, list: &DisplayList, frame: &FrameInfo, ground: [u8; 3]) -> Target {
+		let scale = frame.scale;
+		let ground = Brush::Solid(Colour::from_rgba8(ground[0], ground[1], ground[2], 255));
+		self.scratch.clear();
+		// Whole physical pixels, so the frame's edges land on the pixel grid at any scale.
+		let margin_px = (frame.margin * scale).round().max(0.0) as u32;
+		let margin = f64::from(margin_px) / scale;
+		let origin = [margin_px as f32, margin_px as f32];
+		let logical_width = f64::from(frame.width) / scale - 2.0 * margin;
+		let logical_height = f64::from(frame.height) / scale - 2.0 * margin;
+		let body = Rect::new(0.0, 0.0, logical_width, logical_height);
+		if margin_px > 0 {
+			// The shadow, the rounded ground, the app's frame clipped to the corners, the outline.
+			let layers = if frame.focused {
+				&FOCUSED_SHADOW
+			} else {
+				&UNFOCUSED_SHADOW
+			};
+			for layer in layers {
+				let spec = ShadowSpec::new(
+					(WINDOW_RADIUS + layer.spread) as f32,
+					layer.blur,
+					Colour::from_rgba8(0, 0, 0, layer.alpha),
+				);
+				self.shadows.draw(
+					&mut self.scratch,
+					body.inflate(layer.spread, layer.spread),
+					spec,
+					Vec2::new(0.0, layer.down),
+				);
+			}
+			let rounded = Shape::rounded(body, WINDOW_RADIUS);
+			self.scratch.fill(rounded.clone(), ground);
+			self.scratch.push_clip(rounded);
+			for item in list.items() {
+				self.scratch.push(item.clone());
+			}
+			self.scratch.pop_clip();
+			self.scratch.stroke(
+				Shape::rounded(body.inflate(0.5, 0.5), WINDOW_RADIUS + 0.5),
+				1.0,
+				Brush::Solid(Colour::from_rgba8(0, 0, 0, OUTLINE_ALPHA)),
+			);
+		} else {
+			self.scratch.fill(body, ground);
+			for item in list.items() {
+				self.scratch.push(item.clone());
+			}
+		}
+		Target {
+			width: frame.width,
+			height: frame.height,
+			scale: scale as f32,
+			origin,
+		}
+	}
 }
 
 impl BackendPresenter {
@@ -138,20 +271,92 @@ impl BackendPresenter {
 			drawing,
 			frames: None,
 			ground,
-			scratch: DisplayList::new(),
+			composer: Composer::default(),
 			said_fallback: false,
 			loss_on_frame: std::env::var("LINTEL_SHELL_SIMULATE_DEVICE_LOSS")
 				.ok()
 				.and_then(|value| value.parse().ok()),
 			drawn_frames: 0,
+			#[cfg(all(unix, not(target_os = "macos")))]
+			wayland: None,
+			alpha: false,
+		};
+		#[cfg(all(unix, not(target_os = "macos")))]
+		{
+			presenter.wayland = WaylandSurface::new(&presenter.window);
+		}
+		let gpu_alpha = presenter
+			.drawing
+			.gpu()
+			.map(|gpu| (gpu.can_show_alpha(), gpu.alpha_mode()));
+		let wayland = presenter.has_wayland();
+		presenter.alpha = match gpu_alpha {
+			Some((can, _)) => can,
+			None => wayland,
 		};
 		presenter.description = format!("{} ({note})", presenter.drawing.backend().describe());
-		if presenter.drawing.gpu().is_none() {
+		if let Some((_, mode)) = gpu_alpha {
+			presenter.description += &format!(", surface alpha {}", mode.unwrap_or("none"));
+		} else if wayland {
+			presenter.description += ", ARGB shared-memory buffers";
+		}
+		if presenter.drawing.gpu().is_none() && !wayland {
 			// The CPU path makes its surface now, so a window system that cannot show it is
 			// reported when the window opens and not at the first frame.
 			presenter.cpu_frames().map_err(|error| error.to_string())?;
 		}
 		Ok(presenter)
+	}
+
+	fn has_wayland(&self) -> bool {
+		#[cfg(all(unix, not(target_os = "macos")))]
+		{
+			self.wayland.is_some()
+		}
+		#[cfg(not(all(unix, not(target_os = "macos"))))]
+		{
+			false
+		}
+	}
+
+	/// Tells the compositor what is opaque and where the window takes input.
+	#[cfg(all(unix, not(target_os = "macos")))]
+	fn set_regions(&self, frame: &FrameInfo) {
+		let Some(wayland) = &self.wayland else {
+			return;
+		};
+		let width = (f64::from(frame.width) / frame.scale).round() as i32;
+		let height = (f64::from(frame.height) / frame.scale).round() as i32;
+		if frame.margin <= 0.0 {
+			wayland.set_regions(&[(0, 0, width, height)], None);
+			return;
+		}
+		let margin = frame.margin.round() as i32;
+		let radius = WINDOW_RADIUS as i32;
+		let (inner_width, inner_height) = (width - 2 * margin, height - 2 * margin);
+		let opaque: [Region; 3] = [
+			(
+				margin + radius,
+				margin,
+				inner_width - 2 * radius,
+				inner_height,
+			),
+			(margin, margin + radius, radius, inner_height - 2 * radius),
+			(
+				margin + inner_width - radius,
+				margin + radius,
+				radius,
+				inner_height - 2 * radius,
+			),
+		];
+		let reach = margin.min(crate::window::RESIZE_OUTSIDE as i32);
+		let input = (
+			margin - reach,
+			margin - reach,
+			inner_width + 2 * reach,
+			inner_height + 2 * reach,
+		);
+		wayland.set_regions(&opaque, Some(input));
 	}
 
 	/// The softbuffer surface, made on first use.
@@ -191,6 +396,12 @@ impl BackendPresenter {
 			.backend()
 			.read_frame()
 			.map_err(|error| PresentError::Failed(error.to_string()))?;
+		#[cfg(all(unix, not(target_os = "macos")))]
+		if let Some(wayland) = self.wayland.as_mut() {
+			return wayland
+				.present(&drawn.rgba, drawn.width, drawn.height)
+				.map_err(PresentError::Failed);
+		}
 		self.cpu_frames()
 			.and_then(|frames| frames.present(&drawn))
 			.map_err(|error| PresentError::Failed(error.to_string()))
@@ -257,7 +468,7 @@ fn release_probe() {
 
 impl Presenter for BackendPresenter {
 	fn can_be_transparent(&self) -> bool {
-		false
+		self.alpha
 	}
 
 	fn describe(&self) -> String {
@@ -268,23 +479,10 @@ impl Presenter for BackendPresenter {
 		if frame.width == 0 || frame.height == 0 {
 			return Err(PresentError::NoArea);
 		}
-		let scale = frame.scale;
-		let logical_width = f64::from(frame.width) / scale;
-		let logical_height = f64::from(frame.height) / scale;
-		self.scratch.clear();
 		let ground = frame.ground.unwrap_or(self.ground);
-		self.scratch.fill(
-			Rect::new(0.0, 0.0, logical_width, logical_height),
-			Brush::Solid(Colour::from_rgba8(ground[0], ground[1], ground[2], 255)),
-		);
-		for item in list.items() {
-			self.scratch.push(item.clone());
-		}
-		let target = Target {
-			width: frame.width,
-			height: frame.height,
-			scale: scale as f32,
-		};
+		let target = self.composer.compose(list, &frame, ground);
+		#[cfg(all(unix, not(target_os = "macos")))]
+		self.set_regions(&frame);
 		self.drawn_frames += 1;
 		if self.loss_on_frame == Some(self.drawn_frames)
 			&& let Some(gpu) = self.drawing.gpu()
@@ -300,7 +498,7 @@ impl Presenter for BackendPresenter {
 		for attempt in 0..2 {
 			self.drawing
 				.backend()
-				.render(&self.scratch, target)
+				.render(&self.composer.scratch, target)
 				.map_err(|error| PresentError::Failed(error.to_string()))?;
 			if self.drawing.gpu().is_none() {
 				self.note_fallback();
@@ -339,6 +537,78 @@ impl BackendPresenter {
 mod tests {
 	use super::*;
 	use lintel_render::choose::GpuProbe;
+
+	fn composed(margin: f64, focused: bool, scale: f64) -> (lintel_render::backend::Frame, Target) {
+		let (frame_width, frame_height) = (200.0, 120.0);
+		let (width, height) = (
+			((frame_width + 2.0 * margin) * scale) as u32,
+			((frame_height + 2.0 * margin) * scale) as u32,
+		);
+		let info = FrameInfo {
+			width,
+			height,
+			scale,
+			margin,
+			focused,
+			ground: None,
+		};
+		let mut app = DisplayList::new();
+		app.fill(
+			Rect::new(0.0, 0.0, frame_width, frame_height),
+			Brush::Solid(Colour::from_rgba8(200, 30, 30, 255)),
+		);
+		let mut composer = Composer::default();
+		let target = composer.compose(&app, &info, [10, 10, 10]);
+		let mut backend = CpuBackend::fast();
+		backend
+			.render(&composer.scratch, target)
+			.expect("the list draws");
+		(backend.read_frame().expect("a frame"), target)
+	}
+
+	fn alpha(frame: &lintel_render::backend::Frame, x: u32, y: u32) -> u8 {
+		frame.rgba[((y * frame.width + x) * 4 + 3) as usize]
+	}
+
+	#[test]
+	fn a_window_with_a_margin_is_transparent_at_its_corners_and_opaque_in_the_frame() {
+		let (frame, target) = composed(24.0, true, 1.0);
+		assert_eq!(target.origin, [24.0, 24.0]);
+		// The window's own corner and the far shadow are clear; the frame's centre is solid; the
+		// frame's rounded corner leaves its outermost pixel to the shadow, not the ground.
+		assert_eq!(alpha(&frame, 0, 0), 0);
+		assert_eq!(alpha(&frame, 124, 84), 255);
+		assert!(alpha(&frame, 24, 24) < 255, "the frame's corner is rounded");
+		// Just below the frame there is shadow: partly opaque, not clear and not solid.
+		let below = alpha(&frame, 124, 24 + 120 + 3);
+		assert!((40..255).contains(&below), "shadow alpha {below}");
+		// And it fades out before the window's edge.
+		assert!(alpha(&frame, 124, 24 + 120 + 22) < below);
+	}
+
+	#[test]
+	fn a_focused_window_casts_a_darker_shadow_than_an_unfocused_one() {
+		let (focused, _) = composed(24.0, true, 1.0);
+		let (unfocused, _) = composed(24.0, false, 1.0);
+		let at = |frame| alpha(frame, 124, 24 + 120 + 4);
+		assert!(at(&focused) > at(&unfocused));
+	}
+
+	#[test]
+	fn with_no_margin_the_frame_fills_the_window_and_nothing_is_clear() {
+		let (frame, target) = composed(0.0, true, 1.0);
+		assert_eq!(target.origin, [0.0, 0.0]);
+		assert_eq!(alpha(&frame, 0, 0), 255);
+		assert_eq!(alpha(&frame, 199, 119), 255);
+	}
+
+	#[test]
+	fn the_margin_is_a_whole_number_of_physical_pixels_at_a_fractional_scale() {
+		let (frame, target) = composed(24.0, true, 1.5);
+		assert_eq!(target.origin, [36.0, 36.0]);
+		assert_eq!(alpha(&frame, 0, 0), 0);
+		assert_eq!(alpha(&frame, 36 + 150, 36 + 90), 255);
+	}
 
 	fn kind_of(drawing: &mut Drawing) -> BackendKind {
 		drawing.backend().kind()
@@ -419,6 +689,7 @@ mod tests {
 					width: 8,
 					height: 8,
 					scale: 1.0,
+					origin: [0.0, 0.0],
 				},
 			)
 			.expect("the CPU draws the frame the lost device could not");
