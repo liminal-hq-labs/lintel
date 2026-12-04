@@ -63,9 +63,9 @@ impl Demo {
 	fn new(style: ControlsStyle) -> Demo {
 		Demo {
 			style,
-			layout: ButtonLayout::default(),
+			layout: style.default_layout(),
 			actions: TitlebarActions::default(),
-			align: if style == ControlsStyle::Win11 {
+			align: if style.is_flush() {
 				TitleAlign::Start
 			} else {
 				TitleAlign::Center
@@ -240,6 +240,40 @@ fn hovering_the_maximise_button_in_each_style() {
 		let mut ui = harness(Demo::new(style), ThemeId::Afterglow);
 		ui.hover_named("Maximise");
 		ui.assert_png(&format!("chrome/{}/hover-maximise", style.name()), 1.0);
+	}
+}
+
+#[test]
+fn pressing_the_close_button_in_each_style() {
+	for style in ControlsStyle::ALL {
+		let mut ui = harness(Demo::new(style), ThemeId::Afterglow);
+		let rest = ui.frame(1.0);
+		let close = ui.rect_named("Close");
+		let (x, y) = ((close.x0 + close.x1) / 2.0, (close.y0 + close.y1) / 2.0);
+		ui.hover(x, y);
+		let hover = ui.frame(1.0);
+		ui.press_pointer(x, y);
+		let pressed = ui.frame(1.0);
+		assert!(
+			pressed != rest && pressed != hover,
+			"{style:?}: pressed shows"
+		);
+		ui.assert_png(&format!("chrome/{}/pressed-close", style.name()), 1.0);
+		ui.release_pointer(x, y);
+	}
+}
+
+#[test]
+fn every_style_in_the_light_and_classic_themes_hovering_the_group() {
+	for style in ControlsStyle::ALL {
+		for (theme, theme_name) in &THEMES[1..] {
+			let mut ui = harness(Demo::new(style), *theme);
+			ui.hover_named("Minimise");
+			ui.assert_png(
+				&format!("chrome/{}/hover-minimise-{theme_name}", style.name()),
+				1.0,
+			);
+		}
 	}
 }
 
@@ -446,6 +480,81 @@ fn the_bar_is_forty_pixels_tall_and_the_buttons_are_the_themes_size() {
 	assert_eq!(close.y0, 0.0);
 	let maximise = ui.rect_named("Maximise");
 	assert_eq!(close.x0, maximise.x1, "no gap");
+}
+
+#[test]
+fn the_cinnamon_buttons_are_mint_y_slots_packed_with_no_gap() {
+	let mut ui = harness(Demo::new(ControlsStyle::Cinnamon), ThemeId::Afterglow);
+	let close = ui.rect_named("Close");
+	assert_eq!((close.width(), close.height()), (32.0, 30.0));
+	let maximise = ui.rect_named("Maximise");
+	assert_eq!(
+		close.x0, maximise.x1,
+		"no gap: the discs are 18 px in 32 px slots"
+	);
+	assert_eq!(560.0 - close.x1, 8.0);
+}
+
+#[test]
+fn the_macos_lights_sit_at_the_start_in_close_minimise_zoom_order_in_a_28_px_bar() {
+	let mut ui = harness(Demo::new(ControlsStyle::MacOs), ThemeId::Afterglow);
+	let close = ui.rect_named("Close");
+	let minimise = ui.rect_named("Minimise");
+	let maximise = ui.rect_named("Maximise");
+	assert!(close.x0 < minimise.x0 && minimise.x0 < maximise.x0);
+	assert_eq!(minimise.x0 - close.x0, 20.0, "12 px lights, 8 px apart");
+	assert_eq!(
+		close.x0 + 4.0,
+		12.0,
+		"the disc starts after the bar's 8 px and the slot's 4"
+	);
+	assert_eq!((close.y0 + close.y1) / 2.0, 14.0, "centred in a 28 px bar");
+	let metrics: lintel_widgets::title_bar::TitleBar<()> =
+		lintel_widgets::title_bar::TitleBar::new().controls_style(ControlsStyle::MacOs);
+	let theme = lintel_tokens::Theme::load(ThemeId::Afterglow).expect("theme");
+	let metrics = metrics.metrics(&theme);
+	assert_eq!(
+		(metrics.height, metrics.start_buttons, metrics.end_buttons),
+		(28.0, 3, 0)
+	);
+}
+
+#[test]
+fn the_macos_glyphs_show_only_while_the_pointer_is_over_the_group() {
+	let mut ui = harness(Demo::new(ControlsStyle::MacOs), ThemeId::Afterglow);
+	ui.assert_png("chrome/macos/lights-rest", 1.0);
+	let rest = ui.frame(1.0);
+	// Over the zoom light: the close light shows its glyph too.
+	ui.hover_named("Maximise");
+	let over = ui.frame(1.0);
+	assert!(over != rest, "the glyphs appear");
+	ui.assert_png("chrome/macos/lights-hover-group", 1.0);
+	ui.leave();
+	assert!(ui.frame(1.0) == rest, "and go when the pointer leaves");
+	// An unfocused window greys the lights, and hovering brings the colour back.
+	ui.window_focus(false);
+	ui.assert_png("chrome/macos/lights-unfocused", 1.0);
+	ui.hover_named("Close");
+	ui.assert_png("chrome/macos/lights-unfocused-hover", 1.0);
+}
+
+#[test]
+fn a_double_click_on_the_macos_bar_zooms_the_window() {
+	let mut ui = harness(Demo::new(ControlsStyle::MacOs), ThemeId::Afterglow);
+	ui.click(300.0, 14.0).click(300.0, 14.0);
+	assert!(commands(&mut ui).contains(&window(WindowAction::ToggleMaximise)));
+}
+
+#[test]
+fn the_buttons_follow_the_style_unless_a_layout_is_given() {
+	let mut app = Demo::new(ControlsStyle::MacOs);
+	app.layout = ButtonLayout::default();
+	let mut ui = harness(app, ThemeId::Afterglow);
+	let close = ui.rect_named("Close");
+	assert!(
+		close.x0 > 300.0,
+		"an explicit layout wins over the style's own"
+	);
 }
 
 // --- Behaviour ------------------------------------------------------------------------------
@@ -745,6 +854,12 @@ fn an_unfocused_window_draws_a_quieter_bar() {
 		ui.window_focus(false);
 		let unfocused = ui.frame(1.0);
 		assert!(focused != unfocused, "{style:?}");
+		if style == ControlsStyle::MacOs {
+			// The lights go grey; they do not fade as layers.
+			ui.window_focus(true);
+			assert!(ui.frame(1.0) == focused, "and come back");
+			continue;
+		}
 		let list = ui.display_list();
 		let layers = list
 			.items()

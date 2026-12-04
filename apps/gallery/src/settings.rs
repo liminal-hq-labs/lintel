@@ -14,6 +14,7 @@
 use lintel_i18n::{Msg, msg};
 use lintel_tokens::ThemeId;
 use lintel_widgets::menu_model::MnemonicMode;
+use lintel_widgets::window_buttons::ControlsStyle;
 
 use crate::pages::Page;
 
@@ -95,6 +96,9 @@ pub struct Settings {
 	pub renderer: Renderer,
 	/// When menu labels underline their marked letters (UIK-194).
 	pub mnemonics: MnemonicMode,
+	/// The window controls' look; `None` is this system's own (UIK-195). Every style can be shown
+	/// on every system.
+	pub controls: Option<ControlsStyle>,
 }
 
 impl Default for Settings {
@@ -105,6 +109,7 @@ impl Default for Settings {
 			scale: None,
 			renderer: Renderer::Auto,
 			mnemonics: MnemonicMode::default(),
+			controls: None,
 		}
 	}
 }
@@ -124,6 +129,10 @@ impl Settings {
 			"--mnemonics".to_string(),
 			self.mnemonics.name().to_string(),
 		];
+		if let Some(style) = self.controls {
+			args.push("--controls".to_string());
+			args.push(style.name().to_string());
+		}
 		if let Some(scale) = self.scale {
 			args.push("--scale".to_string());
 			args.push(scale.to_string());
@@ -161,6 +170,7 @@ Usage: lintel-gallery [options]
   --locale TAG      en-CA, en-XA, ar-XB or ar
   --scale PERCENT   100, 150 or 200 (X11 only)
   --renderer NAME   auto, cpu or gpu
+  --controls NAME   gnome, kde, cinnamon, win11, win10 or macos (any, on any system)
   --mnemonics MODE  on-alt (underline marked letters after Alt) or always
   --version         print the version
   --help            print this text
@@ -209,6 +219,12 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
 				options.settings.renderer = Renderer::from_name(&value)
 					.ok_or_else(|| format!("no renderer called {value}"))?;
 			}
+			"--controls" => {
+				options.settings.controls = Some(
+					ControlsStyle::from_name(&value)
+						.ok_or_else(|| format!("no window controls called {value}"))?,
+				);
+			}
 			"--mnemonics" => {
 				options.settings.mnemonics = MnemonicMode::from_name(&value)
 					.ok_or_else(|| format!("{value} is not on-alt or always"))?;
@@ -253,6 +269,8 @@ mod tests {
 			"cpu",
 			"--mnemonics",
 			"always",
+			"--controls",
+			"macos",
 		]) else {
 			panic!("the arguments parse");
 		};
@@ -262,6 +280,7 @@ mod tests {
 		assert_eq!(options.settings.scale, Some(200));
 		assert_eq!(options.settings.renderer, Renderer::Cpu);
 		assert_eq!(options.settings.mnemonics, MnemonicMode::Always);
+		assert_eq!(options.settings.controls, Some(ControlsStyle::MacOs));
 	}
 
 	#[test]
@@ -272,6 +291,7 @@ mod tests {
 			scale: Some(150),
 			renderer: Renderer::Gpu,
 			mnemonics: MnemonicMode::Always,
+			controls: Some(ControlsStyle::Win10),
 		};
 		let command = parse(settings.args(Page::Toasts)).expect("parses");
 		assert_eq!(
@@ -291,6 +311,7 @@ mod tests {
 		assert!(parsed(&["--scale", "175"]).is_err());
 		assert!(parsed(&["--scale"]).is_err());
 		assert!(parsed(&["--mnemonics", "sometimes"]).is_err());
+		assert!(parsed(&["--controls", "beos"]).is_err());
 		assert!(parsed(&["--what", "1"]).is_err());
 	}
 

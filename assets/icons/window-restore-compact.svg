@@ -1,0 +1,10 @@
+<!--
+  The restore control as Cinnamon draws it: two 6 px squares, one behind the other, on a 16 px grid.
+
+  (c) Copyright 2026 Liminal HQ, Scott Morris
+  SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="butt" stroke-linejoin="miter">
+	<path d="M4.5 6.5h5v5h-5z"/>
+	<path d="M6.5 6.5v-2h5v5h-2"/>
+</svg>

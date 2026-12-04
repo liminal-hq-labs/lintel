@@ -1,0 +1,10 @@
+<!--
+  The zoom glyph of the macOS traffic light: two triangles pointing to opposite corners, on a 16 px grid.
+
+  (c) Copyright 2026 Liminal HQ, Scott Morris
+  SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" stroke="none">
+	<path d="M6.3 5.2h4.5v4.5z"/>
+	<path d="M9.7 10.8H5.2V6.3z"/>
+</svg>

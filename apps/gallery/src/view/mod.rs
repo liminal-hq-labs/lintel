@@ -77,11 +77,12 @@ impl Gallery {
 		if self.page == Page::Menus {
 			menus = menus.with_context_menu(self.context_menu());
 		}
+		let style = self.controls_style();
 		let title = TitleBar::new()
 			.title(t(msg::GALLERY_TITLE))
 			.subtitle(t(self.page.title()))
-			.controls_style(self.style)
-			.title_align(if self.style == ControlsStyle::Win11 {
+			.controls_style(style)
+			.title_align(if style.is_flush() {
 				TitleAlign::Start
 			} else {
 				TitleAlign::Center
@@ -103,7 +104,7 @@ impl Gallery {
 					.style("ui-sm")
 					.tone(LabelTone::Muted),
 			)
-			.rounded(self.style.rounds_corners());
+			.rounded(style.rounds_corners());
 		let mut top: Vec<Element<Msg>> = vec![title.into(), menus.bar()];
 		let page = scroll_view(t(self.page.title()), self.page_content(&menus))
 			.grow(1.0)
@@ -218,6 +219,22 @@ impl Gallery {
 				.into()
 			})
 			.collect();
+		let mut controls: Vec<MenuEntry<Msg>> = vec![
+			MenuItem::radio(
+				t(msg::GALLERY_CONTROLS_SYSTEM),
+				settings.controls.is_none(),
+				Msg::Controls(None),
+			)
+			.into(),
+		];
+		controls.extend(ControlsStyle::ALL.into_iter().map(|style| {
+			MenuItem::radio(
+				t(chrome::style_name(style)),
+				settings.controls == Some(style),
+				Msg::Controls(Some(style)),
+			)
+			.into()
+		}));
 		let file = Menu::new(
 			t(msg::MENUS_FILE),
 			[MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit).into()],
@@ -229,6 +246,7 @@ impl Gallery {
 				Menu::new(t(msg::GALLERY_MENU_LANGUAGE), locales).into(),
 				Menu::new(t(msg::GALLERY_MENU_SCALE), scales).into(),
 				Menu::new(t(msg::GALLERY_MENU_RENDERER), renderers).into(),
+				Menu::new(t(msg::GALLERY_MENU_CONTROLS), controls).into(),
 				Menu::new(t(msg::GALLERY_MENU_MNEMONICS), mnemonics).into(),
 			],
 		);

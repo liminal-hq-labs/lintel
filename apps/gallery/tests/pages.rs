@@ -29,7 +29,7 @@ const WIDTH: f64 = 880.0;
 /// it. The binary's window is 600 high and scrolls.
 fn tall(page: Page) -> f64 {
 	match page {
-		Page::Chrome => 680.0,
+		Page::Chrome => 900.0,
 		Page::Forms => 1210.0,
 		Page::Menus => 620.0,
 		Page::Lists => 1240.0,
@@ -261,6 +261,29 @@ fn the_underlined_letters_switch_changes_the_setting_in_place() {
 		ui.take_commands().is_empty(),
 		"it changes in place: no new window"
 	);
+}
+
+#[test]
+fn every_window_controls_style_can_be_chosen_on_any_system_and_draws_in_the_window() {
+	use lintel_widgets::window_buttons::ControlsStyle;
+	for style in ControlsStyle::ALL {
+		let mut ui = shown(Page::Forms, ThemeId::Afterglow, "en-CA", 460.0);
+		assert_eq!(ui.app().controls_style(), ControlsStyle::Gnome);
+		ui.click_named("View");
+		ui.hover_named("Window control style");
+		let label = match style {
+			ControlsStyle::Gnome => "GNOME",
+			ControlsStyle::Kde => "KDE Plasma",
+			ControlsStyle::Cinnamon => "Cinnamon",
+			ControlsStyle::Win11 => "Windows 11",
+			ControlsStyle::Win10 => "Windows 10",
+			ControlsStyle::MacOs => "macOS",
+		};
+		ui.click_named(label);
+		assert_eq!(ui.app().controls_style(), style);
+		assert!(ui.take_commands().is_empty(), "in place: no new window");
+		ui.assert_png(&format!("gallery/controls-{}", style.name()), 1.0);
+	}
 }
 
 #[test]

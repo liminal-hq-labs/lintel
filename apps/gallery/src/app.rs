@@ -140,6 +140,8 @@ pub enum Msg {
 	Menu(MenuEvent),
 	/// Start again with other settings.
 	Relaunch(Settings),
+	/// Show the window controls in this style (`None` is the system's own).
+	Controls(Option<ControlsStyle>),
 	/// Show the marked letters of menu labels in this way.
 	Mnemonics(MnemonicMode),
 	/// Close the window.
@@ -293,6 +295,11 @@ impl Gallery {
 		self.page
 	}
 
+	/// The window controls in force: the setting, or this system's own.
+	pub fn controls_style(&self) -> ControlsStyle {
+		self.settings.controls.unwrap_or(self.style)
+	}
+
 	/// The settings in force.
 	pub fn settings(&self) -> &Settings {
 		&self.settings
@@ -385,6 +392,7 @@ impl App for Gallery {
 				self.settings = settings;
 				return Task::command(Command::Quit);
 			}
+			Msg::Controls(style) => self.settings.controls = style,
 			Msg::Mnemonics(mode) => self.settings.mnemonics = mode,
 			Msg::Quit => return Task::command(Command::Quit),
 			Msg::Picked(picked) => {

@@ -664,6 +664,18 @@
 # translator: Name of the window controls style used by Windows 11.
 "gallery.style.win11" = "Windows 11"
 
+# translator: Name of the window controls style used by Windows 10.
+"gallery.style.win10" = "Windows 10"
+
+# translator: Name of the window controls style used by macOS, the red, yellow and green lights on the left. A product name.
+"gallery.style.macos" = "macOS"
+
+# translator: Name of a submenu that lists how the window's minimise, maximise and close buttons look.
+"gallery.menu.controls" = "Window control style"
+
+# translator: A menu item that uses the window controls of the desktop the app runs on.
+"gallery.controls.system" = "This system's own"
+
 # translator: Heading above the title bar samples.
 "gallery.chrome.bars" = "Title bars"
 
