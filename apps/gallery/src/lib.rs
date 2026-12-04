@@ -10,6 +10,7 @@
 //! [`Gallery`] is an ordinary core [`App`](lintel_core::app::App), so the goldens drive it in the
 //! test harness and the binary runs it on the shell. `docs/gallery.md` says what each page shows.
 
+pub mod about;
 pub mod app;
 pub mod pages;
 pub mod settings;

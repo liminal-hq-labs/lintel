@@ -8,19 +8,25 @@
 //! messages the menus send, so a label or a state cannot differ between them.
 
 use lintel_core::element::Element;
-use lintel_i18n::{msg, t};
+use lintel_i18n::{UiText, msg, t};
 use lintel_tokens::ThemeId;
 use lintel_widgets::menu_model::MnemonicMode;
 use lintel_widgets::ribbon::{
 	Ribbon, RibbonGroup, RibbonIcon, RibbonItem, RibbonModel, RibbonState, RibbonTab,
 	classic_toolbar,
 };
+use lintel_widgets::shortcuts::Shortcut;
 use lintel_widgets::window_buttons::ControlsStyle;
 
 use super::chrome::style_name;
 use crate::app::{DialogKind, Gallery, Msg};
 use crate::pages::Page;
 use crate::settings::{CommandsRow, Renderer, theme_label};
+
+/// A shortcut as the tooltip's chip spells it.
+fn shortcut_text(shortcut: &Shortcut) -> UiText {
+	UiText::data(shortcut.label())
+}
 
 /// The id of the button that shows `page`.
 const fn page_id(page: Page) -> &'static str {
@@ -132,19 +138,24 @@ impl Gallery {
 				t(msg::GALLERY_RIBBON_MENU_BAR),
 				RibbonIcon::MenuBar,
 			)
-			.toggle(self.settings.menu_bar),
+			.toggle(self.settings.menu_bar)
+			.describe(t(msg::GALLERY_RIBBON_TIP_MENU_BAR))
+			.shortcut(shortcut_text(&Shortcut::ctrl('m').with_shift())),
 			RibbonItem::new(
 				"title-bar",
 				t(msg::GALLERY_RIBBON_TITLE_BAR),
 				RibbonIcon::TitleBar,
 			)
-			.toggle(self.settings.title_bar),
+			.toggle(self.settings.title_bar)
+			.describe(t(msg::GALLERY_RIBBON_TIP_TITLE_BAR))
+			.shortcut(shortcut_text(&Shortcut::ctrl('t').with_shift())),
 			RibbonItem::new(
 				"letters",
 				t(msg::GALLERY_RIBBON_LETTERS),
 				RibbonIcon::Letter,
 			)
-			.toggle(self.settings.mnemonics == MnemonicMode::Always),
+			.toggle(self.settings.mnemonics == MnemonicMode::Always)
+			.describe(t(msg::GALLERY_RIBBON_TIP_LETTERS)),
 		]
 	}
 
@@ -160,6 +171,7 @@ impl Gallery {
 				RibbonItem::new(row_id(row), t(row.label()), icon(row))
 					.small()
 					.toggle(self.settings.commands == row)
+					.describe(t(msg::GALLERY_RIBBON_TIP_COMMANDS))
 			})
 			.collect()
 	}
@@ -183,6 +195,9 @@ impl Gallery {
 					RibbonItem::new(page_id(page), t(page.title()), RibbonIcon::Page)
 						.small()
 						.toggle(self.page == page)
+						.describe(
+							t(msg::GALLERY_RIBBON_TIP_PAGE).arg("page", t(page.title()).resolve()),
+						)
 				}),
 			)],
 		);
@@ -192,6 +207,10 @@ impl Gallery {
 				RibbonItem::new(theme_id(theme), t(theme_label(theme)), RibbonIcon::Theme)
 					.small()
 					.toggle(self.settings.theme == theme)
+					.describe(
+						t(msg::GALLERY_RIBBON_TIP_THEME)
+							.arg("theme", t(theme_label(theme)).resolve()),
+					)
 			}),
 		);
 		let mut styles = vec![
@@ -201,12 +220,20 @@ impl Gallery {
 				RibbonIcon::Window,
 			)
 			.small()
-			.toggle(self.settings.controls.is_none()),
+			.toggle(self.settings.controls.is_none())
+			.describe(
+				t(msg::GALLERY_RIBBON_TIP_CONTROLS)
+					.arg("style", t(msg::GALLERY_RIBBON_SYSTEM).resolve()),
+			),
 		];
 		styles.extend(ControlsStyle::ALL.into_iter().map(|style| {
 			RibbonItem::new(controls_id(style), t(style_name(style)), RibbonIcon::Window)
 				.small()
 				.toggle(self.settings.controls == Some(style))
+				.describe(
+					t(msg::GALLERY_RIBBON_TIP_CONTROLS)
+						.arg("style", t(style_name(style)).resolve()),
+				)
 		}));
 		let renderers = RibbonGroup::new(
 			t(msg::GALLERY_RIBBON_GROUP_RENDERER),
@@ -218,6 +245,10 @@ impl Gallery {
 				)
 				.small()
 				.toggle(self.settings.renderer == renderer)
+				.describe(
+					t(msg::GALLERY_RIBBON_TIP_RENDERER)
+						.arg("renderer", t(renderer.label()).resolve()),
+				)
 			}),
 		)
 		.expert();
@@ -236,8 +267,11 @@ impl Gallery {
 			[RibbonGroup::new(
 				t(msg::GALLERY_RIBBON_GROUP_ABOUT),
 				[
-					RibbonItem::new("about", t(msg::GALLERY_RIBBON_ABOUT), RibbonIcon::Help),
-					RibbonItem::new("quit", t(msg::GALLERY_RIBBON_QUIT), RibbonIcon::Quit),
+					RibbonItem::new("about", t(msg::GALLERY_RIBBON_ABOUT), RibbonIcon::Help)
+						.describe(t(msg::GALLERY_RIBBON_TIP_ABOUT)),
+					RibbonItem::new("quit", t(msg::GALLERY_RIBBON_QUIT), RibbonIcon::Quit)
+						.describe(t(msg::GALLERY_RIBBON_TIP_QUIT))
+						.shortcut(shortcut_text(&Shortcut::ctrl('q'))),
 				],
 			)],
 		);
@@ -246,11 +280,12 @@ impl Gallery {
 			t(msg::GALLERY_RIBBON_TAB_FORMS),
 			[RibbonGroup::new(
 				t(msg::GALLERY_RIBBON_GROUP_FORMS),
-				[RibbonItem::new(
-					"reset",
-					t(msg::GALLERY_RIBBON_RESET),
-					RibbonIcon::Undo,
-				)],
+				[
+					RibbonItem::new("reset", t(msg::GALLERY_RIBBON_RESET), RibbonIcon::Undo)
+						.describe(t(msg::GALLERY_RIBBON_TIP_RESET))
+						.enabled(!self.name.is_empty())
+						.reason(t(msg::GALLERY_RIBBON_TIP_RESET_REASON)),
+				],
 			)],
 		)
 		.contextual();
@@ -262,6 +297,7 @@ impl Gallery {
 	/// The ribbon's state with the contextual tab listed while the forms page shows.
 	pub(crate) fn ribbon_state(&self) -> RibbonState {
 		let mut state = self.ribbon.clone();
+		state.width = (self.width > 0.0).then_some(self.width);
 		if self.page == Page::Forms {
 			state.contextual = vec!["forms"];
 		}

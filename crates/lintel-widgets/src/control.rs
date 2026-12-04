@@ -65,3 +65,34 @@ pub(crate) fn outline(theme: &Theme, interaction: Interaction, invalid: bool) ->
 pub(crate) fn indicator(theme: &Theme) -> f64 {
 	f64::from(theme.font_size.lg)
 }
+
+/// Paints a floating panel (a tooltip, a drop-down, the folded ribbon's panel): the panel shadow
+/// as three growing faint rounded rectangles, the menu fill and a hairline border.
+pub(crate) fn paint_float(cx: &mut PaintCx<'_>, rect: lintel_core::geometry::Rect, radius: f64) {
+	use lintel_scene::Shape;
+	let shadow = cx.theme().shadow.panel;
+	for step in 1..=3_u32 {
+		let grow = f64::from(step) * (f64::from(shadow.blur.max(6.0)) / 6.0);
+		let shape = Shape::rounded(
+			lintel_core::geometry::Rect::new(
+				rect.x0 - grow + f64::from(shadow.offset_x),
+				rect.y0 - grow + f64::from(shadow.offset_y),
+				rect.x1 + grow + f64::from(shadow.offset_x),
+				rect.y1 + grow + f64::from(shadow.offset_y),
+			),
+			radius + grow,
+		);
+		cx.fill(shape, shadow.colour.with_opacity(0.12 / step as f32));
+	}
+	let fill = cx.theme().chrome.bg_menu;
+	cx.fill(Shape::rounded(rect, radius), fill);
+	let border = cx.theme().border.default;
+	cx.stroke(
+		Shape::rounded(
+			rect.inflate(-HAIRLINE / 2.0, -HAIRLINE / 2.0),
+			radius - HAIRLINE / 2.0,
+		),
+		HAIRLINE,
+		border,
+	);
+}

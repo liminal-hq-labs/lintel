@@ -118,6 +118,9 @@ impl Metrics {
 /// The side of the app mark in the app menu's header, in logical pixels.
 const MARK_SIDE: f64 = 24.0;
 
+/// How tall a lockup is drawn in the header.
+const LOCKUP_HEIGHT: f64 = 22.0;
+
 /// The master's grid: `assets/icon.svg` is drawn on 32 units.
 const MARK_GRID: f64 = 32.0;
 
@@ -136,7 +139,7 @@ impl Metrics {
 	fn header_style(&self, mark: AppMark) -> TextStyle {
 		let (grow, family) = match mark {
 			AppMark::Icon(_) => (1.08, self.style.family),
-			AppMark::Wordmark => (1.5, TextFamily::Heading),
+			AppMark::Wordmark(_) => (1.5, TextFamily::Heading),
 		};
 		TextStyle {
 			size: self.style.size * grow,
@@ -224,10 +227,14 @@ fn measure_panel<Msg>(
 			MenuEntry::Header(header) => {
 				height += metrics.height_of(entry);
 				let style = metrics.header_style(header.mark);
-				let name = text_width(&header.name.resolve(), &style);
-				let mark = match header.mark {
-					AppMark::Icon(_) => MARK_SIDE + metrics.pad_y * 2.0,
-					AppMark::Wordmark => 0.0,
+				let (mark, name) = match header.mark {
+					AppMark::Icon(_) => (
+						MARK_SIDE + metrics.pad_y * 2.0,
+						text_width(&header.name.resolve(), &style),
+					),
+					AppMark::Wordmark(master) => {
+						(0.0, crate::lockup::width_at(master, LOCKUP_HEIGHT))
+					}
 				};
 				label_width = label_width.max(mark + name);
 			}
@@ -529,10 +536,25 @@ fn paint_panel<Msg: Clone + 'static>(
 	}
 }
 
-/// The app's mark and name at the head of the app menu. The mark is the one place a wordmark
-/// would replace the text: see [`AppMark::Wordmark`].
+/// The app's mark and name at the head of the app menu: an icon and the name in type, or a
+/// lockup that is both ([`AppMark::Wordmark`]).
 fn paint_header(cx: &mut PaintCx<'_>, header: &MenuHeader, row: &Row, metrics: &Metrics) {
 	let rtl = cx.is_rtl();
+	if let AppMark::Wordmark(master) = header.mark {
+		let width = crate::lockup::width_at(master, LOCKUP_HEIGHT);
+		let slot = from_start(row.rect, metrics.pad_x, width, rtl);
+		let top = (row.rect.y0 + row.rect.y1) / 2.0 - LOCKUP_HEIGHT / 2.0;
+		let (accent, ink) = (cx.theme().chrome.accent, cx.theme().text.primary);
+		crate::lockup::paint(
+			cx,
+			master,
+			lintel_core::geometry::Point::new(slot.x0, top),
+			LOCKUP_HEIGHT,
+			accent,
+			ink,
+		);
+		return;
+	}
 	let style = metrics.header_style(header.mark);
 	let mut offset = metrics.pad_x;
 	if let AppMark::Icon(master) = header.mark {

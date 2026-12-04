@@ -1,0 +1,13 @@
+<!--
+  The Lintel lockup: the mark (a beam on two posts) and the name in geometric lowercase. The app
+  menu's header and the About window draw it; the first path is the mark, the second the lettering.
+  The mark is the icon on a 100 unit grid at 3.5 times its own, the letters have a 13 unit stem and a
+  36 unit x-height. A master: rasters are rendered down from it by script.
+
+  (c) Copyright 2026 Liminal HQ, Scott Morris
+  SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="385" height="100" viewBox="0 0 385 100" fill="currentColor">
+	<path d="M0 17.5H91V38.5H0ZM10.5 45.5H28V98H10.5ZM63 45.5H80.5V98H63Z"/>
+	<path d="M117 0H130V98H117ZM145 36H158V98H145ZM151.5 3A7.5 7.5 0 0 1 151.5 18A7.5 7.5 0 0 1 151.5 3ZM173 36H186V98H173ZM173 63A27 27 0 0 1 227 63V98H214V63A14 14 0 0 0 186 63ZM251 12H264V98H251ZM242 36H278V49H242ZM346.4 89.8A32 32 0 1 1 357 66L344 66A19 19 0 1 0 337.7 80.1ZM306 59.5H356.3V72.5H306ZM372 0H385V98H372Z"/>
+</svg>

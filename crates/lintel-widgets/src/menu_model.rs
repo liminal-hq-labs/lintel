@@ -121,10 +121,10 @@ pub enum AppMark {
 	/// An icon, from the paths of an SVG master (`assets/icon.svg`), filled in the accent colour.
 	/// The master is on a 32 px grid.
 	Icon(&'static str),
-	/// The name alone, set large in the heading face. This is the seam for a wordmark (Planboard's
-	/// header has one): a drawn mark of the name replaces the text here, and nothing else in the
-	/// menu changes.
-	Wordmark,
+	/// A lockup, the mark and the name drawn from one SVG master (`assets/wordmark.svg`) 22 px
+	/// tall: Planboard's header. The mark takes the accent and the lettering the text colour. The
+	/// header's name stays its accessible name and is not drawn.
+	Wordmark(&'static str),
 }
 
 /// The app's mark and name, shown at the head of the app menu (`MenuEntry::Header`).

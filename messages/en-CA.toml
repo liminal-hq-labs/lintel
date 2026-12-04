@@ -856,6 +856,24 @@
 # translator: Accessible name of the ribbon, a bar of commands in tabs under the window's title bar.
 "ribbon.label" = "Ribbon"
 
+# translator: Accessible name of the Easy and Expert switch at the end of the ribbon's tab row, a question the two options answer.
+"ribbon.mode.label" = "How do you like to work?"
+
+# translator: Tooltip and accessible name of the chevron at the end of the ribbon's tab row that folds the ribbon down to its tabs.
+"ribbon.fold" = "Fold the ribbon to its tabs"
+
+# translator: Tooltip and accessible name of the chevron at the end of a folded ribbon's tab row that opens it again.
+"ribbon.unfold" = "Open the ribbon"
+
+# translator: A text button on the panel a folded ribbon floats over the page. It keeps the ribbon open.
+"ribbon.pin" = "Pin"
+
+# translator: Tooltip of the Pin button on a folded ribbon's floating panel.
+"ribbon.pin.tip" = "Keep the ribbon open"
+
+# translator: A ribbon button, shown when the window is too narrow for every group. It opens the groups that did not fit.
+"ribbon.more" = "More"
+
 # translator: Accessible name of the classic toolbar, one row of command buttons.
 "ribbon.classic.label" = "Toolbar"
 
@@ -897,6 +915,42 @@
 
 # translator: Name of a ribbon tab that appears only while the form controls page is open, to show a contextual tab.
 "gallery.ribbon.tab.forms" = "Form tools"
+
+# translator: Tooltip description of the ribbon button that shows or hides the menu bar.
+"gallery.ribbon.tip.menu_bar" = "Show or hide the menu bar."
+
+# translator: Tooltip description of the ribbon button that shows or hides the title bar.
+"gallery.ribbon.tip.title_bar" = "Show or hide the title bar."
+
+# translator: Tooltip description of the ribbon button that underlines the marked letters of menu names all the time.
+"gallery.ribbon.tip.letters" = "Underline the marked letters in menu names all the time, not only while Alt is held."
+
+# translator: Tooltip description of a ribbon button that chooses what sits below the menu bar.
+"gallery.ribbon.tip.commands" = "Choose what sits below the menu bar."
+
+# translator: Tooltip description of a ribbon button that shows a gallery page. {page} is the page's name.
+"gallery.ribbon.tip.page" = "Go to the {page} page."
+
+# translator: Tooltip description of a ribbon button that switches the theme. {theme} is the theme's name.
+"gallery.ribbon.tip.theme" = "Use the {theme} theme. The gallery starts again."
+
+# translator: Tooltip description of a ribbon button that changes the window controls. {style} is the style's name.
+"gallery.ribbon.tip.controls" = "Draw the window controls in the {style} style."
+
+# translator: Tooltip description of a ribbon button that switches the renderer. {renderer} is the renderer's name.
+"gallery.ribbon.tip.renderer" = "Draw with the {renderer} renderer. The gallery starts again."
+
+# translator: Tooltip description of the ribbon button that opens the About window.
+"gallery.ribbon.tip.about" = "Show the version, credits and licence."
+
+# translator: Tooltip description of the ribbon button that closes the gallery.
+"gallery.ribbon.tip.quit" = "Close the gallery."
+
+# translator: Tooltip description of the ribbon button that clears the form samples.
+"gallery.ribbon.tip.reset" = "Clear the form samples."
+
+# translator: Tooltip reason shown while the Reset form button is off.
+"gallery.ribbon.tip.reset_reason" = "Type a name in the form first."
 
 # translator: Label under a group of ribbon buttons that show or hide parts of the window.
 "gallery.ribbon.group.window" = "Window"
@@ -961,6 +1015,9 @@
 # translator: Caption above the collapsed ribbon sample.
 "gallery.ribbon.caption.collapsed" = "Collapsed (tabs only; a click drops the panel)"
 
+# translator: Caption above the sample of a ribbon in a window too narrow for its groups, which shrink to fit.
+"gallery.ribbon.caption.fit" = "Fitted to a narrow window (groups lose labels, fold, then move under More)"
+
 # translator: Caption above the classic toolbar sample.
 "gallery.ribbon.caption.classic" = "Classic toolbar"
 
@@ -984,3 +1041,99 @@
 
 # translator: A button that opens the window menu.
 "gallery.menus.system.open" = "Open the window menu"
+
+# translator: Accessible name of the row of choices that switches the About window between its panes.
+"about.panes" = "About sections"
+
+# translator: The first pane of the About window, with a summary and the build's facts.
+"about.pane.about" = "About"
+
+# translator: The About window's pane that lists who made the app and what it is built on.
+"about.pane.credits" = "Credits"
+
+# translator: The About window's pane with the licence the app is released under.
+"about.pane.licence" = "Licence"
+
+# translator: The About window's pane that lists the libraries the app uses and their licences.
+"about.pane.third_party" = "Third-party"
+
+# translator: Accessible name of the version chip in the About window. Pressing it copies the version and build details.
+"about.copy" = "Copy version details"
+
+# translator: What the version chip says for a moment after it copied the details.
+"about.copied" = "Copied"
+
+# translator: Announced to screen readers when the About window's version chip has copied the details.
+"about.copied.announcement" = "Version details copied."
+
+# translator: Title of the gallery's About window.
+"gallery.about.title" = "About Lintel"
+
+# translator: The name of the toolkit, set large in its About window.
+"gallery.about.name" = "Lintel"
+
+# translator: One line under the toolkit's name in its About window.
+"gallery.about.tagline" = "Themeable interfaces from one Rust toolkit."
+
+# translator: The paragraph on the About pane of the gallery's About window.
+"gallery.about.summary" = "Lintel is a native Rust toolkit for small desktop apps in the Liminal HQ style: one display list drawn by two renderers, the shared window chrome and a screen reader tree, on Linux and Windows."
+
+# translator: Name of a fact on the About pane: the version of the app.
+"gallery.about.fact.version" = "Version"
+
+# translator: Name of a fact on the About pane: whether this is a debug or release build.
+"gallery.about.fact.build" = "Build"
+
+# translator: Name of a fact on the About pane: which renderer draws the window.
+"gallery.about.fact.renderer" = "Renderer"
+
+# translator: Name of a fact on the About pane: the operating system and processor.
+"gallery.about.fact.platform" = "Platform"
+
+# translator: A role on the Credits pane: who designed the toolkit's look.
+"gallery.about.role.design" = "Design"
+
+# translator: A role on the Credits pane: who wrote the code.
+"gallery.about.role.code" = "Code"
+
+# translator: A role on the Credits pane: the typefaces the toolkit bundles.
+"gallery.about.role.fonts" = "Fonts"
+
+# translator: A role on the Credits pane: the libraries that draw and lay out the windows.
+"gallery.about.role.rendering" = "Drawing and layout"
+
+# translator: A role on the Credits pane: the library that describes the windows to screen readers.
+"gallery.about.role.accessibility" = "Screen readers"
+
+# translator: A credited name on the Credits pane: the organization. A proper name; do not translate.
+"gallery.about.credit.design" = "Liminal HQ"
+
+# translator: A credited name on the Credits pane: the author and the AI assistant that wrote code with them. Proper names; do not translate.
+"gallery.about.credit.code" = "Scott Morris and Claude"
+
+# translator: The credited typefaces on the Credits pane. Proper names; do not translate.
+"gallery.about.credit.fonts" = "Inter, Space Grotesk, JetBrains Mono"
+
+# translator: The credited libraries that draw and lay out the windows on the Credits pane. Proper names; do not translate.
+"gallery.about.credit.rendering" = "vello, parley, taffy"
+
+# translator: The credited library for screen readers on the Credits pane. A proper name; do not translate.
+"gallery.about.credit.accessibility" = "AccessKit"
+
+# translator: The paragraph on the Licence pane of the gallery's About window.
+"gallery.about.licence" = "Licensed under Apache-2.0 or MIT, at your option."
+
+# translator: A line on the Licence pane about the typefaces the toolkit bundles.
+"gallery.about.licence.fonts" = "Inter, Space Grotesk, JetBrains Mono and Noto Sans Arabic are bundled under the SIL Open Font Licence 1.1."
+
+# translator: A link at the foot of the About window to the toolkit's source code.
+"gallery.about.link.source" = "Source"
+
+# translator: A link at the foot of the About window to the rules for Liminal HQ's experiments.
+"gallery.about.link.charter" = "Labs charter"
+
+# translator: A link at the foot of the About window to the Liminal HQ organization's page.
+"gallery.about.link.home" = "Liminal HQ"
+
+# translator: The footer line of the About window, with the copyright holders.
+"gallery.about.footer" = "© 2026 Liminal HQ, Scott Morris"
