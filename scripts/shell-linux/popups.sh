@@ -166,8 +166,8 @@ run() {
 	sleep 5
 	shot "$tag-06-submenu"
 	check "$tag: the View menu is popup 0 and its Theme submenu is popup 1" "$([ -n "$(grep 'popup 1 opened' "$err" | tail -1)" ] && echo yes || echo no)"
-	local sx sy sw sh
-	read -r sx sy sw sh <<<"$(grep 'popup 1 opened' "$err" | tail -1 | sed -n 's/.*opened at \([-0-9]*\),\([-0-9]*\) (asked.*), \([0-9]*\)x\([0-9]*\)$/\1 \2 \3 \4/p')"
+	local sx sy sw
+	read -r sx sy sw _ <<<"$(grep 'popup 1 opened' "$err" | tail -1 | sed -n 's/.*opened at \([-0-9]*\),\([-0-9]*\) (asked.*), \([0-9]*\)x\([0-9]*\)$/\1 \2 \3 \4/p')"
 	local ux uy
 	ux=$(python3 -c "print(round($x0 + ($sx + $sw / 2) * $s))")
 	uy=$(python3 -c "print(round($y0 + ($sy + 20) * $s))")
