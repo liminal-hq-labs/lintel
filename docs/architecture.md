@@ -48,7 +48,7 @@ If the GPU device is lost at run time, Lintel switches to the CPU backend, redra
 
 ## Popups and windows
 
-Menus, dropdowns, tooltips and toasts draw inside the window, clipped to it, because winit has no `xdg_popup`. Dialogs are child windows: parented, centred and modal by disabling the parent.
+Menus, dropdowns, tooltips and toasts draw inside the window, clipped to it, where the shell shows no popups (tests, goldens, the web). Menus are popup surfaces of their own, which can reach beyond the window, where it does (UIK-210 to UIK-214, [popups.md](popups.md)). Dialogs are child windows: parented, centred and modal by disabling the parent.
 
 ## The shell seam
 

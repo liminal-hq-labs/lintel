@@ -37,7 +37,7 @@ menus.host(page)  // the window root; page holds menus.bar() and menus.app_butto
 - The layer has the keyboard focus while a menu is open. Arrows, Home and End move over selectable entries (separators and disabled entries are skipped) and wrap; Right opens a submenu and Left or Escape closes it (swapped in right-to-left locales); Enter or Space chooses; a letter is a mnemonic first and a type-ahead prefix otherwise; Tab, a click outside and a second lone Alt close.
 - On the bar, Left and Right change menu, hovering another title switches to it, and hovering a submenu opens it.
 - Shortcuts run when the focused widget and its ancestors leave a key alone. A disabled item's shortcut does nothing; `Shortcuts::duplicates` finds a key bound twice.
-- Panels are pulled back inside the window. A menu taller than the window is not scrolled.
+- Panels are pulled back inside the window, when they are drawn there. Where the shell has popup surfaces, each panel is a popup of its own and the compositor keeps it on the screen instead ([popups.md](popups.md)). A menu taller than the window is not scrolled.
 
 ## Tests
 
