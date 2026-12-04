@@ -234,7 +234,10 @@ impl Gallery {
 		WindowMenu::new(
 			WindowMenuOptions {
 				always_on_top: self.always_on_top,
-				can_show_system_menu: !self.scale_switch,
+				// Windows has its own system menu; GNOME and KDE show theirs for `show_window_menu`.
+				can_show_system_menu: cfg!(any(windows, target_os = "linux")),
+				// The system menu's Size is `SC_SIZE` on Windows; nothing starts it on Linux.
+				can_size: cfg!(windows),
 				..WindowMenuOptions::default()
 			},
 			at,
