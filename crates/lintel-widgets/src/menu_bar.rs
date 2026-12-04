@@ -19,7 +19,7 @@ use lintel_scene::Shape;
 use lintel_tokens::Theme;
 
 use crate::menu_model::{Menus, Mnemonic, Session, Source, first_selectable, last_selectable};
-use crate::menu_popup::{MNEMONICS_ALWAYS_VISIBLE, Metrics, draw_label, plain, text_width};
+use crate::menu_popup::{Metrics, draw_label, plain, text_width};
 
 /// What the bar remembers between rebuilds.
 #[derive(Default)]
@@ -94,7 +94,9 @@ impl<Msg: Clone + 'static> MenuBar<Msg> {
 				last_selectable(entries)
 			}
 		});
-		let session = Session::new(source, Some(cx.id())).highlighted(highlight);
+		let session = Session::new(source, Some(cx.id()))
+			.highlighted(highlight)
+			.keyboard(keyboard.is_some());
 		self.menus.open(cx, session);
 	}
 
@@ -171,7 +173,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuBar<Msg> {
 				&metrics.style,
 				area,
 				colour,
-				MNEMONICS_ALWAYS_VISIBLE,
+				self.menus.mnemonics_visible(self.menus.state().session()),
 			);
 		}
 	}

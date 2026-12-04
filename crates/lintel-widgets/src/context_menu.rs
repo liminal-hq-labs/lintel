@@ -34,8 +34,12 @@ impl<Msg: Clone + 'static> ContextMenu<Msg> {
 		}
 		let source = Source::Context { id: self.id, at };
 		let first = first_selectable(self.menus.root_entries(&source)).filter(|_| keyboard);
-		self.menus
-			.open(cx, Session::new(source, None).highlighted(first));
+		self.menus.open(
+			cx,
+			Session::new(source, None)
+				.highlighted(first)
+				.keyboard(keyboard),
+		);
 	}
 }
 

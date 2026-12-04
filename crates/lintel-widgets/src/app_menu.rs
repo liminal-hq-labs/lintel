@@ -46,7 +46,9 @@ impl<Msg: Clone + 'static> AppMenuButton<Msg> {
 	fn open(&self, cx: &mut EventCx<'_, Msg>, keyboard: bool) {
 		let entries = self.menus.root_entries(&Source::App);
 		let first = first_selectable(entries).filter(|_| keyboard);
-		let session = Session::new(Source::App, Some(cx.id())).highlighted(first);
+		let session = Session::new(Source::App, Some(cx.id()))
+			.highlighted(first)
+			.keyboard(keyboard);
 		self.menus.open(cx, session);
 	}
 }

@@ -586,6 +586,15 @@
 # translator: Name of a submenu that lists the ways the window is drawn: on the processor or on the graphics card.
 "gallery.menu.renderer" = "Renderer"
 
+# translator: Name of a submenu that lists when the underlined letters in menu labels show. They are the letters that, with Alt, open a menu.
+"gallery.menu.mnemonics" = "Underlined letters"
+
+# translator: A menu item. The underlined letters in menu labels show only after Alt is pressed or a menu is opened from the keyboard.
+"gallery.mnemonics.on_alt" = "When Alt is pressed"
+
+# translator: A menu item. The underlined letters in menu labels always show.
+"gallery.mnemonics.always" = "Always"
+
 # translator: Name of the default colour theme, a dark one called Afterglow. A product name.
 "gallery.theme.afterglow" = "Afterglow"
 

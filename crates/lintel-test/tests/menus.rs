@@ -23,7 +23,7 @@ use lintel_widgets::checkbox::{CheckState, Checkbox};
 use lintel_widgets::heading::Heading;
 use lintel_widgets::label::Label;
 use lintel_widgets::menu_model::{
-	Menu, MenuEntry, MenuEvent, MenuItem, MenuModel, MenuState, Menus, Source,
+	Menu, MenuEntry, MenuEvent, MenuItem, MenuModel, MenuState, Menus, MnemonicMode, Source,
 };
 use lintel_widgets::shortcuts::{NamedKey, Shortcut};
 
@@ -56,6 +56,7 @@ struct Demo {
 	theme: u8,
 	app_button: bool,
 	context: bool,
+	mnemonics: MnemonicMode,
 	log: Vec<Msg>,
 }
 
@@ -68,6 +69,7 @@ impl Demo {
 			theme: 1,
 			app_button: false,
 			context: false,
+			mnemonics: MnemonicMode::default(),
 			log: Vec::new(),
 		}
 	}
@@ -206,7 +208,9 @@ impl App for Demo {
 	}
 
 	fn view(&self) -> Element<Msg> {
-		let mut menus = Menus::new(self.model(), &self.menus, Msg::Menu).bar_visible(self.bar);
+		let mut menus = Menus::new(self.model(), &self.menus, Msg::Menu)
+			.bar_visible(self.bar)
+			.mnemonics(self.mnemonics);
 		if self.context {
 			menus = menus.with_context_menu(self.context_menu());
 		}
@@ -393,6 +397,83 @@ fn a_menu_keeps_inside_the_window() {
 	let session = ui.app().menus.session().expect("open").clone();
 	assert!(matches!(session.source, Source::Context { .. }));
 	both_scales(&mut ui, "context-clamped");
+}
+
+// --- Mnemonics (UIK-194) ------------------------------------------------------------------
+
+fn alt_down() -> Event {
+	Event::Key(lintel_core::event::KeyEvent::press(Key::Alt))
+}
+
+fn alt_up() -> Event {
+	Event::Key(lintel_core::event::KeyEvent {
+		pressed: false,
+		..lintel_core::event::KeyEvent::press(Key::Alt)
+	})
+}
+
+#[test]
+fn a_menu_opened_from_the_keyboard_underlines_its_letters() {
+	let mut ui = shown(Demo::new());
+	ui.press(Key::Function(10));
+	assert!(ui.app().menus.session().expect("open").by_keyboard);
+	both_scales(&mut ui, "file-open-keyboard");
+	ui.assert_a11y("menus/file-open-keyboard");
+}
+
+#[test]
+fn holding_alt_underlines_the_bar_and_the_next_key_or_press_hides_it() {
+	let mut ui = shown(Demo::new());
+	ui.event(alt_down());
+	assert!(ui.app().menus.alt_hint());
+	both_scales(&mut ui, "bar-alt-held");
+	// Alt with another key is not a lone Alt, and releasing it hides the letters again.
+	ui.press_with(Key::Character("x".to_string()), alt());
+	ui.event(alt_up());
+	assert!(!ui.app().menus.alt_hint());
+	// A press and release of Alt alone opens the menu; closing it hides the letters.
+	ui.press(Key::Alt);
+	assert!(ui.app().menus.session().is_some());
+	ui.press(Key::Escape);
+	assert!(!ui.app().menus.alt_hint() && ui.app().menus.session().is_none());
+	// With a menu bar that has nothing to open, the letters stay until the next pointer press.
+	let mut ui = shown(Demo::new());
+	ui.event(alt_down());
+	assert!(ui.app().menus.alt_hint());
+	ui.press_pointer(300.0, 200.0);
+	assert!(!ui.app().menus.alt_hint());
+}
+
+#[test]
+fn a_menu_opened_by_the_pointer_has_no_underlines_until_the_menu_is_closed_and_reopened_by_key() {
+	let mut ui = shown(Demo::new());
+	ui.click_named("File");
+	assert!(!ui.app().menus.session().expect("open").by_keyboard);
+	ui.press(Key::Escape);
+	ui.press(Key::Function(10));
+	assert!(ui.app().menus.session().expect("open").by_keyboard);
+	// Moving to the next menu with the arrows keeps the letters.
+	ui.press(Key::ArrowRight);
+	assert!(ui.app().menus.session().expect("open").by_keyboard);
+}
+
+#[test]
+fn the_always_setting_underlines_every_label_all_the_time() {
+	let mut app = Demo::new();
+	app.mnemonics = MnemonicMode::Always;
+	let mut ui = shown(app);
+	both_scales(&mut ui, "bar-always");
+	ui.click_named("File");
+	both_scales(&mut ui, "file-open-always");
+}
+
+#[test]
+fn the_mnemonic_modes_have_names() {
+	for mode in MnemonicMode::ALL {
+		assert_eq!(MnemonicMode::from_name(mode.name()), Some(mode));
+	}
+	assert_eq!(MnemonicMode::default(), MnemonicMode::OnAlt);
+	assert_eq!(MnemonicMode::from_name("never"), None);
 }
 
 // --- The keyboard -----------------------------------------------------------------------

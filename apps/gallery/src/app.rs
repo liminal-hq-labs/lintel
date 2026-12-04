@@ -23,7 +23,7 @@ use lintel_widgets::checkbox::CheckState;
 use lintel_widgets::dialog::{DialogAnswer, DialogSpec, MessageDialog};
 use lintel_widgets::list::{ItemId, Selection};
 use lintel_widgets::log_view::{BatchSummary, LogBuffer, Severity};
-use lintel_widgets::menu_model::{MenuEvent, MenuState};
+use lintel_widgets::menu_model::{MenuEvent, MenuState, MnemonicMode};
 use lintel_widgets::progress::ticker;
 use lintel_widgets::toast::{Toast, ToastId, ToastQueue, ToastTone};
 use lintel_widgets::window_buttons::ControlsStyle;
@@ -140,6 +140,8 @@ pub enum Msg {
 	Menu(MenuEvent),
 	/// Start again with other settings.
 	Relaunch(Settings),
+	/// Show the marked letters of menu labels in this way.
+	Mnemonics(MnemonicMode),
 	/// Close the window.
 	Quit,
 	/// A menu item on the menus page was chosen.
@@ -383,6 +385,7 @@ impl App for Gallery {
 				self.settings = settings;
 				return Task::command(Command::Quit);
 			}
+			Msg::Mnemonics(mode) => self.settings.mnemonics = mode,
 			Msg::Quit => return Task::command(Command::Quit),
 			Msg::Picked(picked) => {
 				self.picked = Some(picked);

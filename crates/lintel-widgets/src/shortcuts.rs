@@ -333,6 +333,16 @@ impl<Msg: Clone + 'static> ShortcutHost<Msg> {
 		Element::new(self).child(content.grow(1.0))
 	}
 
+	/// Shows or hides the marked letters that Alt reveals, repainting when that changes.
+	fn hint(&self, cx: &mut EventCx<'_, Msg>, shown: bool) {
+		if let Some(menus) = &self.menus
+			&& menus.state().alt_hint() != shown
+		{
+			menus.state().set_alt_hint(shown);
+			cx.request_repaint();
+		}
+	}
+
 	fn open_menu_key(&self, cx: &mut EventCx<'_, Msg>, key: &KeyEvent) -> bool {
 		let Some(menus) = &self.menus else {
 			return false;
@@ -357,6 +367,12 @@ impl<Msg: Clone + 'static> ShortcutHost<Msg> {
 
 impl<Msg: Clone + 'static> Widget<Msg> for ShortcutHost<Msg> {
 	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		if let WidgetEvent::PointerDown { .. } = event {
+			// The next pointer press hides the Alt hint (UIK-194); a press a widget consumed
+			// reaches the menus' own widgets, which hide it themselves.
+			self.hint(cx, false);
+			return;
+		}
 		let WidgetEvent::Key(key) = event else {
 			return;
 		};
@@ -368,6 +384,8 @@ impl<Msg: Clone + 'static> Widget<Msg> for ShortcutHost<Msg> {
 					&& menus.open_first(cx)
 				{
 					cx.consume();
+				} else if !alone {
+					self.hint(cx, false);
 				}
 			}
 			return;
@@ -375,10 +393,14 @@ impl<Msg: Clone + 'static> Widget<Msg> for ShortcutHost<Msg> {
 		if key.key == Key::Alt {
 			if !key.repeat {
 				cx.state_mut::<HostState>().alt_alone = true;
+				self.hint(cx, true);
 			}
 			return;
 		}
 		cx.state_mut::<HostState>().alt_alone = false;
+		if !key.modifiers.alt {
+			self.hint(cx, false);
+		}
 		if self.open_menu_key(cx, key) {
 			cx.consume();
 			return;

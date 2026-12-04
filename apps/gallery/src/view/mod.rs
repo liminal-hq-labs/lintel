@@ -18,7 +18,7 @@ use lintel_core::layout::{Align, Dim, Padding, Space, column, row};
 use lintel_i18n::{Msg as Text, UiText, msg, t};
 use lintel_widgets::heading::Heading;
 use lintel_widgets::label::{Label, LabelTone};
-use lintel_widgets::menu_model::{Menu, MenuEntry, MenuItem, MenuModel, Menus};
+use lintel_widgets::menu_model::{Menu, MenuEntry, MenuItem, MenuModel, Menus, MnemonicMode};
 use lintel_widgets::scroll::scroll_view;
 use lintel_widgets::sidebar::{SidebarItem, sidebar};
 use lintel_widgets::status_bar::StatusBar;
@@ -61,10 +61,19 @@ pub(super) fn section(
 	column(children).gap(Space::S3)
 }
 
+/// The catalogue message that names a mnemonic mode.
+const fn mnemonic_label(mode: MnemonicMode) -> Text {
+	match mode {
+		MnemonicMode::OnAlt => msg::GALLERY_MNEMONICS_ON_ALT,
+		MnemonicMode::Always => msg::GALLERY_MNEMONICS_ALWAYS,
+	}
+}
+
 impl Gallery {
 	/// The window's content.
 	pub(crate) fn window(&self) -> Element<Msg> {
-		let mut menus = Menus::new(self.menu_model(), &self.menus, Msg::Menu);
+		let mut menus = Menus::new(self.menu_model(), &self.menus, Msg::Menu)
+			.mnemonics(self.settings.mnemonics);
 		if self.page == Page::Menus {
 			menus = menus.with_context_menu(self.context_menu());
 		}
@@ -198,6 +207,17 @@ impl Gallery {
 				.into()
 			})
 			.collect();
+		let mnemonics: Vec<MenuEntry<Msg>> = MnemonicMode::ALL
+			.into_iter()
+			.map(|mode| {
+				MenuItem::radio(
+					t(mnemonic_label(mode)),
+					settings.mnemonics == mode,
+					Msg::Mnemonics(mode),
+				)
+				.into()
+			})
+			.collect();
 		let file = Menu::new(
 			t(msg::MENUS_FILE),
 			[MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit).into()],
@@ -209,6 +229,7 @@ impl Gallery {
 				Menu::new(t(msg::GALLERY_MENU_LANGUAGE), locales).into(),
 				Menu::new(t(msg::GALLERY_MENU_SCALE), scales).into(),
 				Menu::new(t(msg::GALLERY_MENU_RENDERER), renderers).into(),
+				Menu::new(t(msg::GALLERY_MENU_MNEMONICS), mnemonics).into(),
 			],
 		);
 		let help = Menu::new(

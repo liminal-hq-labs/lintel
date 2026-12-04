@@ -13,6 +13,7 @@
 
 use lintel_i18n::{Msg, msg};
 use lintel_tokens::ThemeId;
+use lintel_widgets::menu_model::MnemonicMode;
 
 use crate::pages::Page;
 
@@ -92,6 +93,8 @@ pub struct Settings {
 	pub scale: Option<u32>,
 	/// The renderer.
 	pub renderer: Renderer,
+	/// When menu labels underline their marked letters (UIK-194).
+	pub mnemonics: MnemonicMode,
 }
 
 impl Default for Settings {
@@ -101,6 +104,7 @@ impl Default for Settings {
 			locale: "en-CA".to_string(),
 			scale: None,
 			renderer: Renderer::Auto,
+			mnemonics: MnemonicMode::default(),
 		}
 	}
 }
@@ -117,6 +121,8 @@ impl Settings {
 			self.locale.clone(),
 			"--renderer".to_string(),
 			self.renderer.name().to_string(),
+			"--mnemonics".to_string(),
+			self.mnemonics.name().to_string(),
 		];
 		if let Some(scale) = self.scale {
 			args.push("--scale".to_string());
@@ -155,6 +161,7 @@ Usage: lintel-gallery [options]
   --locale TAG      en-CA, en-XA, ar-XB or ar
   --scale PERCENT   100, 150 or 200 (X11 only)
   --renderer NAME   auto, cpu or gpu
+  --mnemonics MODE  on-alt (underline marked letters after Alt) or always
   --version         print the version
   --help            print this text
 ";
@@ -202,6 +209,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
 				options.settings.renderer = Renderer::from_name(&value)
 					.ok_or_else(|| format!("no renderer called {value}"))?;
 			}
+			"--mnemonics" => {
+				options.settings.mnemonics = MnemonicMode::from_name(&value)
+					.ok_or_else(|| format!("{value} is not on-alt or always"))?;
+			}
 			_ => return Err(format!("unknown option {flag}")),
 		}
 	}
@@ -240,6 +251,8 @@ mod tests {
 			"200",
 			"--renderer",
 			"cpu",
+			"--mnemonics",
+			"always",
 		]) else {
 			panic!("the arguments parse");
 		};
@@ -248,6 +261,7 @@ mod tests {
 		assert_eq!(options.settings.locale, "ar-XB");
 		assert_eq!(options.settings.scale, Some(200));
 		assert_eq!(options.settings.renderer, Renderer::Cpu);
+		assert_eq!(options.settings.mnemonics, MnemonicMode::Always);
 	}
 
 	#[test]
@@ -257,6 +271,7 @@ mod tests {
 			locale: "en-XA".to_string(),
 			scale: Some(150),
 			renderer: Renderer::Gpu,
+			mnemonics: MnemonicMode::Always,
 		};
 		let command = parse(settings.args(Page::Toasts)).expect("parses");
 		assert_eq!(
@@ -275,6 +290,7 @@ mod tests {
 		assert!(parsed(&["--locale", "xx"]).is_err());
 		assert!(parsed(&["--scale", "175"]).is_err());
 		assert!(parsed(&["--scale"]).is_err());
+		assert!(parsed(&["--mnemonics", "sometimes"]).is_err());
 		assert!(parsed(&["--what", "1"]).is_err());
 	}
 

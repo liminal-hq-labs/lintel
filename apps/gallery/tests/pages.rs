@@ -220,7 +220,13 @@ fn every_switch_is_in_the_view_menu() {
 	let mut ui = shown(Page::Forms, ThemeId::Afterglow, "en-CA", 460.0);
 	ui.click_named("View");
 	let names = ui.names();
-	for name in ["Theme", "Language", "Scale", "Renderer"] {
+	for name in [
+		"Theme",
+		"Language",
+		"Scale",
+		"Renderer",
+		"Underlined letters",
+	] {
 		assert!(
 			names.iter().any(|candidate| candidate == name),
 			"{name}: {names:?}"
@@ -235,6 +241,26 @@ fn every_switch_is_in_the_view_menu() {
 		);
 	}
 	let _ = Renderer::Auto;
+}
+
+#[test]
+fn the_underlined_letters_switch_changes_the_setting_in_place() {
+	let mut ui = shown(Page::Forms, ThemeId::Afterglow, "en-CA", 460.0);
+	assert_eq!(
+		ui.app().settings().mnemonics,
+		lintel_widgets::menu_model::MnemonicMode::OnAlt
+	);
+	ui.click_named("View");
+	ui.hover_named("Underlined letters");
+	ui.click_named("Always");
+	assert_eq!(
+		ui.app().settings().mnemonics,
+		lintel_widgets::menu_model::MnemonicMode::Always
+	);
+	assert!(
+		ui.take_commands().is_empty(),
+		"it changes in place: no new window"
+	);
 }
 
 #[test]
