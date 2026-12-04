@@ -214,8 +214,9 @@ struct Watch {
 
 impl Watch {
 	fn new(path: &str) -> Watch {
-		// SAFETY: a manual-reset, unnamed event with default security.
-		let event = unsafe { ffi::CreateEventW(core::ptr::null(), 0, 0, core::ptr::null()) };
+		// SAFETY: a manual-reset, unnamed event with default security. Manual, so a poll of it
+		// does not clear it: the thread clears it itself, just before it asks to be told again.
+		let event = unsafe { ffi::CreateEventW(core::ptr::null(), 1, 0, core::ptr::null()) };
 		Watch {
 			path: wide(path),
 			key: 0,
@@ -329,6 +330,10 @@ pub fn watch_keys<T: PartialEq + Clone + Send + 'static>(
 				let fired = unsafe { ffi::WaitForMultipleObjects(1, &watch.event, 0, 0) }
 					== ffi::WAIT_OBJECT_0;
 				if fired {
+					// SAFETY: an event this watch owns.
+					unsafe {
+						ffi::ResetEvent(watch.event);
+					}
 					watch.arm();
 				}
 			}
@@ -491,6 +496,70 @@ mod tests {
 		unsafe {
 			ffi::RegDeleteTreeW(ffi::HKEY_CURRENT_USER, root.as_ptr());
 		}
+	}
+
+	/// Flips the real app theme and watches the real keys report it, then puts it back. It changes
+	/// the user's setting for a moment, so it runs only on request (`--ignored`), in the VM.
+	#[test]
+	#[ignore = "changes the real app theme for a moment; run with --ignored in a VM"]
+	fn live_theme_change_is_reported_through_the_real_keys() {
+		use std::sync::mpsc;
+		use std::time::Duration;
+
+		let key = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+		let set = |light: u32| {
+			let path = wide(key);
+			let name = wide("AppsUseLightTheme");
+			let mut opened: isize = 0;
+			let mut disposition = 0u32;
+			// SAFETY: NUL-terminated strings, out-pointers to locals, and a 4-byte DWORD buffer.
+			unsafe {
+				assert_eq!(
+					ffi::RegCreateKeyExW(
+						ffi::HKEY_CURRENT_USER,
+						path.as_ptr(),
+						0,
+						core::ptr::null(),
+						0,
+						ffi::KEY_SET_VALUE | ffi::KEY_NOTIFY,
+						core::ptr::null(),
+						&mut opened,
+						&mut disposition,
+					),
+					ffi::ERROR_SUCCESS
+				);
+				ffi::RegSetValueExW(
+					opened,
+					name.as_ptr(),
+					0,
+					ffi::REG_DWORD,
+					(&light as *const u32).cast::<u8>(),
+					4,
+				);
+				ffi::RegCloseKey(opened);
+			}
+		};
+		let original = registry_dword(key, "AppsUseLightTheme").unwrap_or(1);
+		let flipped = if original == 0 { 1 } else { 0 };
+		let (told, heard) = mpsc::channel();
+		let watcher = watch(
+			read_core(),
+			Box::new(move |appearance| {
+				let _ = told.send(appearance.scheme);
+			}),
+		);
+		set(flipped);
+		let scheme = heard.recv_timeout(Duration::from_secs(5));
+		set(original);
+		let back = heard.recv_timeout(Duration::from_secs(5));
+		drop(watcher);
+		let (first, second) = if flipped == 0 {
+			(Scheme::Dark, Scheme::Light)
+		} else {
+			(Scheme::Light, Scheme::Dark)
+		};
+		assert_eq!(scheme, Ok(Some(first)));
+		assert_eq!(back, Ok(Some(second)));
 	}
 
 	/// The real registry answers without failing, on any machine.

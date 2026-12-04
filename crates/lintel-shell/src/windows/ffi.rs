@@ -203,6 +203,7 @@ unsafe extern "system" {
 		name: *const u16,
 	) -> isize;
 	pub fn SetEvent(event: isize) -> i32;
+	pub fn ResetEvent(event: isize) -> i32;
 	pub fn CloseHandle(handle: isize) -> i32;
 	pub fn WaitForMultipleObjects(
 		count: u32,
