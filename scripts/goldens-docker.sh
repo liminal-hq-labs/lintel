@@ -64,7 +64,7 @@ timeout 1800 docker run --rm \
 		toolchain=$(cd / && rustup toolchain list | head -n 1 | cut -d" " -f1)
 		export RUSTUP_TOOLCHAIN="$toolchain"
 		rustc --version
-		cargo test --locked -p lintel-render -p lintel-test 2>&1 | tail -40
+		cargo test --locked -p lintel-render -p lintel-test -p lintel-gallery 2>&1 | tail -40
 	'
 
 if [ "$update" = 1 ]; then

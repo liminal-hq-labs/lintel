@@ -23,6 +23,27 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 - One GPU device shared by the main window and its dialogs.
 - Gallery pages and `make` targets for the new window scripts (the Makefile belongs to WP-UIK-14).
 
+## 2026-12-03 — Gallery, evidence and gates (WP-UIK-14)
+
+### Done
+
+- `apps/gallery` is a library and a binary (`lintel-gallery`, UIK-186 to UIK-190): seven pages (window chrome, form controls, menus, lists and navigation, progress and log, toasts, dialogs and file picker) showing every widget at rest, disabled and invalid with the first of each live; the View menu switches the theme (four), language (en-CA, en-XA, ar-XB, ar), scale and renderer by starting the window again (UIK-188); the same switches on the command line. See `docs/gallery.md`.
+- Goldens: `apps/gallery/tests/pages.rs`, 19 tests, `tests/golden/gallery/`: every page at 1x and 2x with its tree, at 1x in en-XA and ar-XB, four pages in three more themes, the open menus, toasts, context menu and changed states. They run in `make goldens` (host, then the pinned image) and in `make parity` (every frame on the GPU backend).
+- Gates: `xtask size` is real (UIK-187: 17,152,344 bytes default, 11,318,032 bytes CPU-only on Linux; budgets 21,504,000 bytes and the 12 MiB ceiling); `make goldens` is real; `make validate` includes goldens and parity; CI has the log view and lists budget jobs, the real goldens job and a Windows size job. SPEC.md's stale sections, `docs/testing.md` and `docs/architecture.md` are current.
+- Windows cross-check: the gallery's page tests, cross-built with `cargo xwin` and run under Wine, match the Linux goldens byte for byte; release EXEs measured for the size budgets. The Windows 11 VM was in use by another agent, so there is no VM run.
+- Evidence: `scripts/shell-linux/gallery.sh` drives the binary in headless mutter with real input and checks the pages, switchers, toasts, dialogs, menus and the pretend build; the screenshots are in `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-14/`.
+- Found: a long label widens the whole window under the layout engine (UIK-189); the first size measurement showed the CPU-only build was not CPU-only, because the harness crate carries the GPU backend (UIK-186).
+
+### Not verified
+
+- See the status sheet in the evidence folder for every package's open items. This package adds: the CI jobs have not run on GitHub; the gallery's frame time and start time are not measured (no bench of the gallery itself); a GPU frame is not shown in a real window (the shell draws it on the CPU); the scale switch is X11 only; Windows 10; a screen reader on any page.
+
+### Next
+
+- The shell and core owners decide UIK-188's request (an app command for theme, direction and scale), after which the switchers change the open window.
+- Core wraps a label at the width it is given (UIK-189), then `TEXT_WIDTH` goes.
+- `lintel-text` gets a glyph-drawing adapter (UIK-186) and the harness and the gallery drop their copies.
+
 ## 2026-12-03 — Dialogs and file picker (WP-UIK-13)
 
 ### Done

@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test budget log-budget lists-budget headers i18n tokens size markdown banner deny goldens parity gpu-parity gpu-budget parity-docker
+.PHONY: validate fmt clippy test budget log-budget lists-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
 
-validate: fmt clippy test budget log-budget lists-budget headers i18n tokens size deny markdown banner
+validate: fmt clippy test budget log-budget lists-budget goldens parity headers i18n tokens size deny markdown banner
 
 fmt:
 	cargo fmt --all -- --check
@@ -44,7 +44,8 @@ i18n:
 tokens:
 	cargo xtask check-tokens
 
-# A stub until the gallery has a renderer in it.
+# The gallery's release binaries (GPU and CPU, and CPU only) against the size budget in
+# xtask/src/size.rs. `cargo xtask size --report` prints the sizes and passes whatever they are.
 size:
 	cargo xtask size
 
@@ -59,9 +60,26 @@ markdown:
 banner:
 	bash scripts/check-banner.sh
 
-# A stub: the goldens are checked inside the tests.
-goldens:
-	@echo "goldens: stub, no goldens exist yet"
+# The CPU goldens (PNGs at 1x and 2x and accessibility text) for every widget and every gallery
+# page, byte for byte: first on this machine through nextest, then inside the pinned Rust image,
+# so a golden made here is the same bytes on another machine. CI runs inside that image already, so
+# its job sets LINTEL_GOLDENS_DOCKER=0 and skips the second half.
+goldens: goldens-host
+	@if [ "$${LINTEL_GOLDENS_DOCKER:-1}" = 1 ]; then $(MAKE) goldens-docker; else echo "goldens: Docker run skipped (LINTEL_GOLDENS_DOCKER=0)"; fi
+
+goldens-host:
+	cargo nextest run --locked --profile ci -p lintel-test -p lintel-gallery
+
+goldens-docker:
+	bash scripts/goldens-docker.sh
+
+# The gallery on the real shell in a private headless mutter, with real input: every page in every
+# theme, locale, scale and renderer, and the toasts, dialogs, menus and switchers. Needs mutter,
+# xdotool, ImageMagick, pipewire and python3 with dbus and gi. `GALLERY_SHOTS=<folder>` keeps the
+# screenshots. Not part of `validate`: it needs a desktop stack CI does not have.
+gallery-linux:
+	cargo build --locked -p lintel-gallery
+	bash scripts/shell-linux/gallery.sh target/debug/lintel-gallery $(GALLERY_SHOTS)
 
 # The GPU backend against the CPU goldens: every golden page is drawn again on the GPU and held to
 # the parity tolerance (crates/lintel-test/src/parity.rs), and the GPU backend's own tests run. It
@@ -72,7 +90,7 @@ goldens:
 parity:
 	rm -rf target/parity
 	mkdir -p target/parity
-	ulimit -v 16000000 && LINTEL_GPU_PARITY=1 LINTEL_GPU_REQUIRED=1 LINTEL_PARITY_REPORT=$(CURDIR)/target/parity/report.txt LINTEL_PARITY_HEAT=$(CURDIR)/target/parity timeout 900 cargo nextest run -p lintel-render -p lintel-test --locked --profile ci
+	ulimit -v 16000000 && LINTEL_GPU_PARITY=1 LINTEL_GPU_REQUIRED=1 LINTEL_PARITY_REPORT=$(CURDIR)/target/parity/report.txt LINTEL_PARITY_HEAT=$(CURDIR)/target/parity timeout 900 cargo nextest run -p lintel-render -p lintel-test -p lintel-gallery --locked --profile ci
 	@echo "parity report and heat maps: target/parity/"
 
 # The GPU frame-time budget (UIK-115): p95 of 4 ms at 1x and 8 ms at 2x for a busy 1280 by 800 window.

@@ -12,6 +12,7 @@ lintel-tokens   lintel-i18n   lintel-scene
                   lintel-test  <----------------+          lintel-shell (winit, OS)
                                                                  |
                                                          apps/gallery
+                                                (the harness, as a dev-dependency only)
 ```
 
 - `lintel-tokens`, `lintel-i18n`, `lintel-scene`, `lintel-text` and `lintel-core` have no platform dependency: no winit, wgpu, softbuffer or OS crate.

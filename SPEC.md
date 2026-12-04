@@ -35,13 +35,13 @@ Liminal HQ's apps are Tauri and React today. Lintel is a native Rust toolkit for
 | `lintel-widgets` | The widgets and the window chrome |
 | `lintel-shell` | The `Platform` trait with a Linux half and a Windows half |
 | `lintel-test` | The headless harness |
-| `apps/gallery` | The demo gallery and the source of evidence shots |
+| `apps/gallery` | The demo gallery (`lintel-gallery`, a library and a binary): every widget on seven pages, with theme, language, scale and renderer switchers; the source of the gallery goldens and the evidence shots (see [docs/gallery.md](docs/gallery.md)) |
 
 Dependency rule: everything except `lintel-shell` has no platform dependency. `lintel-render`'s `gpu` feature is on by default; `--no-default-features` gives a CPU-only build.
 
 ## Behaviour
 
-### App model (not built yet)
+### App model
 
 An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Element<Msg>`. The view is rebuilt after each message. Widget state (focus, caret, scroll, open menus) is kept in core, keyed by path and an optional `.key()`. `Proxy<Msg>` is a cloneable sender any thread can post through.
 
@@ -50,7 +50,8 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 - Core paints into a display list. Both backends draw the same list, so there is one paint path.
 - `auto` is the default renderer choice: a low-power hardware adapter if vello starts on it, otherwise the CPU backend. Software adapters (lavapipe, llvmpipe, WARP) count as no GPU under `auto`. `LINTEL_RENDERER=auto|gpu|cpu` or `--renderer` overrides it, and `gpu` accepts a software adapter, which is how CI tests the GPU path.
 - A lost GPU device switches to the CPU backend and redraws (`RecoveringBackend`). The GPU backend is vello 0.12.0 on wgpu 30.0.2: low-power adapter, Vulkan then GL on Linux, DX12 then Vulkan then GL on Windows, `WGPU_BACKEND` and `WGPU_ADAPTER_NAME` honoured.
-- Committed goldens are CPU f32 PNGs. GPU output is never committed; it is compared with the CPU goldens by the parity metric (at most 2% of pixels over 2, 0.3% over 16, 0.01% over 64, mean 1.0; `make parity`).
+- **What the shell presents today.** The shell draws every choice on the CPU backend and logs that it did (`the shell does not present GPU frames yet`), because a GPU frame is not read back for the softbuffer surface until `attach_window` is wired in. The GPU path is checked headless instead: every golden is drawn again on the GPU backend and held to the CPU golden.
+- Committed goldens are CPU f32 PNGs, byte for byte the same on Linux and in the pinned Docker image; the Windows tests job compares them too, and has not run on GitHub. GPU output is never committed; it is compared with the CPU goldens by the parity metric (at most 2% of pixels over 2, 0.3% over 16, 0.01% over 64, mean 1.0; `make parity`).
 
 ### Linux shell
 
@@ -87,13 +88,17 @@ Built in `lintel-widgets` (`progress`, `log_view`, `toast`; decisions UIK-138 to
 
 Built in `lintel-widgets` (`list`, `selection`, `filter`, `tabs`, `sidebar`, `scroll`; decisions UIK-149 to UIK-159). See [docs/lists.md](docs/lists.md). One list widget draws, scrolls and describes every row, so 10,000 rows cost what a screenful does; it selects one row, several (Shift and Ctrl ranges) or ticks rows, finds by typed prefix, and shows a tree when rows carry a depth. Tabs have a 2 px accent underline, the sidebar is 220 px with step states, and the scroll view scrolls from the keyboard. The app owns the selection, the filter text, what is expanded and which tab or step is chosen.
 
-### Text and locales (not built yet)
+### Text and locales
 
-Every visible string comes from the catalogue. The gallery renders en-CA, en-XA (accented, 30% longer, bracketed) and ar-XB (right to left). Text is shaped by parley with the bundled fonts; no system font lookup by default.
+Every visible string comes from the catalogue (`UiText`; a literal passed to `UiText::data` fails `cargo xtask check-i18n`). The gallery renders en-CA, en-XA (accented, 30% longer, bracketed), ar-XB (right to left) and the small Arabic sample `ar`; every gallery page has a golden in the two pseudo-locales. Text is shaped by parley with the bundled fonts; no system font lookup by default. A label has no width of its own in layout, so text that may run long is given one (UIK-189).
 
-### Accessibility (not built yet)
+### Accessibility
 
-Every interactive widget exposes an AccessKit role, name, state and actions. Everything works without a mouse, and focus is always a visible 2 px accent ring. See [docs/accessibility.md](docs/accessibility.md).
+Every interactive widget exposes an AccessKit role, name, state and actions, and the harness fails a test when a focusable node has no name (`assert_a11y`, which also checks every gallery page's tree against a golden). Everything works without a mouse, and focus is always a visible 2 px accent ring. Orca and Narrator reading the widgets are not verified. See [docs/accessibility.md](docs/accessibility.md).
+
+### The gallery
+
+Seven pages (window chrome, form controls, menus, lists and navigation, progress and log, toasts, dialogs and file picker) show every widget in its states. The View menu switches the theme (`afterglow`, `afterglow-dark`, `afterglow-light`, `afterglow-classic`), the language (`en-CA`, `en-XA`, `ar-XB`, `ar`), the scale (system, 100%, 150%, 200%; X11) and the renderer (`auto`, `cpu`, `gpu`) by starting the gallery again with the new setting, since the shell owns those for a running window (UIK-188). The command line takes the same switches. See [docs/gallery.md](docs/gallery.md).
 
 ## Interfaces
 
@@ -103,8 +108,9 @@ Every interactive widget exposes an AccessKit role, name, state and actions. Eve
 - `Presenter` (in `lintel-shell::window`): puts a display list on a window; the renderer package supplies the real one.
 - `Host` (in `lintel-shell::child`): what a window shows; implemented for core's `Runtime`.
 - `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
-- `cargo xtask check-i18n`, `check-tokens` and `size`: the repository's checks.
-- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`, `LINTEL_SHELL_SIMULATE_DEVICE_LOSS`: environment variables.
+- `cargo xtask check-i18n`, `check-tokens` and `size` (`size --report` prints the sizes and passes): the repository's checks.
+- `lintel-gallery [--page NAME] [--theme ID] [--locale TAG] [--scale PERCENT] [--renderer NAME] [--version] [--help]`.
+- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`, `LINTEL_SHELL_SIMULATE_DEVICE_LOSS`, `WINIT_X11_SCALE_FACTOR` (the gallery's scale switch): environment variables.
 
 ## Settings and defaults
 

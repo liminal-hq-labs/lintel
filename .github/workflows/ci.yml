@@ -197,6 +197,50 @@ jobs:
         run: make budget
 
 
+  # The log view's budget (UIK-12): 100,000 lines appended and scrolled, and a log streamed at 1,000 lines a second.
+  log-budget:
+    name: Log view budget
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/liminal-hq/ci-rust@sha256:f12097be8cc22eb5145a46bc9f75b38a67fedd5833add4392e11ce85023e64df
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lintel-release
+
+      - name: Check the log view budget
+        run: make log-budget
+
+
+  # The list's budget (UIK-76): 8 ms a frame scrolling or selecting 10,000 rows at 1x.
+  lists-budget:
+    name: Lists budget
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/liminal-hq/ci-rust@sha256:f12097be8cc22eb5145a46bc9f75b38a67fedd5833add4392e11ce85023e64df
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lintel-release
+
+      - name: Check the lists budget
+        run: make lists-budget
+
+
   tokens:
     name: Design tokens
     runs-on: ubuntu-24.04
@@ -218,7 +262,8 @@ jobs:
         run: cargo xtask check-tokens
 
 
-  # A stub until WP-UIK-14 (gallery, evidence and gates) sets the budget from a measurement: it passes and says so.
+  # Builds the gallery in release mode, with and without the GPU backend, and holds each binary to its
+  # budget (the measurement plus 25%, under the plan's ceilings). The budgets are in `xtask/src/size.rs`.
   size:
     name: Binary size
     runs-on: ubuntu-24.04
@@ -255,7 +300,10 @@ jobs:
         with:
           command: check licenses bans sources
 
-  # A stub until WP-UIK-6 (CPU renderer and test harness): CPU PNG goldens at 1x and 2x in the pinned Docker image.
+  # The CPU goldens, byte for byte: PNGs at 1x and 2x and accessibility text for every widget and every
+  # gallery page. The job already runs in the pinned image, which is what `make goldens` runs the
+  # second half in on a developer's machine, so it skips that half. A failing frame is kept, with its
+  # heat map, in `target/golden-failures/`.
   goldens:
     name: CPU goldens
     runs-on: ubuntu-24.04
@@ -268,8 +316,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lintel
+
       - name: Compare the CPU goldens
+        env:
+          LINTEL_GOLDENS_DOCKER: '0'
         run: make goldens
+
+      - name: Upload the JUnit report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: goldens-test-results
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: error
+
+      - name: Upload the frames that differ
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: golden-failures
+          path: target/golden-failures
+          if-no-files-found: warn
 
 
   # Every golden page is drawn again on the GPU backend, on lavapipe (Mesa's software Vulkan driver),
@@ -364,7 +435,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
 
-  # CPU goldens are compared byte for byte with Linux's and GPU parity runs on WARP once WP-UIK-6 and WP-UIK-17 land.
+  # The workspace's tests include every CPU golden, so this compares them byte for byte with Linux's:
+  # one set of goldens, and a difference is a finding to resolve (UIK-17).
   windows-test:
     name: Windows tests
     runs-on: windows-2025
@@ -398,6 +470,29 @@ jobs:
           name: windows-test-results
           path: target/nextest/ci/junit.xml
           if-no-files-found: error
+
+  # The gallery's release binaries on Windows against the same budgets (the Windows measurement).
+  windows-size:
+    name: Windows binary size
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: lintel-windows-release
+
+      - name: Check the size budget
+        run: cargo xtask size
+
 
   # The same parity check on WARP, the software DX12 adapter Windows ships, through wgpu's DX12 back end.
   # Whether a hosted runner offers it is unconfirmed, so a missing adapter skips the pages (no

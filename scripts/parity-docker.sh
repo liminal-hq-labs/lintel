@@ -80,7 +80,7 @@ timeout 3000 docker run --rm \
 		export RUSTUP_TOOLCHAIN="$toolchain"
 		rustc --version
 		vulkaninfo --summary 2>/dev/null | grep -E "deviceName|deviceType|driverName" || true
-		cargo test --locked -p lintel-render -p lintel-test -- --nocapture 2>&1 | tail -60
+		cargo test --locked -p lintel-render -p lintel-test -p lintel-gallery -- --nocapture 2>&1 | tail -60
 	'
 
 echo "parity report and heat maps: $out"
