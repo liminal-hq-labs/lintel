@@ -42,3 +42,7 @@ The window has an 8 px transparent margin for the shadow and the resize zones. s
 - `TitleBar::new().title(..).controls_style(..).button_layout(..).titlebar_actions(..)` becomes an `Element`; `StatusBar` and `WindowMenu` are built the same way. `examples/chrome.rs` in the gallery shows all three.
 - The Windows shell's `ChromeLayout` default matches the `win11` style; `TitleBar::metrics` gives the numbers for another layout. Parts of the bar that take the pointer on Windows (an app menu, say) must be listed as `interactive` areas.
 - Limits: no transitions, no ellipsis, no shadow on the menu, and the app passes the window size to place the menu (UIK-129, UIK-131, UIK-132).
+
+## Six styles (UIK-197)
+
+`ControlsStyle` has `gnome`, `kde`, `cinnamon`, `win11`, `win10` and `macos`. Any can be shown on any system: the desktop's reader only supplies the default, and each style carries its own button layout (`ControlsStyle::default_layout`) used unless the app gives a layout or reads the desktop's. Cinnamon is the real Mint-Y look (32 by 30 px slots, an 18 px disc, an accent close at rest, thin glyphs; measured from `/usr/share/themes/Mint-Y`). Windows 10 is Windows 11's flush 46 px buttons with square glyphs, `#E81123` for the close hover and a 30 px bar. macOS is three 12 px lights at the start, grey when unfocused, with glyphs on all three while the pointer is over the group (approximate figures; see `docs/macos.md`). The sizes and colours of other platforms' own looks are named constants in `window_buttons.rs`, not theme tokens.

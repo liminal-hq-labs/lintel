@@ -18,29 +18,26 @@ use lintel_widgets::window_buttons::ControlsStyle;
 use super::{caption, section};
 use crate::app::{Gallery, Msg};
 
-fn style_name(style: ControlsStyle) -> Text {
+pub(super) fn style_name(style: ControlsStyle) -> Text {
 	match style {
 		ControlsStyle::Gnome => msg::GALLERY_STYLE_GNOME,
 		ControlsStyle::Kde => msg::GALLERY_STYLE_KDE,
 		ControlsStyle::Cinnamon => msg::GALLERY_STYLE_CINNAMON,
 		ControlsStyle::Win11 => msg::GALLERY_STYLE_WIN11,
+		ControlsStyle::Win10 => msg::GALLERY_STYLE_WIN10,
+		ControlsStyle::MacOs => msg::GALLERY_STYLE_MACOS,
 	}
 }
 
 impl Gallery {
 	pub(super) fn chrome_page(&self) -> Vec<Element<Msg>> {
 		let mut bars = Vec::new();
-		for style in [
-			ControlsStyle::Gnome,
-			ControlsStyle::Kde,
-			ControlsStyle::Cinnamon,
-			ControlsStyle::Win11,
-		] {
+		for style in ControlsStyle::ALL {
 			let bar = TitleBar::new()
 				.title(t(msg::GALLERY_TITLE))
 				.subtitle(t(style_name(style)))
 				.controls_style(style)
-				.title_align(if style == ControlsStyle::Win11 {
+				.title_align(if style.is_flush() {
 					TitleAlign::Start
 				} else {
 					TitleAlign::Center

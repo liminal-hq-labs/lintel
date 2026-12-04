@@ -32,10 +32,6 @@ use lintel_tokens::Theme;
 
 use crate::menu_model::{ItemKind, MenuEntry, Menus, Mnemonic, Session, Source};
 
-/// Whether the marked letter of an entry is always underlined. The other choice is to show it only
-/// once the keyboard has opened a menu (Windows); this is the one-line swap.
-pub(crate) const MNEMONICS_ALWAYS_VISIBLE: bool = true;
-
 /// The width of a hairline, in logical pixels.
 const HAIRLINE: f64 = 1.0;
 
@@ -376,7 +372,6 @@ fn paint_panel<Msg: Clone + 'static>(
 	panel: &Panel,
 	metrics: &Metrics,
 ) {
-	let rtl = cx.is_rtl();
 	let entries = menus.entries_at(session, panel.level);
 	let theme_shadow = cx.theme().shadow.panel;
 	let outer = Shape::rounded(panel.rect, f64::from(cx.theme().radius.md));
@@ -423,7 +418,7 @@ fn paint_panel<Msg: Clone + 'static>(
 				panel,
 				metrics,
 				highlighted == Some(row.entry),
-				rtl,
+				menus.mnemonics_visible(Some(session)),
 			),
 		}
 	}
@@ -436,8 +431,9 @@ fn paint_row<Msg>(
 	panel: &Panel,
 	metrics: &Metrics,
 	highlighted: bool,
-	rtl: bool,
+	underline: bool,
 ) {
+	let rtl = cx.is_rtl();
 	let enabled = entry.selectable();
 	if highlighted && enabled {
 		cx.fill(
@@ -502,14 +498,7 @@ fn paint_row<Msg>(
 		rtl,
 	);
 	if let Some(label) = label_of(entry) {
-		draw_label(
-			cx,
-			&label,
-			&metrics.style,
-			area,
-			colour,
-			MNEMONICS_ALWAYS_VISIBLE,
-		);
+		draw_label(cx, &label, &metrics.style, area, colour, underline);
 	}
 	if let Some(text) = shortcut_text(entry) {
 		let area = from_end(row.rect, metrics.pad_x, panel.trailing + 2.0, rtl);
@@ -661,7 +650,7 @@ impl<Msg: Clone + 'static> MenuLayer<Msg> {
 				.is_some_and(|menu| menu.enabled)
 		{
 			let source = Source::Bar { menu: title };
-			let next = Session::new(source, session.return_focus);
+			let next = Session::new(source, session.return_focus).keyboard(session.by_keyboard);
 			self.set(cx, session, next);
 		}
 	}

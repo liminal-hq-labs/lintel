@@ -15,6 +15,8 @@
 //! shell. Colours come from the theme's chrome roles (`--lic-*`) and sizes from the theme's window
 //! metrics, except the Windows 11 button width, which is Windows' own 46 px.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use accesskit::{Action, Node, Role, Toggled};
@@ -37,9 +39,32 @@ pub const ICON_SIZE: f64 = 16.0;
 /// and the snap layouts flyout sits over our maximise button.
 pub const WIN11_CONTROL_WIDTH: f32 = 46.0;
 
+/// A Cinnamon (Mint-Y metacity) button slot: 32 by 30 px, holding an 18 px disc. From
+/// `/usr/share/themes/Mint-Y/metacity-1/metacity-theme-3.xml` (`button_width`, `button_height`) and
+/// `button-bg.svg` (a 9 px radius).
+const CINNAMON_SLOT: (f64, f64) = (32.0, 30.0);
+/// A Cinnamon title bar: the 30 px button and Mint-Y's 3 px title border above and below.
+const CINNAMON_BAR_HEIGHT: f32 = 36.0;
+/// A Windows 10 title bar and its caption buttons, approximate (the review's C6).
+const WIN10_BAR_HEIGHT: f32 = 30.0;
+/// The disc behind a Cinnamon glyph, in logical pixels.
+const CINNAMON_DISC: f64 = 18.0;
+/// A macOS traffic light's hit box: the 12 px disc and the 8 px between lights.
+const MAC_SLOT: f64 = 20.0;
+/// A traffic light's diameter (approximate).
+const MAC_DISC: f64 = 12.0;
+/// The height of macOS' unified title bar with a plain title; approximate, like every macOS figure
+/// here (the review's C7 found no Apple page that states them).
+pub const MAC_BAR_HEIGHT: f32 = 28.0;
+/// The corner radius of a macOS window.
+pub const MAC_RADIUS: f32 = 10.0;
+/// Windows 10's close button hover fill, `#E81123`.
+const WIN10_CLOSE: Rgba = Rgba::rgb(0xE8, 0x11, 0x23);
+
 // --- The model ------------------------------------------------------------------------------
 
-/// How the window controls look. The shared chrome's four.
+/// How the window controls look: the shared chrome's four, then Windows 10 and macOS (UIK-197).
+/// Every style can be shown on every system; the desktop's own setting only picks the default.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ControlsStyle {
 	/// GNOME: round, low-contrast buttons, 2 px apart.
@@ -47,36 +72,89 @@ pub enum ControlsStyle {
 	Gnome,
 	/// KDE: small rounded squares that touch, with no resting fill.
 	Kde,
-	/// Cinnamon: squares with a hairline border on hover, 2 px apart.
+	/// Cinnamon (Mint-Y): 32 by 30 slots holding an 18 px disc, a green close disc at rest, thin
+	/// 8 px glyphs, the buttons packed on the end side.
 	Cinnamon,
 	/// Windows 11: full-height caption buttons, 46 px wide, flush with the window edge.
 	Win11,
+	/// Windows 10: the same caption buttons with square glyphs and a brighter red close.
+	Win10,
+	/// macOS: three traffic lights at the start, 12 px discs 8 px apart, glyphs on hover.
+	MacOs,
 }
 
 impl ControlsStyle {
 	/// Every style, `gnome` first.
-	pub const ALL: [ControlsStyle; 4] = [
+	pub const ALL: [ControlsStyle; 6] = [
 		ControlsStyle::Gnome,
 		ControlsStyle::Kde,
 		ControlsStyle::Cinnamon,
 		ControlsStyle::Win11,
+		ControlsStyle::Win10,
+		ControlsStyle::MacOs,
 	];
 
-	/// The name the chrome and a settings file use: `gnome`, `kde`, `cinnamon` or `win11`.
+	/// The name the chrome, a settings file and `--controls` use: `gnome`, `kde`, `cinnamon`,
+	/// `win11`, `win10` or `macos`.
 	pub const fn name(self) -> &'static str {
 		match self {
 			ControlsStyle::Gnome => "gnome",
 			ControlsStyle::Kde => "kde",
 			ControlsStyle::Cinnamon => "cinnamon",
 			ControlsStyle::Win11 => "win11",
+			ControlsStyle::Win10 => "win10",
+			ControlsStyle::MacOs => "macos",
 		}
 	}
 
-	/// The style a name stands for.
+	/// The style a name stands for. `windows` is Windows 11 and `mac` is macOS.
 	pub fn from_name(name: &str) -> Option<ControlsStyle> {
+		let name = name.trim().to_ascii_lowercase();
+		match name.as_str() {
+			"windows" => return Some(ControlsStyle::Win11),
+			"mac" => return Some(ControlsStyle::MacOs),
+			_ => {}
+		}
 		ControlsStyle::ALL
 			.into_iter()
-			.find(|style| style.name() == name.trim().to_ascii_lowercase())
+			.find(|style| style.name() == name)
+	}
+
+	/// The buttons the style puts on each side by itself, used unless the app gives a layout or
+	/// reads the desktop's: macOS has its lights at the start, in the order close, minimise, zoom.
+	pub fn default_layout(self) -> ButtonLayout {
+		match self {
+			ControlsStyle::MacOs => ButtonLayout {
+				start: vec![
+					ChromeButton::Close,
+					ChromeButton::Minimise,
+					ChromeButton::Maximise,
+				],
+				end: Vec::new(),
+			},
+			_ => ButtonLayout::default(),
+		}
+	}
+
+	/// The title bar's height: the theme's, except for macOS' unified bar (28 px, UIK-197).
+	pub fn bar_height(self, theme: &Theme) -> f32 {
+		match self {
+			ControlsStyle::MacOs => MAC_BAR_HEIGHT,
+			ControlsStyle::Cinnamon => CINNAMON_BAR_HEIGHT,
+			ControlsStyle::Win10 => WIN10_BAR_HEIGHT,
+			_ => theme.window.title_bar_height,
+		}
+	}
+
+	/// Whether the title is dimmed when the window is not focused (macOS dims it; the others
+	/// only dim their buttons).
+	pub const fn dims_title(self) -> bool {
+		matches!(self, ControlsStyle::MacOs)
+	}
+
+	/// Whether a hairline sits under the bar. All do; macOS draws it one pixel lighter.
+	pub const fn is_mac(self) -> bool {
+		matches!(self, ControlsStyle::MacOs)
 	}
 
 	/// One button's box: the theme's control size square, or Windows' 46 px by the title bar's
@@ -87,6 +165,11 @@ impl ControlsStyle {
 				f64::from(WIN11_CONTROL_WIDTH),
 				f64::from(theme.window.title_bar_height),
 			),
+			ControlsStyle::Win10 => {
+				Size::new(f64::from(WIN11_CONTROL_WIDTH), f64::from(WIN10_BAR_HEIGHT))
+			}
+			ControlsStyle::Cinnamon => Size::new(CINNAMON_SLOT.0, CINNAMON_SLOT.1),
+			ControlsStyle::MacOs => Size::new(MAC_SLOT, MAC_SLOT),
 			_ => Size::new(
 				f64::from(theme.window.control_size),
 				f64::from(theme.window.control_size),
@@ -97,19 +180,28 @@ impl ControlsStyle {
 	/// The space between buttons: the theme's control gap, or none where the style packs them.
 	pub fn gap(self, theme: &Theme) -> f32 {
 		match self {
-			ControlsStyle::Gnome | ControlsStyle::Cinnamon => theme.window.control_gap,
-			ControlsStyle::Kde | ControlsStyle::Win11 => 0.0,
+			ControlsStyle::Gnome => theme.window.control_gap,
+			_ => 0.0,
 		}
 	}
 
 	/// Whether the buttons reach the window's edge, so the title bar gives them no padding.
 	pub const fn is_flush(self) -> bool {
-		matches!(self, ControlsStyle::Win11)
+		matches!(self, ControlsStyle::Win11 | ControlsStyle::Win10)
 	}
 
-	/// Whether the window's top corners are rounded by the app. Windows 11 rounds its own.
+	/// Whether the window's top corners are rounded by the app. Windows rounds its own (Windows
+	/// 10 has square ones).
 	pub const fn rounds_corners(self) -> bool {
-		!matches!(self, ControlsStyle::Win11)
+		!matches!(self, ControlsStyle::Win11 | ControlsStyle::Win10)
+	}
+
+	/// The window corner radius, in logical pixels: the theme's, or macOS' 10.
+	pub fn corner_radius(self, theme: &Theme) -> f32 {
+		match self {
+			ControlsStyle::MacOs => MAC_RADIUS,
+			_ => theme.window.radius,
+		}
 	}
 }
 
@@ -423,10 +515,34 @@ pub enum Icon {
 	Check,
 	/// A four-way arrow.
 	Move,
+	/// Windows' minimise: a 10 px line.
+	SharpMinimise,
+	/// Windows' maximise: a square outline.
+	SharpMaximise,
+	/// Windows' restore: two squares.
+	SharpRestore,
+	/// Windows' close: a thin cross.
+	SharpClose,
+	/// Cinnamon's minimise: an 8 px line.
+	CompactMinimise,
+	/// Cinnamon's maximise: a square outline.
+	CompactMaximise,
+	/// Cinnamon's restore: two squares.
+	CompactRestore,
+	/// Cinnamon's close: a thin cross.
+	CompactClose,
+	/// A traffic light's close glyph.
+	TrafficClose,
+	/// A traffic light's minimise glyph.
+	TrafficMinimise,
+	/// A traffic light's zoom glyph: two triangles pointing out.
+	TrafficZoom,
+	/// A traffic light's zoom glyph for a full size window: two triangles pointing in.
+	TrafficUnzoom,
 }
 
 impl Icon {
-	const ALL: [Icon; 7] = [
+	const ALL: [Icon; 19] = [
 		Icon::Minimise,
 		Icon::Maximise,
 		Icon::Restore,
@@ -434,6 +550,18 @@ impl Icon {
 		Icon::Pin,
 		Icon::Check,
 		Icon::Move,
+		Icon::SharpMinimise,
+		Icon::SharpMaximise,
+		Icon::SharpRestore,
+		Icon::SharpClose,
+		Icon::CompactMinimise,
+		Icon::CompactMaximise,
+		Icon::CompactRestore,
+		Icon::CompactClose,
+		Icon::TrafficClose,
+		Icon::TrafficMinimise,
+		Icon::TrafficZoom,
+		Icon::TrafficUnzoom,
 	];
 
 	/// The SVG master's text.
@@ -446,6 +574,26 @@ impl Icon {
 			Icon::Pin => include_str!("../../../assets/icons/window-pin.svg"),
 			Icon::Check => include_str!("../../../assets/icons/window-check.svg"),
 			Icon::Move => include_str!("../../../assets/icons/window-move.svg"),
+			Icon::SharpMinimise => include_str!("../../../assets/icons/window-minimise-sharp.svg"),
+			Icon::SharpMaximise => include_str!("../../../assets/icons/window-maximise-sharp.svg"),
+			Icon::SharpRestore => include_str!("../../../assets/icons/window-restore-sharp.svg"),
+			Icon::SharpClose => include_str!("../../../assets/icons/window-close-sharp.svg"),
+			Icon::CompactMinimise => {
+				include_str!("../../../assets/icons/window-minimise-compact.svg")
+			}
+			Icon::CompactMaximise => {
+				include_str!("../../../assets/icons/window-maximise-compact.svg")
+			}
+			Icon::CompactRestore => {
+				include_str!("../../../assets/icons/window-restore-compact.svg")
+			}
+			Icon::CompactClose => include_str!("../../../assets/icons/window-close-compact.svg"),
+			Icon::TrafficClose => include_str!("../../../assets/icons/window-close-traffic.svg"),
+			Icon::TrafficMinimise => {
+				include_str!("../../../assets/icons/window-minimise-traffic.svg")
+			}
+			Icon::TrafficZoom => include_str!("../../../assets/icons/window-zoom-traffic.svg"),
+			Icon::TrafficUnzoom => include_str!("../../../assets/icons/window-unzoom-traffic.svg"),
 		}
 	}
 
@@ -466,7 +614,7 @@ impl Icon {
 }
 
 /// Reads every `d` attribute of the `<path>` elements in an SVG master into one path.
-fn parse_master(svg: &str) -> BezPath {
+pub(crate) fn parse_master(svg: &str) -> BezPath {
 	let mut path = BezPath::new();
 	for element in svg.split("<path").skip(1) {
 		let Some(rest) = element.split_once(" d=\"").map(|(_, rest)| rest) else {
@@ -483,11 +631,35 @@ fn parse_master(svg: &str) -> BezPath {
 	path
 }
 
-/// Strokes `icon` with its top left at `at`, 1.25 px wide with round caps, in `colour`.
+impl Icon {
+	/// How the master is inked: the stroke width in its `stroke-width`, or `None` for a filled one.
+	fn stroke_width(self) -> Option<f64> {
+		match self {
+			Icon::SharpMinimise
+			| Icon::SharpMaximise
+			| Icon::SharpRestore
+			| Icon::SharpClose
+			| Icon::CompactMinimise
+			| Icon::CompactMaximise
+			| Icon::CompactRestore
+			| Icon::CompactClose => Some(1.0),
+			Icon::TrafficClose | Icon::TrafficMinimise => Some(1.2),
+			Icon::TrafficZoom | Icon::TrafficUnzoom => None,
+			_ => Some(1.25),
+		}
+	}
+}
+
+/// Draws `icon` with its top left at `at` in `colour`: stroked at its master's width (1.25 px with
+/// round caps for the rounded set, 1 px for Windows' and Cinnamon's), or filled where the master
+/// is filled.
 pub fn icon(cx: &mut PaintCx<'_>, icon: Icon, at: Point, colour: Rgba) {
 	let mut path = icon.path().clone();
 	path.apply_affine(Affine::translate(Vec2::new(at.x, at.y)));
-	cx.stroke(Shape::Path(path), 1.25, colour);
+	match icon.stroke_width() {
+		Some(width) => cx.stroke(Shape::Path(path), width, colour),
+		None => cx.fill(Shape::Path(path), colour),
+	}
 }
 
 // --- The buttons ----------------------------------------------------------------------------
@@ -517,6 +689,8 @@ struct WindowButton<Msg> {
 	style: ControlsStyle,
 	state: ControlsState,
 	on_always_on_top: Option<fn(bool) -> Msg>,
+	/// Whether the pointer is over the group the button is in, for macOS' glyphs.
+	group_hover: Option<Rc<Cell<bool>>>,
 }
 
 impl<Msg> WindowButton<Msg> {
@@ -533,12 +707,9 @@ impl<Msg> WindowButton<Msg> {
 	}
 }
 
-impl<Msg: Clone + 'static> Widget<Msg> for WindowButton<Msg> {
-	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
-		self.style.button_size(cx.theme())
-	}
-
-	fn paint(&self, cx: &mut PaintCx<'_>) {
+impl<Msg> WindowButton<Msg> {
+	/// Gnome, KDE, Windows 11 and Windows 10: a fill that appears on hover, and a glyph.
+	fn paint_flat(&self, cx: &mut PaintCx<'_>) {
 		let rect = cx.rect();
 		let interaction = cx.interaction();
 		let window = cx.window();
@@ -563,21 +734,18 @@ impl<Msg: Clone + 'static> Widget<Msg> for WindowButton<Msg> {
 		if self.kind == Kind::KeepAbove && self.state.always_on_top {
 			glyph = chrome.accent;
 		}
-		let mut border = None;
 		if lit {
 			fill = Some(if interaction.pressed {
 				hover_strong
 			} else {
 				chrome.control_bg_hover
 			});
-			if style == ControlsStyle::Cinnamon {
-				border = Some(chrome.border_subtle);
-			}
 			if is_close {
 				let (background, foreground) = match style {
 					ControlsStyle::Win11 => {
 						(chrome.window_close_hover_bg, chrome.window_close_hover_fg)
 					}
+					ControlsStyle::Win10 => (WIN10_CLOSE, Rgba::rgb(255, 255, 255)),
 					_ => (chrome.danger, chrome.danger_fg),
 				};
 				fill = Some(if interaction.pressed {
@@ -596,30 +764,183 @@ impl<Msg: Clone + 'static> Widget<Msg> for WindowButton<Msg> {
 		let shape = match style {
 			ControlsStyle::Gnome => Shape::rounded(rect.inflate(-2.0, -2.0), 12.0),
 			ControlsStyle::Kde => Shape::rounded(rect.inflate(-1.0, -1.0), 4.0),
-			ControlsStyle::Cinnamon => Shape::rounded(rect, 3.0),
-			ControlsStyle::Win11 => Shape::Rect(rect),
+			_ => Shape::Rect(rect),
 		};
 		if let Some(fill) = fill {
 			cx.fill(shape.clone(), fill);
 		}
-		if let Some(border) = border {
-			let inner = Shape::rounded(rect.inflate(-0.5, -0.5), 2.5);
-			cx.stroke(inner, 1.0, border);
+		self.draw_glyph(cx, rect, glyph);
+		if faded {
+			cx.pop_layer();
 		}
-		let which = match self.kind {
-			Kind::Minimise => Icon::Minimise,
-			Kind::Maximise if window.maximised => Icon::Restore,
-			Kind::Maximise => Icon::Maximise,
-			Kind::Close => Icon::Close,
-			Kind::KeepAbove => Icon::Pin,
+	}
+
+	/// Cinnamon, as Mint-Y draws it: an 18 px disc behind a thin glyph. The close disc is the
+	/// accent at rest (lighter on hover, darker pressed); the others show a disc only when lit.
+	fn paint_cinnamon(&self, cx: &mut PaintCx<'_>) {
+		let rect = cx.rect();
+		let interaction = cx.interaction();
+		let window = cx.window();
+		let chrome = cx.theme().chrome.clone();
+		let hover_strong = cx.theme().surface.hover_strong;
+		let unfocused_opacity = cx.theme().window.unfocused_control_opacity;
+		let is_close = self.kind == Kind::Close;
+		let centre = rect.center();
+		let radius = CINNAMON_DISC / 2.0;
+		let disc = Shape::rounded(
+			peniko::kurbo::Rect::new(
+				centre.x - radius,
+				centre.y - radius,
+				centre.x + radius,
+				centre.y + radius,
+			),
+			radius,
+		);
+		let mut glyph = if window.focused {
+			chrome.text_primary
+		} else {
+			chrome.text_muted
 		};
-		let centre = Point::new(
+		let mut fill = None;
+		if is_close {
+			let base = if window.focused {
+				chrome.accent
+			} else {
+				chrome.text_muted
+			};
+			fill = Some(if interaction.pressed {
+				base.mix(80.0, Rgba::rgb(0, 0, 0))
+			} else if interaction.hovered {
+				base.mix(88.0, Rgba::rgb(255, 255, 255))
+			} else {
+				base
+			});
+			glyph = chrome.accent_contrast;
+		} else if interaction.pressed {
+			fill = Some(hover_strong);
+		} else if interaction.hovered {
+			fill = Some(chrome.control_bg_hover);
+		}
+		if self.kind == Kind::KeepAbove && self.state.always_on_top {
+			glyph = chrome.accent;
+		}
+		let faded = !window.focused;
+		if faded {
+			cx.push_layer(unfocused_opacity);
+		}
+		if let Some(fill) = fill {
+			cx.fill(disc, fill);
+		}
+		self.draw_glyph(cx, rect, glyph);
+		if faded {
+			cx.pop_layer();
+		}
+	}
+
+	/// A macOS traffic light: a 12 px disc, grey when the window is not focused and the pointer is
+	/// not over the group, with its glyph only while the pointer is over the group.
+	fn paint_traffic_light(&self, cx: &mut PaintCx<'_>) {
+		let rect = cx.rect();
+		let interaction = cx.interaction();
+		let window = cx.window();
+		let chrome = cx.theme().chrome.clone();
+		let over_group = self.group_hover.as_ref().is_some_and(|cell| cell.get())
+			|| interaction.hovered
+			|| interaction.focus_visible;
+		let coloured = window.focused || over_group;
+		let (base, rim, ink) = match self.kind {
+			Kind::Close => (
+				Rgba::rgb(0xFF, 0x5F, 0x57),
+				Rgba::rgb(0xE2, 0x46, 0x3F),
+				Rgba::rgb(0x4D, 0x00, 0x00),
+			),
+			Kind::Minimise => (
+				Rgba::rgb(0xFE, 0xBC, 0x2E),
+				Rgba::rgb(0xE1, 0xA1, 0x16),
+				Rgba::rgb(0x6B, 0x3F, 0x00),
+			),
+			// The pin has no light of its own; it takes the zoom light's look.
+			Kind::Maximise | Kind::KeepAbove => (
+				Rgba::rgb(0x28, 0xC8, 0x40),
+				Rgba::rgb(0x14, 0xAE, 0x2B),
+				Rgba::rgb(0x00, 0x4D, 0x0A),
+			),
+		};
+		let (mut fill, mut edge) = if coloured {
+			(base, rim)
+		} else {
+			// Grey, drawn from the bar's own text colour so it suits every theme.
+			let ground = chrome.bg_chrome_unfocused;
+			(
+				chrome.text_muted.mix(35.0, ground),
+				chrome.text_muted.mix(50.0, ground),
+			)
+		};
+		if interaction.pressed {
+			fill = fill.mix(78.0, Rgba::rgb(0, 0, 0));
+			edge = edge.mix(78.0, Rgba::rgb(0, 0, 0));
+		}
+		let centre = rect.center();
+		let radius = MAC_DISC / 2.0;
+		let disc = peniko::kurbo::Rect::new(
+			centre.x - radius,
+			centre.y - radius,
+			centre.x + radius,
+			centre.y + radius,
+		);
+		cx.fill(Shape::rounded(disc, radius), fill);
+		cx.stroke(
+			Shape::rounded(disc.inflate(-0.25, -0.25), radius - 0.25),
+			0.5,
+			edge,
+		);
+		if over_group && coloured {
+			self.draw_glyph(cx, rect, ink);
+		}
+	}
+
+	/// The glyph for this button in this style, centred in `rect`.
+	fn draw_glyph(&self, cx: &mut PaintCx<'_>, rect: peniko::kurbo::Rect, colour: Rgba) {
+		let maximised = cx.window().maximised;
+		let which = match (self.style, self.kind) {
+			(ControlsStyle::MacOs, Kind::Close) => Icon::TrafficClose,
+			(ControlsStyle::MacOs, Kind::Minimise) => Icon::TrafficMinimise,
+			(ControlsStyle::MacOs, Kind::Maximise | Kind::KeepAbove) if maximised => {
+				Icon::TrafficUnzoom
+			}
+			(ControlsStyle::MacOs, Kind::Maximise | Kind::KeepAbove) => Icon::TrafficZoom,
+			(_, Kind::KeepAbove) => Icon::Pin,
+			(ControlsStyle::Win10, Kind::Minimise) => Icon::SharpMinimise,
+			(ControlsStyle::Win10, Kind::Maximise) if maximised => Icon::SharpRestore,
+			(ControlsStyle::Win10, Kind::Maximise) => Icon::SharpMaximise,
+			(ControlsStyle::Win10, Kind::Close) => Icon::SharpClose,
+			(ControlsStyle::Cinnamon, Kind::Minimise) => Icon::CompactMinimise,
+			(ControlsStyle::Cinnamon, Kind::Maximise) if maximised => Icon::CompactRestore,
+			(ControlsStyle::Cinnamon, Kind::Maximise) => Icon::CompactMaximise,
+			(ControlsStyle::Cinnamon, Kind::Close) => Icon::CompactClose,
+			(_, Kind::Minimise) => Icon::Minimise,
+			(_, Kind::Maximise) if maximised => Icon::Restore,
+			(_, Kind::Maximise) => Icon::Maximise,
+			(_, Kind::Close) => Icon::Close,
+		};
+		let at = Point::new(
 			(rect.x0 + rect.x1) / 2.0 - ICON_SIZE / 2.0,
 			(rect.y0 + rect.y1) / 2.0 - ICON_SIZE / 2.0,
 		);
-		icon(cx, which, centre, glyph);
-		if faded {
-			cx.pop_layer();
+		icon(cx, which, at, colour);
+	}
+}
+
+impl<Msg: Clone + 'static> Widget<Msg> for WindowButton<Msg> {
+	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
+		self.style.button_size(cx.theme())
+	}
+
+	fn paint(&self, cx: &mut PaintCx<'_>) {
+		match self.style {
+			ControlsStyle::MacOs => self.paint_traffic_light(cx),
+			ControlsStyle::Cinnamon => self.paint_cinnamon(cx),
+			_ => self.paint_flat(cx),
 		}
 	}
 
@@ -689,8 +1010,9 @@ impl<Msg: Clone + 'static> Widget<Msg> for WindowButton<Msg> {
 		match self.style {
 			ControlsStyle::Gnome => theme.window.control_size / 2.0,
 			ControlsStyle::Kde => 4.0,
-			ControlsStyle::Cinnamon => 3.0,
-			ControlsStyle::Win11 => 0.0,
+			ControlsStyle::Cinnamon => 9.0,
+			ControlsStyle::Win11 | ControlsStyle::Win10 => 0.0,
+			ControlsStyle::MacOs => 10.0,
 		}
 	}
 }
@@ -710,10 +1032,26 @@ impl<Msg: 'static> Widget<Msg> for Gap {
 	}
 }
 
-/// The group of buttons on one side of the title bar.
-struct ControlsGroup;
+/// The group of buttons on one side of the title bar. For macOS it also tells its lights whether
+/// the pointer is anywhere over the group, since all three show their glyphs together.
+struct ControlsGroup {
+	hover: Option<Rc<Cell<bool>>>,
+}
 
 impl<Msg: 'static> Widget<Msg> for ControlsGroup {
+	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		let Some(cell) = &self.hover else {
+			return;
+		};
+		let over = match event {
+			WidgetEvent::PointerEnter => true,
+			WidgetEvent::PointerLeave => false,
+			_ => return,
+		};
+		cell.set(over);
+		cx.request_repaint();
+	}
+
 	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {
 		let mut node = Node::new(Role::Group);
 		node.set_label(t(msg::WINDOW_CONTROLS).resolve());
@@ -738,6 +1076,7 @@ pub fn window_controls<Msg: Clone + 'static>(
 	on_always_on_top: Option<fn(bool) -> Msg>,
 ) -> Option<Element<Msg>> {
 	let mut children: Vec<Element<Msg>> = Vec::new();
+	let group_hover = style.is_mac().then(|| Rc::new(Cell::new(false)));
 	for button in buttons {
 		let kind = match button {
 			ChromeButton::Minimise => Kind::Minimise,
@@ -754,6 +1093,7 @@ pub fn window_controls<Msg: Clone + 'static>(
 			style,
 			state,
 			on_always_on_top,
+			group_hover: group_hover.clone(),
 		})
 		.shrink(0.0);
 		children.push(element);
@@ -767,7 +1107,7 @@ pub fn window_controls<Msg: Clone + 'static>(
 		Align::Center
 	};
 	Some(
-		Element::new(ControlsGroup)
+		Element::new(ControlsGroup { hover: group_hover })
 			.children(children)
 			.align(align)
 			.justify(Justify::Start)
@@ -778,7 +1118,7 @@ pub fn window_controls<Msg: Clone + 'static>(
 impl ControlsStyle {
 	/// Whether the style keeps any space between buttons.
 	const fn gap_is_visible(self) -> bool {
-		matches!(self, ControlsStyle::Gnome | ControlsStyle::Cinnamon)
+		matches!(self, ControlsStyle::Gnome)
 	}
 }
 
@@ -800,7 +1140,22 @@ mod tests {
 			ControlsStyle::from_name("GNOME"),
 			Some(ControlsStyle::Gnome)
 		);
-		assert_eq!(ControlsStyle::from_name("mac"), None);
+		assert_eq!(ControlsStyle::from_name("mac"), Some(ControlsStyle::MacOs));
+		assert_eq!(
+			ControlsStyle::from_name("windows"),
+			Some(ControlsStyle::Win11)
+		);
+		assert_eq!(ControlsStyle::from_name("beos"), None);
+		for style in ControlsStyle::ALL {
+			assert_eq!(ControlsStyle::from_name(style.name()), Some(style));
+		}
+		assert_eq!(
+			ControlsStyle::Cinnamon.button_size(&theme),
+			Size::new(32.0, 30.0)
+		);
+		assert_eq!(ControlsStyle::MacOs.bar_height(&theme), 28.0);
+		assert_eq!(ControlsStyle::MacOs.default_layout().start.len(), 3);
+		assert!(ControlsStyle::MacOs.default_layout().end.is_empty());
 		assert_eq!(
 			ControlsStyle::Gnome.button_size(&theme),
 			Size::new(28.0, 28.0)

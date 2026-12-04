@@ -8,6 +8,8 @@ A `MenuModel` is a list of `Menu`s. Each holds `MenuEntry`s: an item (`MenuItem:
 
 A label marks its mnemonic with `&` before a letter (`&Save`; `&&` is an ampersand). For a script without the letter, translators put a Latin letter in brackets (`ملف (&F)`).
 
+The letter is underlined only when Alt is pressed or the keyboard opened the menu, and hidden again when the menu closes or the next pointer press arrives (`Menus::mnemonics(MnemonicMode::OnAlt)`, the default). `MnemonicMode::Always` underlines it all the time (UIK-196).
+
 ## Wire it into an app
 
 ```rust

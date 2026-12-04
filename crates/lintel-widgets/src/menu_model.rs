@@ -21,7 +21,7 @@
 //! the open menus are in `menu_popup.rs`; the keyboard rules are here, as plain functions of the
 //! model and the session, so they are tested without a window.
 
-use std::cell::{Ref, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::rc::Rc;
 
 use lintel_core::element::Element;
@@ -148,6 +148,7 @@ pub struct Menu<Msg> {
 	pub(crate) label: UiText,
 	pub(crate) entries: Vec<MenuEntry<Msg>>,
 	pub(crate) enabled: bool,
+	pub(crate) strong: bool,
 }
 
 impl<Msg> Menu<Msg> {
@@ -157,7 +158,14 @@ impl<Msg> Menu<Msg> {
 			label,
 			entries: entries.into_iter().collect(),
 			enabled: true,
+			strong: false,
 		}
+	}
+
+	/// Whether the menu's title in the bar is bold: macOS' application menu, named after the app.
+	pub fn strong(mut self, strong: bool) -> Menu<Msg> {
+		self.strong = strong;
+		self
 	}
 
 	/// Whether the menu can be opened. A disabled menu stays visible.
@@ -336,6 +344,9 @@ pub struct Session {
 	pub find: String,
 	/// The widget to give the focus back to when the menu closes.
 	pub return_focus: Option<WidgetId>,
+	/// Whether the keyboard opened it (F10, a lone Alt, Alt with a letter, Enter or Down on a
+	/// title). In [`MnemonicMode::OnAlt`] the marked letters show only in such a session.
+	pub by_keyboard: bool,
 }
 
 impl Session {
@@ -346,7 +357,14 @@ impl Session {
 			highlight: vec![None],
 			find: String::new(),
 			return_focus,
+			by_keyboard: false,
 		}
+	}
+
+	/// The same session, marked as opened by the keyboard (or not).
+	pub fn keyboard(mut self, by_keyboard: bool) -> Session {
+		self.by_keyboard = by_keyboard;
+		self
 	}
 
 	/// The same session with the first entry highlighted, as the keyboard opens one.
@@ -392,6 +410,9 @@ pub struct Anchors {
 pub struct MenuState {
 	session: Option<Session>,
 	anchors: Rc<RefCell<Anchors>>,
+	/// Alt is down, or was pressed alone and nothing has happened since: the marked letters show
+	/// for a moment even with no menu open ([`MnemonicMode::OnAlt`]).
+	alt_hint: Rc<Cell<bool>>,
 }
 
 impl MenuState {
@@ -417,12 +438,52 @@ impl MenuState {
 		}
 	}
 
+	/// Whether the Alt hint is showing the marked letters.
+	pub fn alt_hint(&self) -> bool {
+		self.alt_hint.get()
+	}
+
+	pub(crate) fn set_alt_hint(&self, shown: bool) {
+		self.alt_hint.set(shown);
+	}
+
 	pub(crate) fn anchors(&self) -> Ref<'_, Anchors> {
 		self.anchors.borrow()
 	}
 
 	pub(crate) fn anchors_mut(&self) -> std::cell::RefMut<'_, Anchors> {
 		self.anchors.borrow_mut()
+	}
+}
+
+/// When the marked letter of a label is underlined (UIK-196).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum MnemonicMode {
+	/// Always, as the first version drew them.
+	Always,
+	/// Only after Alt is pressed or a menu was opened from the keyboard, and again hidden when the
+	/// menu closes or the next pointer press comes (Windows and GTK).
+	#[default]
+	OnAlt,
+}
+
+impl MnemonicMode {
+	/// Both modes, in the order a menu lists them.
+	pub const ALL: [MnemonicMode; 2] = [MnemonicMode::OnAlt, MnemonicMode::Always];
+
+	/// The name a setting and `--mnemonics` take.
+	pub const fn name(self) -> &'static str {
+		match self {
+			MnemonicMode::Always => "always",
+			MnemonicMode::OnAlt => "on-alt",
+		}
+	}
+
+	/// The mode called `name`.
+	pub fn from_name(name: &str) -> Option<MnemonicMode> {
+		MnemonicMode::ALL
+			.into_iter()
+			.find(|mode| mode.name() == name)
 	}
 }
 
@@ -438,6 +499,7 @@ struct Inner<Msg> {
 	to_message: ToMessage<Msg>,
 	bar_visible: bool,
 	extra: Shortcuts<Msg>,
+	mnemonics: MnemonicMode,
 }
 
 /// The model, the open state and the way to reach the app, bundled so each widget gets the same
@@ -472,6 +534,7 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 				to_message: Rc::new(to_message),
 				bar_visible: true,
 				extra: Shortcuts::new(),
+				mnemonics: MnemonicMode::default(),
 			}),
 		}
 	}
@@ -494,6 +557,27 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 	/// and the mnemonic keys do nothing outside an open menu.
 	pub fn bar_visible(self, visible: bool) -> Menus<Msg> {
 		self.edit(|inner| inner.bar_visible = visible)
+	}
+
+	/// Gives the app menu button its own list instead of every bar menu one after another. Used
+	/// where the bar is not the app's whole menu (the gallery's toggles lead its list).
+	pub fn app_entries(self, entries: Vec<MenuEntry<Msg>>) -> Menus<Msg> {
+		self.edit(|inner| inner.flat = entries)
+	}
+
+	/// When the marked letters are underlined; the default is [`MnemonicMode::OnAlt`].
+	pub fn mnemonics(self, mode: MnemonicMode) -> Menus<Msg> {
+		self.edit(|inner| inner.mnemonics = mode)
+	}
+
+	/// Whether the marked letters show now, for `session` (the open one, if any).
+	pub(crate) fn mnemonics_visible(&self, session: Option<&Session>) -> bool {
+		match self.inner.mnemonics {
+			MnemonicMode::Always => true,
+			MnemonicMode::OnAlt => {
+				self.inner.state.alt_hint() || session.is_some_and(|session| session.by_keyboard)
+			}
+		}
 	}
 
 	/// Extra shortcuts beside those the menu items show.
@@ -598,7 +682,9 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 
 	/// Sends `session` to the app and moves the focus into the open menu, so its keys reach it.
 	pub(crate) fn open(&self, cx: &mut EventCx<'_, Msg>, session: Session) {
-		// The layer is an overlay that takes the focus when the app's state shows it.
+		// The layer is an overlay that takes the focus when the app's state shows it. A menu
+		// that is open shows the letters by its own `by_keyboard`, so the Alt hint is done.
+		self.inner.state.set_alt_hint(false);
 		cx.emit(self.send(MenuEvent::Set(Some(session))));
 		cx.request_repaint();
 	}
@@ -607,6 +693,7 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 	pub(crate) fn close(&self, cx: &mut EventCx<'_, Msg>, session: &Session) {
 		// Core gives the focus back to what had it when the layer goes.
 		let _ = session;
+		self.inner.state.set_alt_hint(false);
 		cx.emit(self.send(MenuEvent::Set(None)));
 		cx.request_repaint();
 	}
@@ -625,7 +712,10 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 			return false;
 		};
 		let first = first_selectable(self.root_entries(&source));
-		self.open(cx, Session::new(source, None).highlighted(first));
+		self.open(
+			cx,
+			Session::new(source, None).highlighted(first).keyboard(true),
+		);
 		true
 	}
 
@@ -643,7 +733,10 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 		};
 		let source = Source::Bar { menu };
 		let first = first_selectable(self.root_entries(&source));
-		self.open(cx, Session::new(source, None).highlighted(first));
+		self.open(
+			cx,
+			Session::new(source, None).highlighted(first).keyboard(true),
+		);
 		true
 	}
 
@@ -759,7 +852,9 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 			if menus[at].enabled {
 				let source = Source::Bar { menu: at };
 				let first = first_selectable(self.root_entries(&source));
-				return Session::new(source, session.return_focus).highlighted(first);
+				return Session::new(source, session.return_focus)
+					.highlighted(first)
+					.keyboard(session.by_keyboard);
 			}
 		}
 		session.clone()

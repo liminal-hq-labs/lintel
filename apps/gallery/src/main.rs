@@ -21,7 +21,7 @@ use lintel_shell::window::WindowConfig;
 use lintel_tokens::Theme;
 
 /// The window's logical size.
-const SIZE: (f64, f64) = (880.0, 600.0);
+const SIZE: (f64, f64) = (880.0, 720.0);
 
 const SCALE_VARIABLE: &str = "WINIT_X11_SCALE_FACTOR";
 const RENDERER_VARIABLE: &str = "LINTEL_RENDERER";
@@ -85,7 +85,8 @@ fn run(options: Options) -> ExitCode {
 			eprintln!("lintel-gallery: cannot start again: {error}");
 		}
 	});
-	let app = Gallery::new(options.settings, options.page, launcher);
+	let app = Gallery::new(options.settings, options.page, launcher)
+		.with_persistence(Box::new(settings::save));
 	let slot = app.shell_slot();
 	let shell_options = ShellOptions {
 		window: WindowConfig {
@@ -109,7 +110,7 @@ fn run(options: Options) -> ExitCode {
 }
 
 fn main() -> ExitCode {
-	match settings::parse(std::env::args().skip(1)) {
+	match settings::parse_over(settings::load(), std::env::args().skip(1)) {
 		Ok(settings::Command::Version) => {
 			println!("lintel-gallery {}", env!("CARGO_PKG_VERSION"));
 			ExitCode::SUCCESS

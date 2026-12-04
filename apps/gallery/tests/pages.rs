@@ -29,13 +29,14 @@ const WIDTH: f64 = 880.0;
 /// it. The binary's window is 600 high and scrolls.
 fn tall(page: Page) -> f64 {
 	match page {
-		Page::Chrome => 680.0,
-		Page::Forms => 1210.0,
-		Page::Menus => 620.0,
-		Page::Lists => 1240.0,
-		Page::Progress => 880.0,
-		Page::Toasts => 420.0,
-		Page::Dialogs => 800.0,
+		Page::Chrome => 1070.0,
+		Page::Forms => 1380.0,
+		Page::Menus => 790.0,
+		Page::Lists => 1410.0,
+		Page::Progress => 1050.0,
+		Page::Toasts => 590.0,
+		Page::Dialogs => 970.0,
+		Page::Ribbon => 1000.0,
 	}
 }
 
@@ -220,7 +221,13 @@ fn every_switch_is_in_the_view_menu() {
 	let mut ui = shown(Page::Forms, ThemeId::Afterglow, "en-CA", 460.0);
 	ui.click_named("View");
 	let names = ui.names();
-	for name in ["Theme", "Language", "Scale", "Renderer"] {
+	for name in [
+		"Theme",
+		"Language",
+		"Scale",
+		"Renderer",
+		"Underlined letters",
+	] {
 		assert!(
 			names.iter().any(|candidate| candidate == name),
 			"{name}: {names:?}"
@@ -235,6 +242,49 @@ fn every_switch_is_in_the_view_menu() {
 		);
 	}
 	let _ = Renderer::Auto;
+}
+
+#[test]
+fn the_underlined_letters_switch_changes_the_setting_in_place() {
+	let mut ui = shown(Page::Forms, ThemeId::Afterglow, "en-CA", 460.0);
+	assert_eq!(
+		ui.app().settings().mnemonics,
+		lintel_widgets::menu_model::MnemonicMode::OnAlt
+	);
+	ui.click_named("View");
+	ui.hover_named("Underlined letters");
+	ui.click_named("Always");
+	assert_eq!(
+		ui.app().settings().mnemonics,
+		lintel_widgets::menu_model::MnemonicMode::Always
+	);
+	assert!(
+		ui.take_commands().is_empty(),
+		"it changes in place: no new window"
+	);
+}
+
+#[test]
+fn every_window_controls_style_can_be_chosen_on_any_system_and_draws_in_the_window() {
+	use lintel_widgets::window_buttons::ControlsStyle;
+	for style in ControlsStyle::ALL {
+		let mut ui = shown(Page::Forms, ThemeId::Afterglow, "en-CA", 460.0);
+		assert_eq!(ui.app().controls_style(), ControlsStyle::Gnome);
+		ui.click_named("View");
+		ui.hover_named("Window control style");
+		let label = match style {
+			ControlsStyle::Gnome => "GNOME",
+			ControlsStyle::Kde => "KDE Plasma",
+			ControlsStyle::Cinnamon => "Cinnamon",
+			ControlsStyle::Win11 => "Windows 11",
+			ControlsStyle::Win10 => "Windows 10",
+			ControlsStyle::MacOs => "macOS",
+		};
+		ui.click_named(label);
+		assert_eq!(ui.app().controls_style(), style);
+		assert!(ui.take_commands().is_empty(), "in place: no new window");
+		ui.assert_png(&format!("gallery/controls-{}", style.name()), 1.0);
+	}
 }
 
 #[test]

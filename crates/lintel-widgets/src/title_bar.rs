@@ -93,11 +93,13 @@ pub struct BarMetrics {
 // --- The pieces -----------------------------------------------------------------------------
 
 /// Gives the bar its height: the bar's cells are as tall as their tallest child.
-struct Strut;
+struct Strut {
+	style: ControlsStyle,
+}
 
 impl<Msg: 'static> Widget<Msg> for Strut {
 	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
-		Size::new(0.0, f64::from(cx.theme().window.title_bar_height))
+		Size::new(0.0, f64::from(self.style.bar_height(cx.theme())))
 	}
 
 	fn hit_testable(&self) -> bool {
@@ -112,6 +114,35 @@ struct TitleText {
 	align: TitleAlign,
 	/// The widths measured last, so painting can place the text without a measurer.
 	widths: Cell<(f32, f32)>,
+	/// Whether the title is bold (macOS draws it so).
+	bold: bool,
+}
+
+impl TitleText {
+	fn title_style(&self, cx: &impl TextStyleSource) -> lintel_core::text_measure::TextStyle {
+		let mut style = cx.style("ui-base");
+		if self.bold {
+			style.weight = 700;
+		}
+		style
+	}
+}
+
+/// What a measuring or painting context offers: a named text style.
+trait TextStyleSource {
+	fn style(&self, token: &str) -> lintel_core::text_measure::TextStyle;
+}
+
+impl TextStyleSource for MeasureCx<'_> {
+	fn style(&self, token: &str) -> lintel_core::text_measure::TextStyle {
+		self.text_style(token)
+	}
+}
+
+impl TextStyleSource for PaintCx<'_> {
+	fn style(&self, token: &str) -> lintel_core::text_measure::TextStyle {
+		self.text_style(token)
+	}
 }
 
 impl TitleText {
@@ -166,7 +197,7 @@ const ELLIPSIS: &str = "…"; // check-i18n: allow
 
 impl<Msg: 'static> Widget<Msg> for TitleText {
 	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
-		let title_style = cx.text_style("ui-base");
+		let title_style = self.title_style(cx);
 		let title = cx.measure_text(&self.title.resolve(), &title_style, None);
 		let mut width = title.width;
 		let mut height = title.height;
@@ -191,7 +222,7 @@ impl<Msg: 'static> Widget<Msg> for TitleText {
 			(f64::from(title), f64::from(subtitle))
 		};
 		let gap = TitleText::gap(cx.theme());
-		let title_style = cx.text_style("ui-base");
+		let title_style = self.title_style(cx);
 		let subtitle_style = cx.text_style("ui-sm");
 		let total = if self.subtitle.is_some() {
 			title_width + gap + subtitle_width
@@ -323,7 +354,7 @@ impl<Msg: 'static> Widget<Msg> for TitleBarWidget<Msg> {
 				theme.chrome.bg_chrome_unfocused
 			};
 			let radius = if self.style.rounds_corners() && !window.maximised {
-				f64::from(theme.window.radius)
+				f64::from(self.style.corner_radius(theme))
 			} else {
 				0.0
 			};
@@ -436,7 +467,8 @@ pub struct TitleBar<Msg> {
 	title: Option<UiText>,
 	subtitle: Option<UiText>,
 	style: ControlsStyle,
-	layout: ButtonLayout,
+	/// The layout the app or the desktop gave; the style's own when there is none.
+	layout: Option<ButtonLayout>,
 	actions: TitlebarActions,
 	align: TitleAlign,
 	show_always_on_top: bool,
@@ -463,7 +495,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 			title: None,
 			subtitle: None,
 			style: ControlsStyle::Gnome,
-			layout: ButtonLayout::default(),
+			layout: None,
 			actions: TitlebarActions::default(),
 			align: TitleAlign::Center,
 			show_always_on_top: false,
@@ -513,8 +545,15 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 
 	/// Which window buttons sit on each side.
 	pub fn button_layout(mut self, layout: ButtonLayout) -> Self {
-		self.layout = layout;
+		self.layout = Some(layout);
 		self
+	}
+
+	/// The layout in force: the one given, or the style's own (macOS has its lights at the start).
+	fn effective_layout(&self) -> ButtonLayout {
+		self.layout
+			.clone()
+			.unwrap_or_else(|| self.style.default_layout())
 	}
 
 	/// Takes the system's button layout, title bar actions and reduced motion from the
@@ -522,7 +561,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 	/// system did not give leaves what the bar already has.
 	pub fn appearance(mut self, appearance: &lintel_core::appearance::Appearance) -> Self {
 		if let Some(layout) = &appearance.button_layout {
-			self.layout = ButtonLayout::from_setting(layout);
+			self.layout = Some(ButtonLayout::from_setting(layout));
 		}
 		if let Some(actions) = &appearance.titlebar_actions {
 			self.actions = TitlebarActions::from_setting(actions);
@@ -590,7 +629,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 
 	/// The bar's measures for a shell that makes the system caption from them.
 	pub fn metrics(&self, theme: &Theme) -> BarMetrics {
-		let (start, end) = self.layout.drawn(self.show_always_on_top);
+		let (start, end) = self.effective_layout().drawn(self.show_always_on_top);
 		let is_caption = |button: &&crate::window_buttons::ChromeButton| {
 			matches!(
 				button,
@@ -600,7 +639,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 			)
 		};
 		BarMetrics {
-			height: f64::from(theme.window.title_bar_height),
+			height: f64::from(self.style.bar_height(theme)),
 			control_width: self.style.button_size(theme).width,
 			end_buttons: end.iter().filter(is_caption).count(),
 			start_buttons: start.iter().filter(is_caption).count(),
@@ -608,7 +647,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 	}
 
 	fn into_element(self) -> Element<Msg> {
-		let (start_buttons, end_buttons) = self.layout.drawn(self.show_always_on_top);
+		let (start_buttons, end_buttons) = self.effective_layout().drawn(self.show_always_on_top);
 		let style = self.style;
 		let controls = |buttons: &[crate::window_buttons::ChromeButton]| {
 			window_controls(style, buttons, self.state, self.on_always_on_top)
@@ -621,6 +660,9 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 		let padding = lintel_core::layout::Padding {
 			start: if flush && start_controls.is_some() {
 				Space::None
+			} else if style.is_mac() && start_controls.is_some() {
+				// The 20 px light slots hold a 12 px disc: 4 + 4 puts it 8 px from the edge.
+				Space::S1
 			} else {
 				Space::S2
 			},
@@ -651,6 +693,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 					subtitle: self.subtitle,
 					align: self.align,
 					widths: Cell::new((0.0, 0.0)),
+					bold: style.is_mac(),
 				})
 				.min_width(Dim::Px(0.0))
 				.align_self(Align::Center),
@@ -663,7 +706,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 			TitleAlign::Start => Justify::Start,
 		};
 		let centre_group = vec![
-			Element::new(Strut),
+			Element::new(Strut { style }),
 			row(centre_content)
 				.gap(Space::S2)
 				.justify(centre_justify)

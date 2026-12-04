@@ -25,11 +25,13 @@ pub enum Page {
 	Toasts,
 	/// Dialogs and the file picker.
 	Dialogs,
+	/// The ribbon and the classic toolbar.
+	Ribbon,
 }
 
 impl Page {
 	/// Every page, in sidebar order.
-	pub const ALL: [Page; 7] = [
+	pub const ALL: [Page; 8] = [
 		Page::Chrome,
 		Page::Forms,
 		Page::Menus,
@@ -37,6 +39,7 @@ impl Page {
 		Page::Progress,
 		Page::Toasts,
 		Page::Dialogs,
+		Page::Ribbon,
 	];
 
 	/// The name `--page` takes, and the golden folder uses.
@@ -49,6 +52,7 @@ impl Page {
 			Page::Progress => "progress",
 			Page::Toasts => "toasts",
 			Page::Dialogs => "dialogs",
+			Page::Ribbon => "ribbon",
 		}
 	}
 
@@ -72,6 +76,7 @@ impl Page {
 			Page::Progress => msg::GALLERY_PAGE_PROGRESS,
 			Page::Toasts => msg::GALLERY_PAGE_TOASTS,
 			Page::Dialogs => msg::GALLERY_PAGE_DIALOGS,
+			Page::Ribbon => msg::GALLERY_PAGE_RIBBON,
 		}
 	}
 
@@ -85,6 +90,7 @@ impl Page {
 			Page::Progress => msg::GALLERY_INTRO_PROGRESS,
 			Page::Toasts => msg::GALLERY_INTRO_TOASTS,
 			Page::Dialogs => msg::GALLERY_INTRO_DIALOGS,
+			Page::Ribbon => msg::GALLERY_INTRO_RIBBON,
 		}
 	}
 }

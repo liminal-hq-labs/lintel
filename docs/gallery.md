@@ -4,17 +4,19 @@
 
 ## Pages
 
-The sidebar lists seven pages. Each shows its widgets in their states: at rest, disabled and invalid, with the first of each kind live (it changes the model) so a person can click and type.
+The sidebar lists eight pages. Each shows its widgets in their states: at rest, disabled and invalid, with the first of each kind live (it changes the model) so a person can click and type.
 
 | Page | Shows |
 | --- | --- |
-| Window chrome | The title bar in the GNOME, KDE Plasma, Cinnamon and Windows 11 controls styles (drawn disabled, so a click never acts on the gallery's own window), and the status bar |
+| Window chrome | The title bar in the GNOME, KDE Plasma, Cinnamon, Windows 11, Windows 10 and macOS controls styles (drawn disabled, so a click never acts on the gallery's own window), and the status bar |
 | Form controls | Buttons in four variants, text fields (rest, filled, invalid, disabled), checkboxes (off, on, mixed, invalid, disabled), switches, radios, dropdowns, badges and a card |
 | Menus | The window's own menu bar (File, View, Help), the app menu's flat list, and a context menu with a tick, a separator, shortcut text and a disabled item |
 | Lists and navigation | A 10,000-row virtual list with a filter, a ticked list, the tree, the tab strip, the step sidebar and a scroll view |
 | Progress and log | Determinate, indeterminate (on the frame clock), finished and failed bars, the phase list, and a log view that a pretend build streams into from a thread |
 | Toasts | A button for each tone; toasts float over the window, go by themselves (errors stay) and are announced |
 | Dialogs and file picker | Buttons that open the four message dialogs as modal windows, a dialog drawn inside the page, the last answer, and the folder picker with its Browse button |
+
+The Ribbon page is the eighth row: the ribbon in its full, compact, simplified and collapsed forms and the classic toolbar, as disabled samples. The live ribbon is under the menu bar on every page.
 
 The window's own title bar, menu bar, page list and status bar are the chrome, menus, lists and status widgets in use. Every visible string is in `messages/en-CA.toml` under `gallery.*` (or the widgets' own sample strings); `cargo xtask check-i18n` keeps it so.
 
@@ -65,3 +67,15 @@ lintel-gallery --page forms --theme afterglow-light --locale ar-XB --scale 200 -
 - `ShellText` (`apps/gallery/src/text.rs`) is a copy of the harness's `SharedText`, the one adapter that gives the shell real shaped text (`lintel-text`'s own `Measurer` does not draw glyphs). The harness crate carries the GPU backend and the PNG encoder, which the CPU-only binary must not, so the gallery cannot depend on it; a runtime adapter in `lintel-text` retires both copies (UIK-186).
 - Long text is given a width (`TEXT_WIDTH`), because the layout engine measures a label with no width of its own on one line, and one line wider than the window widens everything above it, the title bar's buttons included. Wrapping at the window's width is core's to do (UIK-189).
 - The dropdown's open list sits in the field's box (UIK-175), so the open dropdown is not on a page.
+
+## The app menu, the title bar and the ribbon (UIK-196 to UIK-201)
+
+The app menu button sits where each window control style puts it (the start of the title bar; the end in KDE; none in macOS, whose bold app-name menu is the first in the bar). Its list leads with **Show menu bar** (Ctrl+Shift+M) and **Show title bar** (Ctrl+Shift+T), then Theme, Language, Scale, Renderer, **Window control style** (this system's own, GNOME, KDE Plasma, Cinnamon, Windows 11, Windows 10, macOS: any style on any system), **Commands row** (Ribbon, Classic toolbar, Hidden), **Underlined letters** (when Alt is pressed, or always), About and Quit. Window control style, underlined letters, Commands row and the two toggles change in place; the first four switchers still start the gallery again.
+
+With the title bar hidden, the menu bar's row carries the window buttons and the app menu button and drags the window; one of the two rows always shows.
+
+What is saved: `$XDG_CONFIG_HOME/lintel-gallery/settings.toml` (else `~/.config/lintel-gallery/`, `%APPDATA%` on Windows) holds `menu_bar`, `title_bar`, `commands`, `mnemonics` and `controls`. A flag wins over the file and the file over the defaults:
+
+```sh
+lintel-gallery --controls macos --title-bar off --menu-bar on --commands classic --mnemonics always
+```
