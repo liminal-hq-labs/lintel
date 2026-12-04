@@ -2,6 +2,26 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-04 — Window shadows and the Wayland clipboard (WP-UIK-SHADOW-CLIP)
+
+### Done
+
+- Real window shadows on Wayland (UIK-196, UIK-197, UIK-198): a transparent 24 px margin with a libadwaita-style shadow around a 12 px rounded frame, on both presenters. The GPU surface uses premultiplied composite alpha; the CPU frame goes out as an `ARGB8888` `wl_shm` buffer (softbuffer only does XRGB). The xdg window geometry is the frame (winit is vendored with a small patch for it), the opaque region is the frame less its corners, the input region is the frame plus 8 px, and the margin goes while maximised, fullscreen or tiled. `Target::origin` draws the frame inside the margin in the one display list, so the goldens do not change.
+- The Wayland clipboard is the default on a Wayland window (UIK-195): smithay-clipboard on the window's connection, arboard through Xwayland only as the fallback for a read it cannot answer. The earlier "selection is empty" was the test driver ending its input session. Pastes read on a thread with a 2 s limit. `CLIPBOARD-RESEARCH.md` has the protocol, focus, serial and toolkit notes.
+- A macOS placeholder half (UIK-194) and `docs/macos.md`; it compiles for `aarch64-apple-darwin`, never run.
+- Tests: `scripts/shell-linux/wayland.sh` (shadow, geometry, maximise, tile, resize from the shadow, on the GPU and the CPU presenter, 24 checks), `scripts/shell-linux/clipboard.sh` (copy and paste both ways against `wl-copy` and `wl-paste`, 5 checks), four composition tests in `render.rs`, and the new hit-test cases.
+
+### Not verified
+
+- A real GNOME session, the owner's 1.5x scale (1x and 1.25x were checked; 1.5x is not offered by the headless mutter), and Firefox or GTK as the other clipboard side (`OWNER-CHECK.md`).
+- A paste from a source that never writes (the 2 s limit is by reading the code), image paste (text only), two Lintel windows copying between each other, KDE and wlroots compositors.
+
+### Next
+
+- Windows and X11 windows have no shadow of their own (Windows draws its own; X11 could use an ARGB visual with a compositor, which was left alone).
+- Image paste needs more than smithay-clipboard 0.7.
+- The gallery's window styles (the other package) can read `WindowConfig::shadow_margin` to turn the shadow off.
+
 ## 2026-12-03 — The log view's parity (WP-UIK-PARITY-LOG)
 
 ### Done

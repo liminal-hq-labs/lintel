@@ -239,6 +239,8 @@ mod tests {
 	#[test]
 	fn only_the_empty_selection_answer_is_the_no_offer_case() {
 		assert!(is_no_offer(&std::io::Error::other(EMPTY)));
-		assert!(!is_no_offer(&std::io::Error::other("client doesn't have focus")));
+		assert!(!is_no_offer(&std::io::Error::other(
+			"client doesn't have focus"
+		)));
 	}
 }

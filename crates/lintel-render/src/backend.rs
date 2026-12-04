@@ -37,6 +37,9 @@ pub struct Target {
 	pub height: u32,
 	/// Physical pixels per logical pixel.
 	pub scale: f32,
+	/// Where the list's origin lands in the target, in physical pixels. The shell uses it to draw
+	/// a frame inside the window's shadow margin; whole pixels keep the rounding of edges.
+	pub origin: [f32; 2],
 }
 
 impl Target {
@@ -46,6 +49,7 @@ impl Target {
 			width: (width * scale).ceil() as u32,
 			height: (height * scale).ceil() as u32,
 			scale: scale as f32,
+			origin: [0.0, 0.0],
 		}
 	}
 }

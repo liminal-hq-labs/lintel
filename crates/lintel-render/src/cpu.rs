@@ -213,6 +213,7 @@ impl Backend for CpuBackend {
 			&mut self.resources,
 			list,
 			f64::from(target.scale),
+			target.origin,
 			&pixmaps,
 		);
 		context.flush();
@@ -268,9 +269,11 @@ fn draw(
 	resources: &mut Resources,
 	list: &DisplayList,
 	scale: f64,
+	origin: [f32; 2],
 	pixmaps: &HashMap<ImageKey, Prepared>,
 ) {
-	let base = Affine::scale(scale);
+	let base =
+		Affine::translate((f64::from(origin[0]), f64::from(origin[1]))) * Affine::scale(scale);
 	context.set_transform(base);
 	let mut clips = 0_usize;
 	let mut layers = 0_usize;
@@ -615,6 +618,7 @@ mod tests {
 					width,
 					height,
 					scale,
+					origin: [0.0, 0.0],
 				},
 			)
 			.expect("renders");
@@ -784,6 +788,7 @@ mod tests {
 			width: 8,
 			height: 8,
 			scale: 1.0,
+			origin: [0.0, 0.0],
 		};
 		let mut first = DisplayList::new();
 		first.fill(Rect::new(0.0, 0.0, 8.0, 8.0), rgba8(255, 255, 255, 255));
@@ -842,6 +847,7 @@ mod tests {
 					width,
 					height,
 					scale: 1.0,
+					origin: [0.0, 0.0],
 				},
 			);
 			assert_eq!(result, Err(RenderError::BadTarget { width, height }));
@@ -856,6 +862,7 @@ mod tests {
 			width: 8,
 			height: 8,
 			scale: 1.0,
+			origin: [0.0, 0.0],
 		};
 		let mut list = DisplayList::new();
 		list.push_clip(Rect::new(0.0, 0.0, 2.0, 2.0));

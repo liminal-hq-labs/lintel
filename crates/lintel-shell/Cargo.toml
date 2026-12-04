@@ -38,6 +38,11 @@ rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 smithay-clipboard = "=0.7.3"
+# The window's own Wayland surface: an ARGB buffer for the CPU backend (softbuffer presents XRGB),
+# and the opaque and input regions (UIK-196). Both are already built for winit and smithay-clipboard.
+wayland-client = "=0.31.15"
+wayland-backend = { version = "=0.3.17", default-features = false, features = ["client_system"] }
+libc = "0.2"
 
 [dev-dependencies]
 lintel-i18n = { path = "../lintel-i18n" }

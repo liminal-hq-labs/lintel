@@ -60,6 +60,7 @@ fn p95(mode: CpuMode, scale: f32) -> f64 {
 		width: (1280.0 * scale) as u32,
 		height: (800.0 * scale) as u32,
 		scale,
+		origin: [0.0, 0.0],
 	};
 	let mut times = Vec::new();
 	for frame in 0..FRAMES + WARM_UP {

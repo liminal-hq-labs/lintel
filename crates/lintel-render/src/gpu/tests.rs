@@ -65,6 +65,7 @@ fn an_empty_or_oversized_target_is_refused() {
 		width: 0,
 		height: 10,
 		scale: 1.0,
+		origin: [0.0, 0.0],
 	};
 	assert!(matches!(
 		gpu.render(&list(), empty),
@@ -74,6 +75,7 @@ fn an_empty_or_oversized_target_is_refused() {
 		width: 1_000_000,
 		height: 10,
 		scale: 1.0,
+		origin: [0.0, 0.0],
 	};
 	assert!(matches!(
 		gpu.render(&list(), huge),

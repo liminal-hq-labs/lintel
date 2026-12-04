@@ -43,9 +43,9 @@ pub type Native = macos::MacOsPlatform;
 /// Runs an app on the platform this build runs on.
 #[cfg(target_os = "linux")]
 pub use linux::run;
-/// Runs an app on the platform this build runs on.
-#[cfg(windows)]
-pub use windows::run;
 /// Runs an app on the platform this build runs on (a placeholder).
 #[cfg(target_os = "macos")]
 pub use macos::run;
+/// Runs an app on the platform this build runs on.
+#[cfg(windows)]
+pub use windows::run;

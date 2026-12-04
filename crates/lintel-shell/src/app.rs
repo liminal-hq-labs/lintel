@@ -232,6 +232,28 @@ fn ground_of(theme: &Theme) -> [u8; 3] {
 	[ground.r, ground.g, ground.b]
 }
 
+/// Tells a Wayland window the margin its shadow is drawn in (winit, patched: UIK-196).
+#[cfg(all(unix, not(target_os = "macos")))]
+fn wayland_set_margin(window: &Window, margin: u32) {
+	use winit::platform::wayland::WindowExtWayland;
+	window.set_shadow_margin(margin);
+}
+
+/// Whether the compositor says a Wayland window is tiled, which drops its margin and corners.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn wayland_tiled(window: &Window) -> bool {
+	use winit::platform::wayland::WindowExtWayland;
+	window.is_tiled()
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn wayland_set_margin(_window: &Window, _margin: u32) {}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn wayland_tiled(_window: &Window) -> bool {
+	false
+}
+
 struct Surface {
 	key: WindowKey,
 	window: Arc<Window>,
@@ -261,6 +283,7 @@ impl Surface {
 			self.session,
 			self.window.is_maximized(),
 			self.window.fullscreen().is_some(),
+			wayland_tiled(&self.window),
 			self.presenter.can_be_transparent(),
 		)
 	}
@@ -341,6 +364,7 @@ impl Surface {
 			height: physical.height,
 			scale: self.scale,
 			margin,
+			focused: self.focused,
 			ground: self.host.ground(),
 		};
 		self.window.pre_present_notify();
@@ -463,12 +487,17 @@ impl<H: WindowHooks> Shell<H> {
 		log!("presenter: {}", presenter.describe());
 		let mut configured_margin = margin;
 		if margin > 0.0 && !presenter.can_be_transparent() {
-			// softbuffer presents a Wayland surface as XRGB, so the shadow margin cannot be shown
-			// (UIK-46): shrink to the frame and drop the margin.
+			// The presenter cannot show alpha on this window (a GPU surface with no premultiplied
+			// mode and no shared-memory path): shrink to the frame and drop the margin.
 			log!("shadow margin dropped: the presenter cannot show a transparent surface");
 			window.set_transparent(false);
 			let _ = window.request_inner_size(LogicalSize::new(frame_width, frame_height));
 			configured_margin = 0.0;
+		} else if margin > 0.0 {
+			// The window geometry is the surface less the margin, so the compositor's snapping,
+			// tiling and sizes leave the shadow out (UIK-196).
+			wayland_set_margin(&window, margin as u32);
+			log!("shadow margin {margin} px, window geometry inset by it");
 		}
 		if self.clipboard.is_none() {
 			let clipboard = self.hooks.clipboard(&window);
@@ -694,9 +723,11 @@ impl<H: WindowHooks> Shell<H> {
 				let surface = &mut self.surfaces[index];
 				let maximised = surface.window.is_maximized();
 				log!(
-					"resized: {}x{} physical, maximised={maximised}",
+					"resized: {}x{} physical, margin {}, tiled {}, maximised={maximised}",
 					size.width,
-					size.height
+					size.height,
+					surface.margin(),
+					wayland_tiled(&surface.window)
 				);
 				if maximised != surface.maximised {
 					surface.maximised = maximised;

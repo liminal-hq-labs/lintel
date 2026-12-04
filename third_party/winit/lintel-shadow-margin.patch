@@ -1,0 +1,267 @@
+diff --color -ru sc-pa/src/platform/wayland.rs sc-pb/src/platform/wayland.rs
+--- sc-pa/src/platform/wayland.rs	2026-12-04 00:33:08.890419168 -0500
++++ sc-pb/src/platform/wayland.rs	2026-12-04 00:33:08.909582200 -0500
+@@ -79,12 +79,55 @@
+ ///
+ /// [`Window`]: crate::window::Window
+ pub trait WindowExtWayland {
++    /// Lintel patch. Sets the transparent margin, in logical pixels on each side, in which the
++    /// client draws its own shadow. The surface keeps the margin, the xdg window geometry is the
++    /// surface less the margin, and sizes from the compositor (geometry sizes) get it added. It is
++    /// not in effect while the window is maximised, fullscreen or tiled.
++    fn set_shadow_margin(&self, margin: u32);
++
++    /// Lintel patch. The shadow margin in effect now, in logical pixels on each side.
++    fn shadow_margin(&self) -> u32;
++
++    /// Lintel patch. Whether the compositor says the window is tiled.
++    fn is_tiled(&self) -> bool;
++
+     /// Returns `xdg_toplevel` of the window or [`None`] if the window is X11 window.
+     fn xdg_toplevel(&self) -> Option<NonNull<c_void>>;
+ }
+ 
+ impl WindowExtWayland for Window {
+     #[inline]
++    fn set_shadow_margin(&self, margin: u32) {
++        #[allow(clippy::single_match)]
++        match &self.window {
++            #[cfg(wayland_platform)]
++            crate::platform_impl::Window::Wayland(window) => window.set_shadow_margin(margin),
++            #[cfg(x11_platform)]
++            _ => (),
++        }
++    }
++
++    #[inline]
++    fn shadow_margin(&self) -> u32 {
++        match &self.window {
++            #[cfg(wayland_platform)]
++            crate::platform_impl::Window::Wayland(window) => window.shadow_margin(),
++            #[cfg(x11_platform)]
++            _ => 0,
++        }
++    }
++
++    #[inline]
++    fn is_tiled(&self) -> bool {
++        match &self.window {
++            #[cfg(wayland_platform)]
++            crate::platform_impl::Window::Wayland(window) => window.is_tiled(),
++            #[cfg(x11_platform)]
++            _ => false,
++        }
++    }
++
++    #[inline]
+     fn xdg_toplevel(&self) -> Option<NonNull<c_void>> {
+         #[allow(clippy::single_match)]
+         match &self.window {
+diff --color -ru sc-pa/src/platform_impl/linux/wayland/window/mod.rs sc-pb/src/platform_impl/linux/wayland/window/mod.rs
+--- sc-pa/src/platform_impl/linux/wayland/window/mod.rs	2026-12-04 00:33:08.894037206 -0500
++++ sc-pb/src/platform_impl/linux/wayland/window/mod.rs	2026-12-04 00:33:08.912447300 -0500
+@@ -232,6 +232,20 @@
+         })
+     }
+ 
++    /// Lintel patch: see `WindowState::shadow_margin`.
++    pub(crate) fn set_shadow_margin(&self, margin: u32) {
++        self.window_state.lock().unwrap().set_shadow_margin(margin);
++        self.request_redraw();
++    }
++
++    pub(crate) fn shadow_margin(&self) -> u32 {
++        self.window_state.lock().unwrap().shadow_margin()
++    }
++
++    pub(crate) fn is_tiled(&self) -> bool {
++        self.window_state.lock().unwrap().is_tiled()
++    }
++
+     pub(crate) fn xdg_toplevel(&self) -> Option<NonNull<c_void>> {
+         NonNull::new(self.window.xdg_toplevel().id().as_ptr().cast())
+     }
+diff --color -ru sc-pa/src/platform_impl/linux/wayland/window/state.rs sc-pb/src/platform_impl/linux/wayland/window/state.rs
+--- sc-pa/src/platform_impl/linux/wayland/window/state.rs	2026-12-04 00:33:08.894092375 -0500
++++ sc-pb/src/platform_impl/linux/wayland/window/state.rs	2026-12-04 00:33:08.912844849 -0500
+@@ -124,6 +124,12 @@
+     /// Whether we should decorate the frame.
+     decorate: bool,
+ 
++    /// Lintel patch: the transparent margin the client draws its shadow in, in logical pixels on
++    /// each side. The window geometry is the surface less this margin, and compositor sizes
++    /// (which are geometry sizes) have it added. It is not applied while the window is maximised,
++    /// fullscreen or tiled.
++    shadow_margin: u32,
++
+     /// Min size.
+     min_inner_size: LogicalSize<u32>,
+     max_inner_size: Option<LogicalSize<u32>>,
+@@ -203,6 +209,7 @@
+             last_configure: None,
+             max_inner_size: None,
+             min_inner_size: MIN_WINDOW_SIZE,
++            shadow_margin: 0,
+             resize_increments: None,
+             pointer_constraints,
+             pointers: Default::default(),
+@@ -309,6 +316,7 @@
+ 
+         let stateless = Self::is_stateless(&configure);
+ 
++        let shadow_extra = 2 * self.margin_for(&configure);
+         let (mut new_size, constrain) = if let Some(frame) = self.frame.as_mut() {
+             // Configure the window states.
+             frame.update_state(configure.state);
+@@ -318,14 +326,18 @@
+                     let (width, height) = frame.subtract_borders(width, height);
+                     let width = width.map(|w| w.get()).unwrap_or(1);
+                     let height = height.map(|h| h.get()).unwrap_or(1);
+-                    ((width, height).into(), false)
++                    let extra = if frame.is_hidden() { shadow_extra } else { 0 };
++                    ((width + extra, height + extra).into(), false)
+                 },
+                 (..) if stateless => (self.stateless_size, true),
+                 _ => (self.size, true),
+             }
+         } else {
+             match configure.new_size {
+-                (Some(width), Some(height)) => ((width.get(), height.get()).into(), false),
++                (Some(width), Some(height)) => {
++                    let extra = shadow_extra;
++                    ((width.get() + extra, height.get() + extra).into(), false)
++                },
+                 _ if stateless => (self.stateless_size, true),
+                 _ => (self.size, true),
+             }
+@@ -357,7 +369,7 @@
+         if (constrain || configure.is_resizing())
+             && !configure.is_maximized()
+             && !configure.is_fullscreen()
+-            && !configure.is_tiled()
++            && !Self::is_tiled_any(&configure)
+         {
+             if let Some(increments) = self.resize_increments {
+                 // We use min size as a base size for the increments, similar to how X11 does it.
+@@ -425,7 +437,19 @@
+ 
+     #[inline]
+     fn is_stateless(configure: &WindowConfigure) -> bool {
+-        !(configure.is_maximized() || configure.is_fullscreen() || configure.is_tiled())
++        !(configure.is_maximized() || configure.is_fullscreen() || Self::is_tiled_any(configure))
++    }
++
++    /// Lintel patch: any tiled state. xdg-shell version 2 reports the tiled edges one by one
++    /// (mutter sends only those), and sctk's `is_tiled` looks at the old single flag.
++    fn is_tiled_any(configure: &WindowConfigure) -> bool {
++        configure.state.intersects(
++            XdgWindowState::TILED
++                | XdgWindowState::TILED_LEFT
++                | XdgWindowState::TILED_RIGHT
++                | XdgWindowState::TILED_TOP
++                | XdgWindowState::TILED_BOTTOM,
++        )
+     }
+ 
+     /// Start interacting drag resize.
+@@ -704,13 +728,23 @@
+         // Reload the hint.
+         self.reload_transparency_hint();
+ 
+-        // Set the window geometry.
+-        self.window.xdg_surface().set_window_geometry(
+-            x,
+-            y,
+-            outer_size.width as i32,
+-            outer_size.height as i32,
+-        );
++        // Set the window geometry: the whole surface, less the shadow margin when there is one.
++        let margin = if self.frame_is_hidden() { self.shadow_margin() } else { 0 };
++        if margin > 0 && outer_size.width > 2 * margin && outer_size.height > 2 * margin {
++            self.window.xdg_surface().set_window_geometry(
++                margin as i32,
++                margin as i32,
++                (outer_size.width - 2 * margin) as i32,
++                (outer_size.height - 2 * margin) as i32,
++            );
++        } else {
++            self.window.xdg_surface().set_window_geometry(
++                x,
++                y,
++                outer_size.width as i32,
++                outer_size.height as i32,
++            );
++        }
+ 
+         // Update the target viewport, this is used if and only if fractional scaling is in use.
+         if let Some(viewport) = self.viewport.as_ref() {
+@@ -811,6 +845,51 @@
+         });
+     }
+ 
++    /// Whether there is no client-side frame showing, which is when the margin applies. GNOME has no
++    /// server-side decorations, so winit makes a frame for it and hides it for an undecorated window.
++    fn frame_is_hidden(&self) -> bool {
++        self.frame.as_ref().map_or(true, |frame| frame.is_hidden())
++    }
++
++    /// The shadow margin for a configure: none while maximised, fullscreen or tiled.
++    fn margin_for(&self, configure: &WindowConfigure) -> u32 {
++        if Self::is_stateless(configure) { self.shadow_margin } else { 0 }
++    }
++
++    /// The shadow margin in effect now, in logical pixels on each side.
++    pub fn shadow_margin(&self) -> u32 {
++        match self.last_configure.as_ref() {
++            Some(configure) => self.margin_for(configure),
++            None => self.shadow_margin,
++        }
++    }
++
++    /// Whether the compositor says the window is tiled.
++    pub fn is_tiled(&self) -> bool {
++        self.last_configure.as_ref().is_some_and(Self::is_tiled_any)
++    }
++
++    /// Sets the margin the client draws its shadow in and tells the compositor the geometry.
++    pub fn set_shadow_margin(&mut self, margin: u32) {
++        if self.shadow_margin == margin {
++            return;
++        }
++        self.shadow_margin = margin;
++        self.apply_size_limits();
++        self.resize(self.size);
++    }
++
++    /// Sends the minimum and maximum sizes to the compositor, which counts them as geometry sizes,
++    /// so the shadow margin is taken off the surface sizes the window keeps.
++    fn apply_size_limits(&self) {
++        let extra = if self.frame_is_hidden() { 2 * self.shadow_margin } else { 0 };
++        let shrink = |size: LogicalSize<u32>| -> LogicalSize<u32> {
++            LogicalSize::new(size.width.saturating_sub(extra).max(1), size.height.saturating_sub(extra).max(1))
++        };
++        self.window.set_min_size(Some(shrink(self.min_inner_size).into()));
++        self.window.set_max_size(self.max_inner_size.map(|size| shrink(size).into()));
++    }
++
+     /// Set maximum inner window size.
+     pub fn set_min_inner_size(&mut self, size: Option<LogicalSize<u32>>) {
+         // Ensure that the window has the right minimum size.
+@@ -826,7 +905,7 @@
+             .unwrap_or(size);
+ 
+         self.min_inner_size = size;
+-        self.window.set_min_size(Some(size.into()));
++        self.apply_size_limits();
+     }
+ 
+     /// Set maximum inner window size.
+@@ -839,7 +918,7 @@
+         });
+ 
+         self.max_inner_size = size;
+-        self.window.set_max_size(size.map(Into::into));
++        self.apply_size_limits();
+     }
+ 
+     /// Set the CSD theme.
