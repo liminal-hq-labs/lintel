@@ -21,7 +21,7 @@ use lintel_shell::window::WindowConfig;
 use lintel_tokens::Theme;
 
 /// The window's logical size.
-const SIZE: (f64, f64) = (880.0, 600.0);
+const SIZE: (f64, f64) = (880.0, 720.0);
 
 const SCALE_VARIABLE: &str = "WINIT_X11_SCALE_FACTOR";
 const RENDERER_VARIABLE: &str = "LINTEL_RENDERER";
