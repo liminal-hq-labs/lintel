@@ -31,7 +31,7 @@ Rules for running packages together:
 | 6 | WP-UIK-11 (lists and navigation) | WP-UIK-9 | |
 | 6 | WP-UIK-12 (progress, log view and toasts) | WP-UIK-9 | |
 | 6 | WP-UIK-13 (dialogs and file picker, both platforms) | WP-UIK-7, WP-UIK-8, WP-UIK-15 | |
-| 7 | WP-UIK-14 (gallery, evidence and gates) | all of wave 6 | |
+| 7 | WP-UIK-14 (gallery, evidence and gates) | all of wave 6 | Built on `feat/gallery`, awaiting merge |
 | 7 | WP-UIK-16 (Linux system appearance) | WP-UIK-7 | |
 
 Windows is not a late port: WP-UIK-15 runs beside the Linux shell. The GPU backend lands in wave 5, before the chrome and widgets need it on screen.
@@ -58,7 +58,7 @@ Windows is not a late port: WP-UIK-15 runs beside the Linux shell. The GPU backe
 | WP-UIK-16 (Linux system appearance) | `lintel-shell/src/linux/appearance/**` | |
 | WP-UIK-17 (GPU backend and parity checks) | `crates/lintel-render/src/gpu/**`, `crates/lintel-test/src/parity.rs`, the Docker image's Vulkan layer | The CPU backend, widgets and the shell |
 
-The scaffold also created the stub `xtask/src/size.rs` (it prints that no budget is enforced); WP-UIK-14 fills it.
+`xtask/src/size.rs` was the scaffold's stub; WP-UIK-14 filled it (UIK-177).
 
 ## Finish lines in brief
 

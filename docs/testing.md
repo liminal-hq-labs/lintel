@@ -9,14 +9,14 @@
 | Format | `cargo fmt --all -- --check` | Live |
 | Lints | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Live |
 | Tests | `cargo nextest run --workspace --locked --profile ci` (JUnit at `target/nextest/ci/junit.xml`) | Live |
-| Speed budget | `make budget`: the core budget test in a release build, under `ulimit -v` and `timeout` (500 widgets rebuilt and laid out in 2 ms; measured 0.49 ms) | Live |
-| Goldens | CPU PNGs at 1x and 2x for every gallery page, in three themes and three locales (a selected matrix), plus accessibility-tree text goldens | Stub until WP-UIK-6 |
+| Speed budgets | `make budget` (core: 500 widgets rebuilt and laid out in 2 ms, measured 0.49 ms), `make log-budget` (a 100,000-line log; 1,000 lines a second) and `make lists-budget` (8 ms a frame over 10,000 rows): release builds under `ulimit -v` and `timeout`. One CI job each | Live |
+| Goldens | `make goldens`: CPU PNGs at 1x and 2x and accessibility-tree text for every widget and every gallery page (`tests/golden/`), first on the host through nextest and then inside the pinned Rust image (`scripts/goldens-docker.sh`), byte for byte | Live |
 | GPU parity | `make parity`: every golden page drawn again on the GPU backend (`LINTEL_GPU_PARITY=1`) and held to the CPU golden by the parity metric (UIK-120), on lavapipe in CI and in Docker (`make parity-docker`); `make gpu-budget` times a busy frame on a hardware adapter (UIK-124) | Live; the CI jobs have not run on GitHub |
-| Windows | Build, clippy and nextest on a Windows runner; CPU goldens byte for byte with Linux's; GPU parity on WARP where offered | Build, clippy and tests live; the WARP parity job is written and unconfirmed (UIK-123) |
+| Windows | Build, clippy and nextest on a Windows runner (the goldens are in the tests, so they are compared byte for byte with Linux's), the release binary size, and GPU parity on WARP where offered | Written; none has run on GitHub, and the WARP job is unconfirmed (UIK-123) |
 | Headers | `bash scripts/check-headers.sh` | Live |
 | i18n | `cargo xtask check-i18n` | Live |
 | Tokens | `cargo xtask check-tokens` | Live |
-| Size | `cargo xtask size` | Stub until WP-UIK-14 |
+| Size | `cargo xtask size`: the gallery's release binary with and without the GPU backend, against a budget set from measurement (UIK-177) | Live |
 | Markdown and banner | markdownlint in Docker, `bash scripts/check-banner.sh` | Live |
 | Licences | `cargo deny --locked check licenses bans sources` against `deny.toml` | Live |
 
@@ -28,7 +28,13 @@
 
 ## GPU parity
 
-The per-pixel largest channel difference `d` between the GPU frame and the CPU golden must satisfy: 0.5% or fewer pixels with `d > 2`, 0.05% or fewer with `d > 16`, and a mean of 0.25 or less (`UIK-25`, measured in `UIK-34`). A failure writes a heat-map PNG as a CI artefact: blue for `d` 1 to 2, cyan for 3 to 16, yellow for 17 to 64.
+The per-pixel largest channel difference `d` between the GPU frame and the CPU golden must satisfy: 2% or fewer pixels with `d > 2`, 0.3% or fewer with `d > 16`, 0.01% or fewer with `d > 64`, and a mean of 1.0 or less (`UIK-25`, recalibrated from data in WP-UIK-17). The gallery's pages are in the set. A failure writes a heat-map PNG as a CI artefact: blue for `d` 1 to 2, cyan for 3 to 16, yellow for 17 to 64.
+
+The gallery's pages are drawn by `apps/gallery/tests/pages.rs`, which `make parity` and `make goldens` include. Add a gallery page and its goldens in the same change (see [gallery.md](gallery.md)).
+
+## The gallery on the real shell
+
+`make gallery-linux` runs `scripts/shell-linux/gallery.sh`: the binary in a private headless mutter with real pointer and key input, checking every page, the switchers, the toasts, the dialogs and the menus, and keeping screenshots. It needs a desktop stack (mutter, xdotool, ImageMagick, pipewire), so it is a local check, not a CI job. The Windows 11 VM run is `scripts/windows/` with a `cargo-xwin` build.
 
 ## Evidence
 
