@@ -360,5 +360,5 @@ fn opening_a_dialog_without_a_shell_does_nothing() {
 #[test]
 fn the_title_is_from_the_catalogue() {
 	let ui = page(Page::Chrome);
-	assert_eq!(ui.app().title().resolve(), "Lintel gallery");
+	assert_eq!(ui.app().title().resolve(), "Window chrome — Lintel gallery");
 }

@@ -3,21 +3,22 @@
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! The window menu, ported from the shared chrome's `WindowMenu`: Restore or Maximise, Minimise,
-//! Move, Always on top (ticked while it is on), More options… (the desktop's own menu, which only
-//! Windows can show), and Close, in sections.
+//! The window menu, ported from the shared chrome's `WindowMenu` and shaped like the system menu
+//! of a window: Restore, Move, Size, Minimise and Maximise, then Always on top (ticked while it is
+//! on) and Move to workspace, then More options… (the desktop's own menu, which the shell shows
+//! only where it can) and Close. An item the shell cannot do yet stays in the menu, disabled.
 //!
 //! [`window_menu_model`] builds the entries from what the window is doing, so it is tested without
-//! drawing anything. [`WindowMenu`] turns them into an overlay [`Element`]: a scrim that fills the
-//! window and closes the menu when anything outside it is pressed, and the menu itself at a point.
-//! The app puts the overlay last in a `stack` while its model says the menu is open, and clears the
-//! flag on the message the menu sends to close.
+//! drawing anything. [`WindowMenu`] turns them into an overlay [`Element`] on core's overlay stack,
+//! opening from a point (flipped to stay inside the window), modal, taking the focus, and closed by
+//! Escape or a press outside. The app includes it anywhere in its view while its model says the
+//! menu is open, and clears the flag on the message the menu sends to close.
 //!
 //! Menus draw inside the window, never as a separate popup (UIK-10). The menu has no drop shadow:
 //! the display list has no shadow item, so the renderer's shadow cache is for the window itself.
 //!
 //! The keyboard: Up, Down, Home and End move between the items, Enter and Space choose one, and
-//! Escape closes the menu. Opening the menu does not move the focus into it; Tab does.
+//! Escape closes the menu. Opening the menu moves the focus to its first enabled item.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -27,7 +28,8 @@ use lintel_core::element::Element;
 use lintel_core::event::{Key, PointerButton, WidgetEvent};
 use lintel_core::geometry::{Point, Rect, Size};
 use lintel_core::id::WidgetId;
-use lintel_core::layout::{Align, Dim, Padding, Space, column, row, spacer};
+use lintel_core::layout::{Dim, Padding, Space, column};
+use lintel_core::overlay::{Anchor, Overlay};
 use lintel_core::task::Command;
 use lintel_core::widget::{
 	Access, AccessCx, Bounds, EventCx, FocusRequest, MeasureCx, PaintCx, TextAlign, Widget,
@@ -56,6 +58,10 @@ const EDGE: f64 = 4.0;
 pub enum WindowMenuAction {
 	/// Return a maximised window to its earlier size.
 	Restore,
+	/// Resize the window with the pointer or the arrow keys. The shell has no action for it yet.
+	Size,
+	/// Send the window to another workspace. The shell has no action for it yet.
+	MoveToWorkspace,
 	/// Make the window fill the screen.
 	Maximise,
 	/// Minimise the window.
@@ -81,6 +87,8 @@ pub struct WindowMenuItem {
 	pub icon: Option<Icon>,
 	/// `Some` for an item that is on or off.
 	pub checked: Option<bool>,
+	/// Whether it can be chosen. A disabled item stays in the menu, dimmed.
+	pub enabled: bool,
 }
 
 /// An entry of the menu.
@@ -105,6 +113,11 @@ pub struct WindowMenuOptions {
 	pub can_move: bool,
 	/// Include More options…, which the shell can answer only on Windows.
 	pub can_show_system_menu: bool,
+	/// The shell can start a resize from the menu: Size is enabled. No shell can yet.
+	pub can_size: bool,
+	/// The shell can move the window to another workspace: Move to workspace is enabled. No
+	/// shell can yet.
+	pub can_move_to_workspace: bool,
 }
 
 impl Default for WindowMenuOptions {
@@ -115,77 +128,94 @@ impl Default for WindowMenuOptions {
 			show_always_on_top: true,
 			can_move: true,
 			can_show_system_menu: false,
+			can_size: false,
+			can_move_to_workspace: false,
 		}
 	}
 }
 
-/// The menu's entries: Restore or Maximise and Minimise, then Move, then Always on top, then More
-/// options…, then Close, each group after a separator.
+/// The menu's entries: Restore, Move, Size, Minimise and Maximise; then Always on top and Move to
+/// workspace; then More options…; then Close, each group after a separator. Restore is enabled
+/// only for a maximised window and Maximise only for one that is not.
 pub fn window_menu_model(options: WindowMenuOptions) -> Vec<WindowMenuEntry> {
-	let item = |action, label, icon, checked| {
+	let item = |action, label, icon, checked, enabled| {
 		WindowMenuEntry::Item(WindowMenuItem {
 			action,
 			label,
 			icon,
 			checked,
+			enabled,
 		})
 	};
-	let mut entries = vec![
-		if options.maximised {
-			item(
-				WindowMenuAction::Restore,
-				t(msg::WINDOW_RESTORE),
-				Some(Icon::Restore),
-				None,
-			)
-		} else {
-			item(
-				WindowMenuAction::Maximise,
-				t(msg::WINDOW_MAXIMISE),
-				Some(Icon::Maximise),
-				None,
-			)
-		},
-		item(
-			WindowMenuAction::Minimise,
-			t(msg::WINDOW_MINIMISE),
-			Some(Icon::Minimise),
-			None,
-		),
-	];
+	let mut entries = vec![item(
+		WindowMenuAction::Restore,
+		t(msg::WINDOW_RESTORE),
+		Some(Icon::Restore),
+		None,
+		options.maximised,
+	)];
 	if options.can_move {
-		entries.push(WindowMenuEntry::Separator);
 		entries.push(item(
 			WindowMenuAction::Move,
 			t(msg::WINDOW_MOVE),
 			Some(Icon::Move),
 			None,
+			!options.maximised,
 		));
 	}
+	entries.push(item(
+		WindowMenuAction::Size,
+		t(msg::WINDOW_SIZE),
+		None,
+		None,
+		options.can_size && !options.maximised,
+	));
+	entries.push(item(
+		WindowMenuAction::Minimise,
+		t(msg::WINDOW_MINIMISE),
+		Some(Icon::Minimise),
+		None,
+		true,
+	));
+	entries.push(item(
+		WindowMenuAction::Maximise,
+		t(msg::WINDOW_MAXIMISE),
+		Some(Icon::Maximise),
+		None,
+		!options.maximised,
+	));
+	entries.push(WindowMenuEntry::Separator);
 	if options.show_always_on_top {
-		entries.push(WindowMenuEntry::Separator);
 		entries.push(item(
 			WindowMenuAction::AlwaysOnTop,
 			t(msg::WINDOW_ALWAYS_ON_TOP),
 			Some(Icon::Pin),
 			Some(options.always_on_top),
+			true,
 		));
 	}
-	if options.can_show_system_menu {
-		entries.push(WindowMenuEntry::Separator);
-		entries.push(item(
-			WindowMenuAction::SystemMenu,
-			t(msg::WINDOW_MORE_OPTIONS),
-			None,
-			None,
-		));
-	}
+	entries.push(item(
+		WindowMenuAction::MoveToWorkspace,
+		t(msg::WINDOW_MOVE_TO_WORKSPACE),
+		None,
+		None,
+		options.can_move_to_workspace,
+	));
+	entries.push(WindowMenuEntry::Separator);
+	entries.push(item(
+		WindowMenuAction::SystemMenu,
+		t(msg::WINDOW_MORE_OPTIONS),
+		None,
+		None,
+		options.can_show_system_menu,
+	));
 	entries.push(WindowMenuEntry::Separator);
 	entries.push(item(
 		WindowMenuAction::Close,
 		t(msg::COMMON_CLOSE),
 		Some(Icon::Close),
 		None,
+		true,
 	));
 	entries
 }
@@ -210,27 +240,6 @@ pub fn place_menu(at: Point, menu: Size, window: Size) -> Point {
 }
 
 // --- The widgets ----------------------------------------------------------------------------
-
-/// Fills the window; a press anywhere outside the menu, or Escape, closes it.
-struct Scrim<Msg> {
-	on_close: Msg,
-}
-
-impl<Msg: Clone + 'static> Widget<Msg> for Scrim<Msg> {
-	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
-		match event {
-			WidgetEvent::PointerDown { .. } => {
-				cx.emit(self.on_close.clone());
-				cx.consume();
-			}
-			WidgetEvent::Key(key) if key.pressed && key.key == Key::Escape => {
-				cx.emit(self.on_close.clone());
-				cx.consume();
-			}
-			_ => {}
-		}
-	}
-}
 
 /// The menu's frame.
 struct Panel {
@@ -330,6 +339,21 @@ struct ItemRow<Msg> {
 	on_always_on_top: Option<fn(bool) -> Msg>,
 }
 
+impl<Msg> ItemRow<Msg> {
+	/// Whether the item can be chosen now. The model's answer comes from what the app knows of
+	/// the window; the window's own maximised state, which core tracks, corrects it, so Restore
+	/// and Maximise swap as the window changes.
+	fn live(&self, maximised: bool) -> bool {
+		match self.item.action {
+			WindowMenuAction::Restore => self.item.enabled || maximised,
+			WindowMenuAction::Maximise | WindowMenuAction::Move | WindowMenuAction::Size => {
+				self.item.enabled && !maximised
+			}
+			_ => self.item.enabled,
+		}
+	}
+}
+
 impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 	fn measure(&self, _cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
 		Size::new(0.0, ITEM_HEIGHT)
@@ -339,6 +363,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 		let rect = cx.rect();
 		let interaction = cx.interaction();
 		let rtl = cx.is_rtl();
+		let enabled = self.live(cx.window().maximised);
 		let (hover, text, muted, accent, radius, style) = {
 			let theme = cx.theme();
 			(
@@ -347,7 +372,11 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 				} else {
 					theme.chrome.control_bg_hover
 				},
-				theme.chrome.text_primary,
+				if enabled {
+					theme.chrome.text_primary
+				} else {
+					theme.chrome.text_muted
+				},
 				theme.chrome.text_muted,
 				theme.chrome.accent,
 				f64::from(theme.radius.sm),
@@ -355,7 +384,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 			)
 		};
 		let row = rect.inflate(-4.0, 0.0);
-		if interaction.hovered || interaction.focused {
+		if enabled && (interaction.hovered || interaction.focused) {
 			cx.fill(Shape::rounded(row, radius), hover);
 		}
 		// Distances in from the leading edge: the icon, the label, and the tick at the far end.
@@ -386,6 +415,13 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 	}
 
 	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		if !self.live(cx.window().maximised) {
+			// A press on a disabled item is not outside the menu, and does nothing.
+			if matches!(event, WidgetEvent::PointerDown { .. }) {
+				cx.consume();
+			}
+			return;
+		}
 		let choose = match event {
 			WidgetEvent::PointerDown {
 				button: PointerButton::Primary,
@@ -423,6 +459,8 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 				cx.command(Command::Window(WindowAction::ToggleMaximise));
 			}
 			WindowMenuAction::Minimise => cx.command(Command::Window(WindowAction::Minimise)),
+			// Never enabled until the shell has an action for them.
+			WindowMenuAction::Size | WindowMenuAction::MoveToWorkspace => {}
 			WindowMenuAction::Move => cx.command(Command::Window(WindowAction::StartDragging)),
 			WindowMenuAction::AlwaysOnTop => {
 				let next = !self.item.checked.unwrap_or(false);
@@ -447,7 +485,11 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 		};
 		let mut node = Node::new(role);
 		node.set_label(self.item.label.resolve());
-		node.add_action(Action::Click);
+		if self.item.enabled {
+			node.add_action(Action::Click);
+		} else {
+			node.set_disabled();
+		}
 		if let Some(checked) = self.item.checked {
 			node.set_toggled(if checked {
 				Toggled::True
@@ -459,7 +501,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 	}
 
 	fn focusable(&self) -> bool {
-		true
+		self.item.enabled
 	}
 
 	fn focus_radius(&self, theme: &Theme) -> f32 {
@@ -474,7 +516,6 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 pub struct WindowMenu<Msg> {
 	options: WindowMenuOptions,
 	at: Point,
-	window: Option<Size>,
 	on_close: Msg,
 	on_always_on_top: Option<fn(bool) -> Msg>,
 }
@@ -486,15 +527,14 @@ impl<Msg: Clone + 'static> WindowMenu<Msg> {
 		WindowMenu {
 			options,
 			at,
-			window: None,
 			on_close,
 			on_always_on_top: None,
 		}
 	}
 
-	/// The window's size, so the menu is moved to fit inside it.
-	pub fn within(mut self, window: Size) -> WindowMenu<Msg> {
-		self.window = Some(window);
+	/// The window's size. Kept for callers that gave it before the menu became an overlay, which
+	/// places itself inside the window; it changes nothing.
+	pub fn within(self, _window: Size) -> WindowMenu<Msg> {
 		self
 	}
 
@@ -508,13 +548,6 @@ impl<Msg: Clone + 'static> WindowMenu<Msg> {
 impl<Msg: Clone + 'static> From<WindowMenu<Msg>> for Element<Msg> {
 	fn from(menu: WindowMenu<Msg>) -> Self {
 		let entries = window_menu_model(menu.options);
-		// The panel pads its column by `Space::S1`, 4 px on the 4 px grid.
-		let padding = 4.0;
-		let height = window_menu_height(&entries, padding);
-		let at = match menu.window {
-			Some(window) => place_menu(menu.at, Size::new(MENU_WIDTH, height), window),
-			None => menu.at,
-		};
 		let current = Arc::new(AtomicUsize::new(usize::MAX));
 		let mut items = Vec::new();
 		let rows: Vec<Element<Msg>> = entries
@@ -523,7 +556,9 @@ impl<Msg: Clone + 'static> From<WindowMenu<Msg>> for Element<Msg> {
 			.map(|(position, entry)| match entry {
 				WindowMenuEntry::Separator => Element::new(Separator),
 				WindowMenuEntry::Item(item) => {
-					items.push(position);
+					if item.enabled {
+						items.push(position);
+					}
 					Element::new(ItemRow {
 						item,
 						position,
@@ -534,23 +569,19 @@ impl<Msg: Clone + 'static> From<WindowMenu<Msg>> for Element<Msg> {
 				}
 			})
 			.collect();
-		let panel = Element::new(Panel { items, current })
+		let on_close = menu.on_close;
+		// An overlay at the point: core flips it to the other side of the point when it would run
+		// out of the window, moves the focus to its first item, and sends `on_close` for Escape
+		// or a press outside, which it also swallows.
+		Element::new(Panel { items, current })
 			.child(column(rows).padding(Padding::all(Space::S1)).grow(1.0))
-			.width(Dim::Px(MENU_WIDTH as f32));
-		let placed = column([
-			spacer().grow(0.0).shrink(0.0).height(Dim::Px(at.y as f32)),
-			row([
-				spacer().grow(0.0).shrink(0.0).width(Dim::Px(at.x as f32)),
-				panel.shrink(0.0),
-			])
-			.align(Align::Start),
-		])
-		.align(Align::Start)
-		.grow(1.0);
-		Element::new(Scrim {
-			on_close: menu.on_close,
-		})
-		.child(placed)
+			.width(Dim::Px(MENU_WIDTH as f32))
+			.overlay(
+				Overlay::new(Anchor::Point(menu.at))
+					.take_focus(true)
+					.modal(true)
+					.dismiss(move || on_close.clone()),
+			)
 	}
 }
 
@@ -575,50 +606,76 @@ mod tests {
 			.collect()
 	}
 
+	fn enabled(entries: &[WindowMenuEntry]) -> Vec<(String, bool)> {
+		entries
+			.iter()
+			.filter_map(|entry| match entry {
+				WindowMenuEntry::Item(item) => Some((item.label.resolve(), item.enabled)),
+				WindowMenuEntry::Separator => None,
+			})
+			.collect()
+	}
+
 	#[test]
-	fn a_restored_window_offers_maximise_then_the_rest_in_sections() {
+	fn a_restored_window_offers_the_system_menu_with_maximise_enabled() {
 		let entries = window_menu_model(WindowMenuOptions::default());
 		assert_eq!(
 			labels(&entries),
 			[
-				"Maximise",
-				"Minimise",
-				"-",
-				"Move",
-				"-",
-				"Always on top",
-				"-",
-				"Close"
-			]
-		);
-	}
-
-	#[test]
-	fn a_maximised_window_offers_restore_and_more_options_when_the_shell_can() {
-		let entries = window_menu_model(WindowMenuOptions {
-			maximised: true,
-			always_on_top: true,
-			can_show_system_menu: true,
-			..WindowMenuOptions::default()
-		});
-		assert_eq!(
-			labels(&entries),
-			[
 				"Restore",
-				"Minimise",
-				"-",
 				"Move",
+				"Size",
+				"Minimise",
+				"Maximise",
 				"-",
 				"Always on top",
+				"Move to workspace",
 				"-",
 				"More options…",
 				"-",
 				"Close"
 			]
 		);
-		let WindowMenuEntry::Item(pin) = &entries[5] else {
-			panic!("an item");
-		};
+		let state = enabled(&entries);
+		let off: Vec<&str> = state
+			.iter()
+			.filter(|(_, on)| !on)
+			.map(|(label, _)| label.as_str())
+			.collect();
+		assert_eq!(
+			off,
+			["Restore", "Size", "Move to workspace", "More options…"],
+			"what the shell cannot do yet is disabled, and so is Restore"
+		);
+	}
+
+	#[test]
+	fn a_maximised_window_enables_restore_and_the_shell_can_enable_the_rest() {
+		let entries = window_menu_model(WindowMenuOptions {
+			maximised: true,
+			always_on_top: true,
+			can_show_system_menu: true,
+			can_size: true,
+			can_move_to_workspace: true,
+			..WindowMenuOptions::default()
+		});
+		let state = enabled(&entries);
+		let on = |name: &str| state.iter().find(|(label, _)| label == name).unwrap().1;
+		assert!(on("Restore"));
+		assert!(!on("Maximise"));
+		assert!(!on("Move"), "a maximised window is not moved by hand");
+		assert!(!on("Size"), "nor sized");
+		assert!(on("Move to workspace"));
+		assert!(on("More options…"));
+		let pin = entries
+			.iter()
+			.find_map(|entry| match entry {
+				WindowMenuEntry::Item(item) if item.action == WindowMenuAction::AlwaysOnTop => {
+					Some(item)
+				}
+				_ => None,
+			})
+			.expect("the pin");
 		assert_eq!(pin.checked, Some(true));
 	}
 
@@ -629,7 +686,9 @@ mod tests {
 			can_move: false,
 			..WindowMenuOptions::default()
 		});
-		assert_eq!(labels(&entries), ["Maximise", "Minimise", "-", "Close"]);
+		let names = labels(&entries);
+		assert!(!names.contains(&"Move".to_string()));
+		assert!(!names.contains(&"Always on top".to_string()));
 	}
 
 	#[test]
@@ -653,10 +712,10 @@ mod tests {
 	#[test]
 	fn the_height_counts_items_separators_and_padding() {
 		let entries = window_menu_model(WindowMenuOptions::default());
-		// Five items and three separators, with 4 px above and below.
+		// Nine items and three separators, with 4 px above and below.
 		assert_eq!(
 			window_menu_height(&entries, 4.0),
-			5.0 * ITEM_HEIGHT + 3.0 * SEPARATOR_HEIGHT + 8.0
+			9.0 * ITEM_HEIGHT + 3.0 * SEPARATOR_HEIGHT + 8.0
 		);
 	}
 }

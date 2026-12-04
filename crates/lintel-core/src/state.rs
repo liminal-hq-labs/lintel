@@ -160,6 +160,10 @@ pub struct UiState {
 pub struct ScrollState {
 	/// How far the content is scrolled up, in logical pixels. Core clamps it to the content.
 	pub offset: f32,
+	/// How far below the top of its thumb the pointer took hold of a scroll view's scrollbar,
+	/// while the primary button is down on it. A widget has one kind of state, so this lives here
+	/// beside the offset.
+	pub thumb_grab: Option<f32>,
 }
 
 #[cfg(test)]

@@ -156,6 +156,12 @@ pub enum Msg {
 	Commands(CommandsRow),
 	/// The ribbon or the classic toolbar reported.
 	Ribbon(RibbonEvent),
+	/// Open the window menu at this point, from a right click on the title bar or Alt+Space.
+	WindowMenu(lintel_core::geometry::Point),
+	/// The window menu closed.
+	CloseWindowMenu,
+	/// The always on top pin was set from the title bar or the window menu.
+	AlwaysOnTop(bool),
 	/// Close the window.
 	Quit,
 	/// A menu item on the menus page was chosen.
@@ -246,6 +252,8 @@ pub struct Gallery {
 	pub(crate) style: ControlsStyle,
 	pub(crate) scale_switch: bool,
 	pub(crate) ribbon: RibbonState,
+	pub(crate) window_menu: Option<lintel_core::geometry::Point>,
+	pub(crate) always_on_top: bool,
 	persist: Option<Saver>,
 }
 
@@ -288,6 +296,8 @@ impl Gallery {
 			style: STYLE,
 			scale_switch: cfg!(not(windows)),
 			ribbon: RibbonState::default(),
+			window_menu: None,
+			always_on_top: false,
 			persist: None,
 		}
 	}
@@ -463,6 +473,13 @@ impl App for Gallery {
 					RibbonEvent::Tab(_) | RibbonEvent::Mode(_) => {}
 				}
 			}
+			Msg::WindowMenu(at) => {
+				// One menu at a time: the window menu closes any open menu.
+				self.menus.apply(MenuEvent::Set(None));
+				self.window_menu = Some(at);
+			}
+			Msg::CloseWindowMenu => self.window_menu = None,
+			Msg::AlwaysOnTop(on_top) => self.always_on_top = on_top,
 			Msg::Quit => return Task::command(Command::Quit),
 			Msg::Picked(picked) => {
 				self.picked = Some(picked);
@@ -574,8 +591,10 @@ impl App for Gallery {
 		self.window()
 	}
 
+	/// The title the window manager shows in its task bar and switcher: the view, then the app.
+	/// The title bar itself shows only the view.
 	fn title(&self) -> UiText {
-		t(msg::GALLERY_TITLE)
+		t(msg::GALLERY_WINDOW_TITLE).arg("view", t(self.page.title()).resolve())
 	}
 }
 

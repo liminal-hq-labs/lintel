@@ -22,6 +22,36 @@ use lintel_tokens::Theme;
 use crate::menu_model::{Menus, Mnemonic, Session, Source, first_selectable, last_selectable};
 use crate::menu_popup::{Metrics, draw_label, plain, text_width};
 
+/// The space either side of a title's text inside its hover pill, as Folio's and Fizz Level
+/// Studio's menu bars set it (`padding: 0 10px`).
+const TITLE_PAD: f64 = 10.0;
+
+/// The narrowest a title's pill goes (`min-width: 28px`).
+const TITLE_MIN: f64 = 28.0;
+
+/// The space between two pills.
+const TITLE_GAP: f64 = 2.0;
+
+/// The space between the bar's edge and the first pill.
+const BAR_INSET: f64 = 8.0;
+
+/// The pill of a title whose text is `text` wide.
+fn pill_width(text: f64) -> f64 {
+	(text + TITLE_PAD * 2.0).max(TITLE_MIN)
+}
+
+/// The box the title's text is drawn into: it starts the same distance inside the pill as it ends
+/// short of the far edge, so the text is centred on the pill. The box runs on to the pill's far
+/// edge so a text a pixel wider than measured never wraps.
+fn label_area(title: Rect, text: f64, rtl: bool) -> Rect {
+	let side = ((title.width() - text) / 2.0).max(0.0);
+	if rtl {
+		Rect::new(title.x0, title.y0, title.x1 - side, title.y1)
+	} else {
+		Rect::new(title.x0 + side, title.y0, title.x1, title.y1)
+	}
+}
+
 /// What the bar remembers between rebuilds.
 #[derive(Default)]
 struct BarState {
@@ -61,20 +91,19 @@ impl<Msg: Clone + 'static> MenuBar<Msg> {
 	/// The box of every title inside `rect`.
 	fn titles(&self, rect: Rect, theme: &Theme, rtl: bool) -> Vec<Rect> {
 		let metrics = Metrics::new(theme, rtl);
-		let pad = f64::from(theme.spacing.s3);
-		let mut offset = 0.0;
+		let mut offset = BAR_INSET;
 		self.labels()
 			.iter()
 			.enumerate()
 			.map(|(index, label)| {
-				let width =
-					text_width(&label.text, &self.style_of(index, &metrics.style)) + pad * 2.0;
+				let text = text_width(&label.text, &self.style_of(index, &metrics.style));
+				let width = pill_width(text);
 				let title = if rtl {
 					Rect::new(rect.x1 - offset - width, rect.y0, rect.x1 - offset, rect.y1)
 				} else {
 					Rect::new(rect.x0 + offset, rect.y0, rect.x0 + offset + width, rect.y1)
 				};
-				offset += width;
+				offset += width + TITLE_GAP;
 				title
 			})
 			.collect()
@@ -140,8 +169,14 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuBar<Msg> {
 		let rtl = cx.direction() == lintel_i18n::Direction::RightToLeft;
 		let theme = cx.theme();
 		let titles = self.titles(Rect::new(0.0, 0.0, 0.0, 0.0), theme, rtl);
-		let width: f64 = titles.iter().map(Rect::width).sum();
-		Size::new(width, Self::height(theme, rtl))
+		// Each pill and the gap after it, less the last gap, between an inset at both ends.
+		let width: f64 = titles
+			.iter()
+			.map(|title| title.width() + TITLE_GAP)
+			.sum::<f64>()
+			+ BAR_INSET * 2.0
+			- TITLE_GAP;
+		Size::new(width.max(0.0), Self::height(theme, rtl))
 	}
 
 	fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -179,16 +214,12 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuBar<Msg> {
 			} else {
 				cx.theme().text.muted
 			};
-			let area = Rect::new(
-				title.x0 + f64::from(cx.theme().spacing.s1),
-				title.y0,
-				title.x1 - f64::from(cx.theme().spacing.s1),
-				title.y1,
-			);
+			let style = self.style_of(index, &metrics.style);
+			let area = label_area(*title, text_width(&label.text, &style), rtl);
 			draw_label(
 				cx,
 				&label,
-				&self.style_of(index, &metrics.style),
+				&style,
 				area,
 				colour,
 				self.menus.mnemonics_visible(self.menus.state().session()),
@@ -312,5 +343,44 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuBar<Msg> {
 
 	fn focus_radius(&self, theme: &Theme) -> f32 {
 		theme.radius.sm
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_title_has_the_same_space_either_side_of_its_text_in_both_directions() {
+		for text in [14.0, 30.0, 52.5] {
+			let pill = pill_width(text);
+			for rtl in [false, true] {
+				let title = Rect::new(100.0, 0.0, 100.0 + pill, 30.0);
+				let area = label_area(title, text, rtl);
+				let (before, after) = if rtl {
+					// The text runs from the right: its start is the pill's right edge less the
+					// space, and the area ends there.
+					(
+						title.x1 - area.x1,
+						area.x0 + (area.width() - text) - title.x0,
+					)
+				} else {
+					(area.x0 - title.x0, title.x1 - (area.x0 + text))
+				};
+				assert!(
+					(before - after).abs() < 1e-9,
+					"{text} wide, rtl {rtl}: {before} before, {after} after"
+				);
+				assert!(before >= TITLE_PAD || pill == TITLE_MIN);
+			}
+		}
+	}
+
+	#[test]
+	fn a_short_title_keeps_the_minimum_pill_and_is_centred_in_it() {
+		assert_eq!(pill_width(4.0), TITLE_MIN);
+		let title = Rect::new(0.0, 0.0, TITLE_MIN, 30.0);
+		let area = label_area(title, 4.0, false);
+		assert_eq!(area.x0, 12.0);
 	}
 }

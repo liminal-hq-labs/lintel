@@ -68,9 +68,13 @@ lintel-gallery --page forms --theme afterglow-light --locale ar-XB --scale 200 -
 - Long text is given a width (`TEXT_WIDTH`), because the layout engine measures a label with no width of its own on one line, and one line wider than the window widens everything above it, the title bar's buttons included. Wrapping at the window's width is core's to do (UIK-189).
 - The dropdown's open list sits in the field's box (UIK-175), so the open dropdown is not on a page.
 
+## Scrolling, the title and the window menu (UIK-205 to UIK-209)
+
+Every page scrolls in the window the binary opens (880 by 600): the wheel, Page Up and Down, Home, End and the arrows (before anything has the focus too), and the scrollbar, by dragging its thumb or pressing the track. Touch is not there yet (core has no touch events). The title bar names the view; the window manager's title is "<view> — Lintel gallery". The app menu is a flat list: the Lintel icon and name, then Window (Show menu bar, Show title bar, Window control style, Commands row, Underlined letters), Appearance (Theme, Language), Display (Scale, Renderer), then About and Quit. A right click on the title bar (or the merged menu bar row), or Alt+Space, opens the window menu; so does a button on the Menus page.
+
 ## The app menu, the title bar and the ribbon (UIK-196 to UIK-201)
 
-The app menu button sits where each window control style puts it (the start of the title bar; the end in KDE; none in macOS, whose bold app-name menu is the first in the bar). Its list leads with **Show menu bar** (Ctrl+Shift+M) and **Show title bar** (Ctrl+Shift+T), then Theme, Language, Scale, Renderer, **Window control style** (this system's own, GNOME, KDE Plasma, Cinnamon, Windows 11, Windows 10, macOS: any style on any system), **Commands row** (Ribbon, Classic toolbar, Hidden), **Underlined letters** (when Alt is pressed, or always), About and Quit. Window control style, underlined letters, Commands row and the two toggles change in place; the first four switchers still start the gallery again.
+The app menu button sits where each window control style puts it (the start of the title bar; the end in KDE; none in macOS, whose bold app-name menu is the first in the bar). Its list (as UIK-207 reshaped it, above) leads with **Show menu bar** (Ctrl+Shift+M) and **Show title bar** (Ctrl+Shift+T), then Theme, Language, Scale, Renderer, **Window control style** (this system's own, GNOME, KDE Plasma, Cinnamon, Windows 11, Windows 10, macOS: any style on any system), **Commands row** (Ribbon, Classic toolbar, Hidden), **Underlined letters** (when Alt is pressed, or always), About and Quit. Window control style, underlined letters, Commands row and the two toggles change in place; the first four switchers still start the gallery again.
 
 With the title bar hidden, the menu bar's row carries the window buttons and the app menu button and drags the window; one of the two rows always shows.
 

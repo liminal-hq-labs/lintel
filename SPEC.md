@@ -68,7 +68,7 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 
 ### Window chrome
 
-Built in `lintel-widgets` (`title_bar`, `window_buttons`, `window_menu`, `status_bar`; decisions UIK-126 to UIK-133). See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window, on core's overlay layer (UIK-173; the dropdown still sits in its field's box).
+Built in `lintel-widgets` (`title_bar`, `window_buttons`, `window_menu`, `status_bar`; decisions UIK-126 to UIK-133). See [docs/window-chrome.md](docs/window-chrome.md). The title bar is 40 px, with start, centre and end slots, GNOME-style controls on Linux and Windows 11 controls on Windows. The window menu is the system menu of a window (Restore, Move, Size, Minimise, Maximise, Always on top, Move to workspace, More options…, Close), the default right click on the title bar and Alt+Space; what the shell cannot do yet is dimmed (UIK-208). Menu bar titles carry Folio's padding (UIK-209), and the app menu can lead with the app's mark and name and have headings over its groups (UIK-207). Dialogs are child windows; menus, dropdowns, tooltips and toasts draw inside the window, on core's overlay layer (UIK-173; the dropdown still sits in its field's box).
 
 ### Dialogs and the file picker
 
@@ -86,7 +86,7 @@ Built in `lintel-widgets` (`progress`, `log_view`, `toast`; decisions UIK-138 to
 
 ### Lists and navigation
 
-Built in `lintel-widgets` (`list`, `selection`, `filter`, `tabs`, `sidebar`, `scroll`; decisions UIK-149 to UIK-159). See [docs/lists.md](docs/lists.md). One list widget draws, scrolls and describes every row, so 10,000 rows cost what a screenful does; it selects one row, several (Shift and Ctrl ranges) or ticks rows, finds by typed prefix, and shows a tree when rows carry a depth. Tabs have a 2 px accent underline, the sidebar is 220 px with step states, and the scroll view scrolls from the keyboard. The app owns the selection, the filter text, what is expanded and which tab or step is chosen.
+Built in `lintel-widgets` (`list`, `selection`, `filter`, `tabs`, `sidebar`, `scroll`; decisions UIK-149 to UIK-159). See [docs/lists.md](docs/lists.md). One list widget draws, scrolls and describes every row, so 10,000 rows cost what a screenful does; it selects one row, several (Shift and Ctrl ranges) or ticks rows, finds by typed prefix, and shows a tree when rows carry a depth. Tabs have a 2 px accent underline, the sidebar is 220 px with step states, and the scroll view scrolls with the wheel, the keys (also before anything has the focus) and a draggable scrollbar (UIK-205). The app owns the selection, the filter text, what is expanded and which tab or step is chosen.
 
 ### Text and locales
 

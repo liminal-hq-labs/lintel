@@ -24,7 +24,6 @@
 
 ## Widgets and gallery
 
-
 The `macos` window control style is real drawn code and works on every system; what is missing for a native macOS build is listed here.
 
 | What | State |

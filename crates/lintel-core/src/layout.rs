@@ -15,7 +15,7 @@
 
 use lintel_i18n::Direction;
 use lintel_tokens::Theme;
-use taffy::style_helpers::{auto, fr, length, line};
+use taffy::style_helpers::{auto, fr, length, line, minmax};
 use taffy::{
 	AlignContent, AlignItems, AvailableSpace, Dimension, Display, FlexDirection,
 	GridTemplateComponent, LengthPercentage, LengthPercentageAuto, NodeId, Overflow, TaffyTree,
@@ -510,8 +510,12 @@ fn to_taffy(style: &LayoutStyle, parent: Option<Kind>, theme: &Theme) -> taffy::
 		}
 		Kind::Stack => {
 			out.display = Display::Grid;
-			out.grid_template_columns = vec![GridTemplateComponent::Single(fr(1.0))];
-			out.grid_template_rows = vec![GridTemplateComponent::Single(fr(1.0))];
+			// `minmax(0, 1fr)`, not `1fr`: the cell is the stack's box and no larger, so a child
+			// taller than the window scrolls or clips inside it instead of stretching the window.
+			out.grid_template_columns =
+				vec![GridTemplateComponent::Single(minmax(length(0.0), fr(1.0)))];
+			out.grid_template_rows =
+				vec![GridTemplateComponent::Single(minmax(length(0.0), fr(1.0)))];
 			// Everything in the same cell, each aligning itself.
 			out.justify_items = AlignItems::STRETCH;
 		}

@@ -10,6 +10,10 @@ A label marks its mnemonic with `&` before a letter (`&Save`; `&&` is an ampersa
 
 The letter is underlined only when Alt is pressed or the keyboard opened the menu, and hidden again when the menu closes or the next pointer press arrives (`Menus::mnemonics(MnemonicMode::OnAlt)`, the default). `MnemonicMode::Always` underlines it all the time (UIK-196).
 
+## The app menu's header and headings
+
+`Menus::app_entries` takes the app menu's list. Besides items, separators and submenus it can hold `MenuEntry::Heading(text)`, a small title over the group beneath it, and one `MenuEntry::Header(MenuHeader::new(mark, name))` at the head: the app's mark and name, as Folio's and Fizz Level Studio's app menus lead with. Neither can be chosen or reached by the arrows. `AppMark::Icon(master)` fills the paths of an SVG master (`assets/icon.svg`) in the accent colour; `AppMark::Wordmark` is the seam for a drawn wordmark (UIK-207). Menu bar titles are padded 10 px each side, 2 px apart, 8 px from the bar's end (UIK-209).
+
 ## Wire it into an app
 
 ```rust

@@ -16,18 +16,22 @@ mod ribbon_page;
 mod toasts;
 
 use lintel_core::element::Element;
-use lintel_core::layout::{Align, Dim, Padding, Space, column, row};
+use lintel_core::geometry::Point;
+use lintel_core::layout::{Align, Dim, Padding, Space, column, row, stack};
 use lintel_i18n::{Msg as Text, UiText, msg, t};
 use lintel_widgets::heading::Heading;
 use lintel_widgets::label::{Label, LabelTone};
-use lintel_widgets::menu_model::{Menu, MenuEntry, MenuItem, MenuModel, Menus, MnemonicMode};
+use lintel_widgets::menu_model::{
+	AppMark, Menu, MenuEntry, MenuHeader, MenuItem, MenuModel, Menus, MnemonicMode,
+};
 use lintel_widgets::scroll::scroll_view;
-use lintel_widgets::shortcuts::Shortcut;
+use lintel_widgets::shortcuts::{NamedKey, Shortcut, Shortcuts};
 use lintel_widgets::sidebar::{SidebarItem, sidebar};
 use lintel_widgets::status_bar::StatusBar;
 use lintel_widgets::title_bar::{TitleAlign, TitleBar};
 use lintel_widgets::toast::toast_layer;
 use lintel_widgets::window_buttons::ControlsStyle;
+use lintel_widgets::window_menu::{WindowMenu, WindowMenuOptions};
 
 use crate::app::{Gallery, Msg};
 use crate::pages::Page;
@@ -72,6 +76,44 @@ const fn mnemonic_label(mode: MnemonicMode) -> Text {
 	}
 }
 
+/// The submenus of settings, one for each switch.
+struct SettingsMenus {
+	theme: Menu<Msg>,
+	language: Menu<Msg>,
+	scale: Menu<Msg>,
+	renderer: Menu<Msg>,
+	controls: Menu<Msg>,
+	commands: Menu<Msg>,
+	mnemonics: Menu<Msg>,
+}
+
+impl SettingsMenus {
+	/// Every submenu, in the order the View menu lists them.
+	fn all(self) -> Vec<MenuEntry<Msg>> {
+		vec![
+			self.theme.into(),
+			self.language.into(),
+			self.scale.into(),
+			self.renderer.into(),
+			self.controls.into(),
+			self.commands.into(),
+			self.mnemonics.into(),
+		]
+	}
+}
+
+/// Where Alt+Space opens the window menu: under the start of the title bar, where the window's
+/// icon would be.
+const KEYBOARD_MENU_AT: Point = Point::new(8.0, 40.0);
+
+/// The master of the Lintel icon the app menu's header draws (`assets/icon.svg`).
+const ICON_MASTER: &str = include_str!("../../../../assets/icon.svg");
+
+/// The mark at the head of the app menu. This is the seam for a wordmark: return
+/// `AppMark::Wordmark` (or a drawn mark, once the toolkit has one) and the header changes with no
+/// other edit.
+const APP_MARK: AppMark = AppMark::Icon(ICON_MASTER);
+
 impl Gallery {
 	/// The window's content.
 	pub(crate) fn window(&self) -> Element<Msg> {
@@ -80,7 +122,12 @@ impl Gallery {
 		let mut menus = Menus::new(self.menu_model(style), &self.menus, Msg::Menu)
 			.bar_visible(settings.menu_bar)
 			.mnemonics(settings.mnemonics)
-			.app_entries(self.app_entries());
+			.app_entries(self.app_entries())
+			// Alt+Space is the window menu's key everywhere; F10 or a lone Alt open the menus.
+			.with_shortcuts(Shortcuts::new().bind(
+				Shortcut::named(NamedKey::Space).with_alt(),
+				Msg::WindowMenu(KEYBOARD_MENU_AT),
+			));
 		if self.page == Page::Menus {
 			menus = menus.with_context_menu(self.context_menu());
 		}
@@ -110,9 +157,10 @@ impl Gallery {
 		let wants_button = !mac || !settings.menu_bar;
 		let app_button = || menus.app_button(t(msg::MENU_APP));
 		if settings.title_bar {
-			let mut title = TitleBar::new()
-				.title(t(msg::GALLERY_TITLE))
-				.subtitle(t(self.page.title()))
+			// The title is the view; the app's name is in the app menu (and in the title the
+			// window manager shows, `App::title`).
+			let mut title = self
+				.system_menu_hooks(TitleBar::new().title(t(self.page.title())))
 				.controls_style(style)
 				.title_align(if style.is_flush() || style == ControlsStyle::Cinnamon {
 					TitleAlign::Start
@@ -138,7 +186,8 @@ impl Gallery {
 				start.push(app_button());
 			}
 			start.push(menus.bar());
-			let merged = TitleBar::new()
+			let merged = self
+				.system_menu_hooks(TitleBar::new())
 				.controls_style(style)
 				.start(row(start).align(Align::Center));
 			top.push(merged.into());
@@ -152,17 +201,47 @@ impl Gallery {
 		let body = row([nav, page])
 			.grow(1.0)
 			.align(Align::Stretch)
-			.min_width(Dim::Px(0.0));
+			.min_width(Dim::Px(0.0))
+			.min_height(Dim::Px(0.0));
 		top.push(body);
-		top.push(status.into());
+		top.push(Element::from(status).shrink(0.0));
 		// The host is the root, so a key press with nothing focused reaches its shortcuts and F10;
 		// the toasts float inside it, under any open menu.
-		let content = toast_layer(
+		let mut content = toast_layer(
 			column(top).align(Align::Stretch),
 			&self.toasts,
 			Msg::Dismiss,
 		);
+		if let Some(at) = self.window_menu {
+			// The system menu is an overlay: it places itself inside the window.
+			content = stack([content, self.system_menu(at)]);
+		}
 		menus.host(content)
+	}
+
+	/// What the title bar needs to open the window menu and keep the pin in step.
+	fn system_menu_hooks(&self, bar: TitleBar<Msg>) -> TitleBar<Msg> {
+		bar.always_on_top(self.always_on_top)
+			.on_always_on_top(Msg::AlwaysOnTop)
+			.on_window_menu(Msg::WindowMenu)
+	}
+
+	/// The window's own menu at `at`: Restore, Move, Size, Minimise, Maximise, Always on top, Move
+	/// to workspace, More options and Close. The shell cannot size a window or move it to another
+	/// workspace yet, so those are dimmed; More options hands over to the desktop's menu where the
+	/// shell can (Windows).
+	pub(crate) fn system_menu(&self, at: Point) -> Element<Msg> {
+		WindowMenu::new(
+			WindowMenuOptions {
+				always_on_top: self.always_on_top,
+				can_show_system_menu: !self.scale_switch,
+				..WindowMenuOptions::default()
+			},
+			at,
+			Msg::CloseWindowMenu,
+		)
+		.on_always_on_top(Msg::AlwaysOnTop)
+		.into()
 	}
 
 	fn settings_line(&self) -> UiText {
@@ -199,7 +278,7 @@ impl Gallery {
 	}
 
 	/// The submenus of settings the View menu and the app menu both list.
-	fn settings_menus(&self) -> Vec<MenuEntry<Msg>> {
+	fn settings_menus(&self) -> SettingsMenus {
 		let settings = &self.settings;
 		let change = |edit: &dyn Fn(&mut Settings)| {
 			let mut next = settings.clone();
@@ -290,15 +369,15 @@ impl Gallery {
 				})
 				.collect(),
 		);
-		vec![
-			Menu::new(t(msg::GALLERY_MENU_THEME), themes).into(),
-			Menu::new(t(msg::GALLERY_MENU_LANGUAGE), locales).into(),
-			Menu::new(t(msg::GALLERY_MENU_SCALE), radios(scales)).into(),
-			Menu::new(t(msg::GALLERY_MENU_RENDERER), renderers).into(),
-			Menu::new(t(msg::GALLERY_MENU_CONTROLS), radios(controls)).into(),
-			Menu::new(t(msg::GALLERY_MENU_COMMANDS), commands).into(),
-			Menu::new(t(msg::GALLERY_MENU_MNEMONICS), mnemonics).into(),
-		]
+		SettingsMenus {
+			theme: Menu::new(t(msg::GALLERY_MENU_THEME), themes),
+			language: Menu::new(t(msg::GALLERY_MENU_LANGUAGE), locales),
+			scale: Menu::new(t(msg::GALLERY_MENU_SCALE), radios(scales)),
+			renderer: Menu::new(t(msg::GALLERY_MENU_RENDERER), renderers),
+			controls: Menu::new(t(msg::GALLERY_MENU_CONTROLS), radios(controls)),
+			commands: Menu::new(t(msg::GALLERY_MENU_COMMANDS), commands),
+			mnemonics: Menu::new(t(msg::GALLERY_MENU_MNEMONICS), mnemonics),
+		}
 	}
 
 	/// The two toggles the app menu leads with, with their keys.
@@ -321,15 +400,45 @@ impl Gallery {
 		]
 	}
 
-	/// The app menu button's list: the toggles, then every setting, then About and Quit. It is
-	/// the same in every style; macOS' bar is the bold-named menu holding the same items.
+	/// The app menu button's list, laid out as Folio's and Fizz Level Studio's are: flat, with
+	/// the app's mark and name at the head, a heading over each group of items, the switches as
+	/// ticks, and About and Quit at the foot. A setting with several choices is one submenu row,
+	/// as Folio's Open recent and Book tools are. It is the same in every style; macOS' bar is
+	/// the bold-named menu holding the same items.
 	pub(crate) fn app_entries(&self) -> Vec<MenuEntry<Msg>> {
-		let mut entries = self.toggles();
+		let settings = self.settings_menus();
+		let underline = MenuItem::check(
+			t(msg::GALLERY_MENU_MNEMONICS),
+			self.settings.mnemonics == MnemonicMode::Always,
+			Msg::Mnemonics(if self.settings.mnemonics == MnemonicMode::Always {
+				MnemonicMode::OnAlt
+			} else {
+				MnemonicMode::Always
+			}),
+		);
+		let mut entries: Vec<MenuEntry<Msg>> = vec![
+			MenuEntry::Header(MenuHeader::new(APP_MARK, t(msg::GALLERY_TITLE))),
+			MenuEntry::Heading(t(msg::GALLERY_MENU_GROUP_WINDOW)),
+		];
+		entries.extend(self.toggles());
+		entries.push(settings.controls.into());
+		entries.push(settings.commands.into());
+		entries.push(underline.into());
 		entries.push(MenuEntry::Separator);
-		entries.extend(self.settings_menus());
+		entries.push(MenuEntry::Heading(t(msg::GALLERY_MENU_GROUP_APPEARANCE)));
+		entries.push(settings.theme.into());
+		entries.push(settings.language.into());
+		entries.push(MenuEntry::Separator);
+		entries.push(MenuEntry::Heading(t(msg::GALLERY_MENU_GROUP_DISPLAY)));
+		entries.push(settings.scale.into());
+		entries.push(settings.renderer.into());
 		entries.push(MenuEntry::Separator);
 		entries.push(self.about().into());
-		entries.push(MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit).into());
+		entries.push(
+			MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit)
+				.shortcut(Shortcut::ctrl('q'))
+				.into(),
+		);
 		entries
 	}
 
@@ -346,7 +455,7 @@ impl Gallery {
 	fn menu_model(&self, style: ControlsStyle) -> MenuModel<Msg> {
 		let mut view_entries = self.toggles();
 		view_entries.push(MenuEntry::Separator);
-		view_entries.extend(self.settings_menus());
+		view_entries.extend(self.settings_menus().all());
 		let view = Menu::new(t(msg::MENUS_VIEW), view_entries);
 		if style == ControlsStyle::MacOs {
 			let mut entries: Vec<MenuEntry<Msg>> = vec![self.about().into(), MenuEntry::Separator];
@@ -362,7 +471,9 @@ impl Gallery {
 		}
 		let file = Menu::new(
 			t(msg::MENUS_FILE),
-			[MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit).into()],
+			[MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit)
+				.shortcut(Shortcut::ctrl('q'))
+				.into()],
 		);
 		let help = Menu::new(t(msg::MENUS_HELP), [self.about().into()]);
 		MenuModel::new([file, view, help])

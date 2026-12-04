@@ -55,7 +55,7 @@ impl Demo {
 	/// A window tall enough for the whole window menu.
 	fn tall(style: ControlsStyle) -> Demo {
 		Demo {
-			size: (560.0, 260.0),
+			size: (560.0, 420.0),
 			..Demo::new(style)
 		}
 	}
@@ -708,17 +708,22 @@ fn right_click(ui: &mut Harness<Demo>, x: f64, y: f64) {
 #[test]
 fn a_right_click_opens_the_window_menu_where_it_was_made() {
 	let mut app = Demo::new(ControlsStyle::Gnome);
-	app.size = (560.0, 260.0);
+	app.size = (560.0, 420.0);
 	let mut ui = harness(app, ThemeId::Afterglow);
 	right_click(&mut ui, 250.0, 20.0);
 	assert_eq!(ui.app().menu, Some(Point::new(250.0, 20.0)));
 	let names = ui.names();
 	for expected in [
 		"Window menu",
-		"Maximise",
-		"Minimise",
+		"Restore",
 		"Move",
+		"Size",
+		"Minimise",
+		"Maximise",
 		"Always on top",
+		"Move to workspace",
+		"More options…",
+		"Close",
 	] {
 		assert!(
 			names.contains(&expected.to_string()),
@@ -738,8 +743,8 @@ fn the_menu_is_moved_to_stay_inside_the_window() {
 	let mut ui = harness(app, ThemeId::Afterglow);
 	right_click(&mut ui, 400.0, 20.0);
 	let menu = ui.rect_named("Window menu");
-	assert_eq!(menu.x0, 450.0 - 220.0 - 4.0, "moved left to fit");
-	assert_eq!(menu.y0, 4.0, "and up, as far as it goes");
+	assert_eq!(menu.x0, 450.0 - 220.0, "moved left to fit");
+	assert_eq!(menu.y0, 0.0, "and up, as far as it goes");
 }
 
 #[test]
@@ -806,9 +811,13 @@ fn the_arrow_keys_move_through_the_menu_and_wrap() {
 	ui.press(Key::ArrowUp);
 	assert_eq!(focused_name(&mut ui), "Always on top");
 	ui.press(Key::ArrowUp);
-	assert_eq!(focused_name(&mut ui), "Move");
-	ui.press(Key::Home);
 	assert_eq!(focused_name(&mut ui), "Maximise");
+	ui.press(Key::Home);
+	assert_eq!(
+		focused_name(&mut ui),
+		"Move",
+		"the dimmed Restore and Size are skipped"
+	);
 	ui.press(Key::ArrowUp);
 	assert_eq!(
 		focused_name(&mut ui),
@@ -818,7 +827,7 @@ fn the_arrow_keys_move_through_the_menu_and_wrap() {
 	ui.press(Key::ArrowDown);
 	assert_eq!(
 		focused_name(&mut ui),
-		"Maximise",
+		"Move",
 		"down from the last wraps to the first"
 	);
 	ui.press(Key::End);
