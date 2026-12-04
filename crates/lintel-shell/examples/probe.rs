@@ -45,6 +45,11 @@ enum Msg {
 	Backspace,
 	Preedit(String),
 	CloseDialog,
+	/// A click in the field, with the modifiers core says are held.
+	Clicked {
+		shift: bool,
+		ctrl: bool,
+	},
 	PickFile,
 	#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 	Picked(Option<String>),
@@ -95,6 +100,10 @@ impl App for Probe {
 				Task::none()
 			}
 			Msg::CloseDialog => Task::none(),
+			Msg::Clicked { shift, ctrl } => {
+				println!("click: shift={shift} ctrl={ctrl}");
+				Task::none()
+			}
 			#[cfg(target_os = "linux")]
 			Msg::PickFile => Task::spawn(|proxy| {
 				let request = DialogRequest {
@@ -218,7 +227,14 @@ impl Widget<Msg> for Field {
 
 	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
 		match event {
-			WidgetEvent::PointerDown { .. } => cx.consume(),
+			WidgetEvent::PointerDown { .. } => {
+				let modifiers = cx.modifiers();
+				cx.emit(Msg::Clicked {
+					shift: modifiers.shift,
+					ctrl: modifiers.ctrl,
+				});
+				cx.consume();
+			}
 			WidgetEvent::Key(key) if key.pressed => {
 				if key.modifiers.ctrl {
 					match &key.key {

@@ -87,6 +87,15 @@ check "typing inserts at the field" "$(grep -q 'field="Hi"' "$out" && echo yes |
 check "Ctrl+C then Ctrl+V pastes through the system clipboard" "$(grep -q 'field="HiHi"' "$out" && echo yes || echo no)"
 shot 06-typed
 
+# Modifier keys reach core, so a Shift-click and a Ctrl-click are told from a plain click (lists
+# need them). The field is at (16,108).
+printf 'goto %s %s\nclick\nsleep 0.3\nkeydown Shift_L\nclick\nkeyup Shift_L\nsleep 0.3\nkeydown Control_L\nclick\nkeyup Control_L\nsleep 0.3\nclick\nsleep 0.4\n' $((xt + 216)) $((yt + 124)) | drive
+clicks=$(grep '^click:' "$out" | tail -4 | tr '\n' ' ')
+echo "clicks: $clicks"
+check "a plain click arrives with no modifier held" "$(echo "$clicks" | grep -q 'click: shift=false ctrl=false click: shift=true ctrl=false' && echo yes || echo no)"
+check "a Shift-click arrives with Shift held and a Ctrl-click with Ctrl held" "$(echo "$clicks" | grep -q 'shift=true ctrl=false' && echo "$clicks" | grep -q 'shift=false ctrl=true' && echo yes || echo no)"
+check "a click after the keys are released is plain again" "$(echo "$clicks" | grep -q 'click: shift=false ctrl=true click: shift=false ctrl=false' && echo yes || echo no)"
+
 # The dialog: Cancel opens it; it is centred over the parent and modal.
 read -r xp yp wp hp <<<"$(geometry "$win")"
 printf 'goto %s %s\nclick\nsleep 1.5\n' $((xp + 204)) $((yp + 74)) | drive

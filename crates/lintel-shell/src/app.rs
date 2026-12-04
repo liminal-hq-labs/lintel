@@ -718,7 +718,14 @@ impl<H: WindowHooks> Shell<H> {
 				}
 			}
 			WindowEvent::ModifiersChanged(modifiers) => {
-				self.surfaces[index].modifiers = modifiers.state();
+				// The state is the shell's own too (key presses carry it), and core is told even
+				// for a window a modal dialog blocks, so a held Shift is not stale when the
+				// dialog closes.
+				let surface = &mut self.surfaces[index];
+				let before = std::mem::replace(&mut surface.modifiers, modifiers.state());
+				if let Some(event) = modifiers_event(before, surface.modifiers) {
+					surface.feed([event]);
+				}
 			}
 			WindowEvent::CursorMoved { position, .. } => {
 				let surface = &mut self.surfaces[index];
@@ -994,6 +1001,13 @@ fn pointer_button(button: MouseButton) -> Option<PointerButton> {
 	}
 }
 
+/// The event core is told when the modifiers held change, or `None` when only a part winit tracks
+/// and core does not (a lock key) moved.
+fn modifiers_event(before: ModifiersState, now: ModifiersState) -> Option<Event> {
+	let (before, now) = (modifiers_of(before), modifiers_of(now));
+	(before != now).then_some(Event::ModifiersChanged(now))
+}
+
 fn modifiers_of(state: ModifiersState) -> Modifiers {
 	Modifiers {
 		shift: state.shift_key(),
@@ -1208,6 +1222,29 @@ mod tests {
 		)
 		.expect("a key event");
 		assert_eq!(event.text.as_deref(), Some("é"));
+	}
+
+	#[test]
+	fn a_modifier_change_is_sent_to_core_and_a_repeat_is_not() {
+		let none = ModifiersState::empty();
+		let shift = ModifiersState::SHIFT;
+		assert_eq!(
+			modifiers_event(none, shift),
+			Some(Event::ModifiersChanged(Modifiers::SHIFT))
+		);
+		assert_eq!(
+			modifiers_event(shift, shift | ModifiersState::CONTROL),
+			Some(Event::ModifiersChanged(Modifiers {
+				shift: true,
+				ctrl: true,
+				..Modifiers::NONE
+			}))
+		);
+		assert_eq!(
+			modifiers_event(shift, none),
+			Some(Event::ModifiersChanged(Modifiers::NONE))
+		);
+		assert_eq!(modifiers_event(shift, shift), None);
 	}
 
 	#[test]
