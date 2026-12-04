@@ -63,14 +63,11 @@ printf 'goto %s %s\ndown\nsleep 0.3\nmove 60 50\nsleep 0.3\nup\nsleep 0.8\n' $((
 read -r c0 d0 c1 d1 <<<"$(box 06-resized-corner)"
 check "dragging the bottom right corner resizes both ways" "$([ $((c1 - c0)) -gt $((e1 - e0 + 30)) ] && [ $((d1 - d0)) -gt $((f1 - f0 + 20)) ] && echo yes || echo no)"
 
-# Typing and the clipboard (pure Wayland: smithay-clipboard, since DISPLAY is unset).
+# Typing (and the clipboard keys, whose round trip is checked in clipboard.sh).
 printf 'goto %s %s\nclick\nsleep 0.3\ntype Hi\nsleep 0.3\nkeydown Control_L\nkey a\nkeyup Control_L\nkeydown Control_L\nkey c\nkeyup Control_L\nsleep 0.3\nkeydown Control_L\nkey v\nkeyup Control_L\nsleep 0.8\n' $((c0 + 216)) $((d0 + 124)) | drive
 check "typing inserts at the field" "$(grep -q 'field="Hi"' "$out" && echo yes || echo no)"
-# Known gap, recorded rather than failed: in this headless mutter a store through smithay-clipboard is
-# never offered back ("selection is empty"), as in the spike. On the owner's desktop this is the
-# pure-Wayland case, which OWNER-CHECK.md lists. With an X display (every real desktop has Xwayland)
-# the shell uses the X11 path, which round-trips; the second run below checks that.
-echo "$(grep -q 'field="HiHi"' "$out" && echo 'INFO  pure Wayland clipboard round-trips here' || echo 'KNOWN pure Wayland clipboard does not round-trip in the headless mutter (smithay-clipboard: selection is empty)')"
+# The Wayland clipboard against a second client is scripts/shell-linux/clipboard.sh: it keeps one input session
+# open, which a clipboard needs (UIK-195). Here each drive.py run ends its session, so a copy does not outlive it.
 box 07-typed >/dev/null
 
 # Super+Left tiles the window: the compositor owns this.
