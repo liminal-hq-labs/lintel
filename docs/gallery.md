@@ -83,3 +83,9 @@ What is saved: `$XDG_CONFIG_HOME/lintel-gallery/settings.toml` (else `~/.config/
 ```sh
 lintel-gallery --controls macos --title-bar off --menu-bar on --commands classic --mnemonics always
 ```
+
+## The ribbon, tooltips, the File menu, the wordmark and the About window (UIK-220 to UIK-229)
+
+The live ribbon under the menu bar is Folio's in look (pill tabs, a 24 px File button, a segmented Easy and Expert switch) and fits itself to the window: narrow the window and small buttons lose their labels (hover one for its name), then groups fold into one button, then move under More. Hover any ribbon button for its tooltip; Menu bar and Title bar show their shortcuts, and Reset form (on the Form tools tab) says why it is off until the form has a name. The File button drops the File menu from its own corner; the chevron at the row's end folds the ribbon to its tabs, and a tab click then floats the panel over the page with a Pin button. The Ribbon page's samples are disabled copies: the collapsed one draws its panel in the layout, and a last sample is fitted to 330 px.
+
+The app menu's header is the Lintel lockup (`assets/wordmark.svg`); the name is still its accessible name. About (the menu entry, the ribbon button and the Dialogs page's About button) opens the About window: art that sways and turns when dragged, the version chip (a click copies "Lintel 0.0.0 (debug) · linux x86_64 · Automatic" and the chip says "Copied" for a moment), the About, Credits and Licence panes, and links that open in the desktop's browser.

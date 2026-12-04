@@ -292,10 +292,14 @@ impl<A: App> Runtime<A> {
 	/// Sets the window's logical size and its scale factor (physical pixels per logical pixel).
 	pub fn set_viewport(&mut self, size: Size, scale: f64) -> Outcome {
 		if size != self.viewport || (scale - self.scale).abs() > f64::EPSILON {
+			let wider = (size.width - self.viewport.width).abs() > f64::EPSILON;
 			self.viewport = size;
 			self.scale = scale;
 			self.dirty.layout = true;
 			self.dirty.access = true;
+			if wider && self.app.width_changed(size.width as f32) {
+				self.dirty.view = true;
+			}
 		}
 		self.outcome()
 	}

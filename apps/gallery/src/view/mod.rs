@@ -106,13 +106,20 @@ impl SettingsMenus {
 /// icon would be.
 const KEYBOARD_MENU_AT: Point = Point::new(8.0, 40.0);
 
-/// The master of the Lintel icon the app menu's header draws (`assets/icon.svg`).
-const ICON_MASTER: &str = include_str!("../../../../assets/icon.svg");
+/// The index of the File menu among the window's context menus: the one the ribbon's File button
+/// drops.
+pub(crate) const FILE_MENU: usize = 0;
 
-/// The mark at the head of the app menu. This is the seam for a wordmark: return
-/// `AppMark::Wordmark` (or a drawn mark, once the toolkit has one) and the header changes with no
-/// other edit.
-const APP_MARK: AppMark = AppMark::Icon(ICON_MASTER);
+/// The index of the menus page's own context menu.
+pub(crate) const PAGE_CONTEXT_MENU: usize = 1;
+
+/// The master of the Lintel lockup the app menu's header draws: the mark and the name
+/// (`assets/wordmark.svg`).
+const WORDMARK_MASTER: &str = include_str!("../../../../assets/wordmark.svg");
+
+/// The mark at the head of the app menu: the lockup, Planboard's way. `AppMark::Icon` with the
+/// icon master (`assets/icon.svg`) and the name in type is the one-line swap back.
+const APP_MARK: AppMark = AppMark::Wordmark(WORDMARK_MASTER);
 
 impl Gallery {
 	/// The window's content.
@@ -128,6 +135,8 @@ impl Gallery {
 				Shortcut::named(NamedKey::Space).with_alt(),
 				Msg::WindowMenu(KEYBOARD_MENU_AT),
 			));
+		// The File button's menu is context menu 0; the menus page adds its own after it.
+		menus = menus.with_context_menu(self.file_menu());
 		if self.page == Page::Menus {
 			menus = menus.with_context_menu(self.context_menu());
 		}
@@ -442,6 +451,16 @@ impl Gallery {
 		entries
 	}
 
+	/// The File menu: the menu bar's, and what the ribbon's File button drops.
+	pub(crate) fn file_menu(&self) -> Menu<Msg> {
+		Menu::new(
+			t(msg::MENUS_FILE),
+			[MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit)
+				.shortcut(Shortcut::ctrl('q'))
+				.into()],
+		)
+	}
+
 	fn about(&self) -> MenuItem<Msg> {
 		MenuItem::new(
 			t(msg::MENUS_HELP_ABOUT),
@@ -469,12 +488,7 @@ impl Gallery {
 			let app = Menu::new(t(msg::GALLERY_MENU_APP_NAME), entries).strong(true);
 			return MenuModel::new([app, view]);
 		}
-		let file = Menu::new(
-			t(msg::MENUS_FILE),
-			[MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit)
-				.shortcut(Shortcut::ctrl('q'))
-				.into()],
-		);
+		let file = self.file_menu();
 		let help = Menu::new(t(msg::MENUS_HELP), [self.about().into()]);
 		MenuModel::new([file, view, help])
 	}

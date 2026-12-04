@@ -2,6 +2,26 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-04 — Ribbon refinement, the About window and the wordmark header (WP-UIK-RIBBON-ABOUT)
+
+### Done
+
+- The ribbon looks like Folio's (UIK-221): a 32 px tab row (28 compact) of 26 px pill tabs with no underline and one hairline under the whole ribbon, a 24 px File button, a segmented Easy and Expert radio switch, 11 px group labels, large labels that wrap to two lines, 22 % pressed toggles, 0.55 disabled buttons, 30 px classic buttons.
+- Tooltips (UIK-220, `tooltip.rs`): name, shortcut chip, description and the reason a control is off; 450 ms, 60 ms when warm; `tooltip()` wraps any element and the ribbon's buttons carry them. The gallery's buttons have shortcuts and descriptions, and Reset form says why it is off.
+- The ribbon fits its width (UIK-224): labels first, then groups fold into a button with a drop-down, then the rest move under More. `App::width_changed` is the only core change.
+- The File button reports its corner and the gallery drops a File menu from it (UIK-222). A folded ribbon floats its panel with a Pin button, and a chevron folds and opens the ribbon (UIK-223). Roles, `end_slot` and `icons_only` (UIK-225).
+- The About window (UIK-229, `about.rs`) with the segmented switch (UIK-227): swaying, draggable art, name, tagline, a version chip that copies, About, Credits and Licence panes, links and a footer. The gallery's About entries open it.
+- The app menu's header is the Lintel lockup (UIK-228, `assets/wordmark.svg`, `AppMark::Wordmark(master)`).
+- Tests: `crates/lintel-test/tests/ribbon.rs` (sizes, tooltips, fit, folded panel, end slot, icons only, roles), `tooltip.rs`, `apps/gallery/tests/about.rs` and `ribbon.rs`, `crates/lintel-core/tests/width.rs`. Goldens were regenerated in the pinned Docker image.
+
+### Not verified
+
+- A real desktop's pointer and tooltip timing, a screen reader on the new roles, Windows, and the About window's drag on a touchscreen. Link opening (`xdg-open`) was not exercised. A narrow window under about 380 px clips the tab row (the ribbon does not fit that row).
+
+### Next
+
+- What UIK-226 lists: keyboard entry into the panel, one Tab stop across it, press without taking focus (needs core), the select, stepper and colour controls, and the ribbon glyph set. The About art's click callback. A real resize event with a shell-side check of `App::width_changed`.
+
 ## 2026-12-04 — Gallery fixes: scrolling, title, app menu, window menu (WP-UIK-GALLERY-FIXES)
 
 ### Done

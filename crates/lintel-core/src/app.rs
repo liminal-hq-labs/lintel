@@ -37,4 +37,12 @@ pub trait App: 'static {
 	fn appearance_changed(&mut self, _appearance: &Appearance) -> Task<Self::Msg> {
 		Task::none()
 	}
+
+	/// The window's logical width changed (the first time is when the window opens). Keep it in
+	/// the model and return true when the view fits itself to the width, as a ribbon does, so
+	/// the view is rebuilt. Does nothing by default, so a window that is only resized is laid out
+	/// again and not rebuilt.
+	fn width_changed(&mut self, _width: f32) -> bool {
+		false
+	}
 }

@@ -19,6 +19,7 @@ use lintel_shell::dialog_window::{
 };
 use lintel_shell::proxy::ShellProxy;
 use lintel_tokens::Theme;
+use lintel_widgets::about::{ABOUT_WINDOW, AboutDialog};
 use lintel_widgets::checkbox::CheckState;
 use lintel_widgets::dialog::{DialogAnswer, DialogSpec, MessageDialog};
 use lintel_widgets::list::{ItemId, Selection};
@@ -252,6 +253,8 @@ pub struct Gallery {
 	pub(crate) style: ControlsStyle,
 	pub(crate) scale_switch: bool,
 	pub(crate) ribbon: RibbonState,
+	/// The window's width, which the ribbon fits its groups to.
+	pub(crate) width: f32,
 	pub(crate) window_menu: Option<lintel_core::geometry::Point>,
 	pub(crate) always_on_top: bool,
 	persist: Option<Saver>,
@@ -296,6 +299,7 @@ impl Gallery {
 			style: STYLE,
 			scale_switch: cfg!(not(windows)),
 			ribbon: RibbonState::default(),
+			width: 0.0,
 			window_menu: None,
 			always_on_top: false,
 			persist: None,
@@ -378,7 +382,34 @@ impl Gallery {
 		ticker(Duration::from_millis(250), stop, || Msg::Tick)
 	}
 
+	/// Opens the About window: the toolkit's `AboutDialog` in a modal child window.
+	fn open_about(&self) -> Task<Msg> {
+		let Some(shell) = self.shell.get().cloned() else {
+			return Task::none();
+		};
+		let theme = Theme::load(self.settings.theme).expect("a shipped theme loads");
+		let model = crate::about::model(&self.settings);
+		Task::spawn(move |proxy| {
+			let window = DialogWindow::new(ABOUT_WINDOW);
+			let slot = AnswerSlot::new(move |answer: DialogAnswer| {
+				proxy.send(Msg::Answered(DialogKind::About, answer));
+			});
+			open(
+				&shell,
+				window,
+				theme,
+				ShellText::new,
+				slot.clone(),
+				DialogAnswer::Dismissed,
+				move |_slot| AboutDialog::new(model, STYLE, Arc::new(crate::about::open_url)),
+			);
+		})
+	}
+
 	fn open_dialog(&self, kind: DialogKind) -> Task<Msg> {
+		if kind == DialogKind::About {
+			return self.open_about();
+		}
 		let Some(shell) = self.shell.get().cloned() else {
 			return Task::none();
 		};
@@ -461,16 +492,23 @@ impl App for Gallery {
 			Msg::Ribbon(event) => {
 				self.ribbon.apply(&event);
 				match event {
-					RibbonEvent::File => {
-						self.menus
-							.apply(MenuEvent::Set(Some(Session::new(Source::App, None))));
+					RibbonEvent::File { x, y } => {
+						// The File button drops the file menu from its own corner.
+						let at = lintel_core::geometry::Point::new(f64::from(x), f64::from(y));
+						self.menus.apply(MenuEvent::Set(Some(Session::new(
+							Source::Context {
+								id: crate::view::FILE_MENU,
+								at,
+							},
+							None,
+						))));
 					}
 					RibbonEvent::Command(id) => {
 						if let Some(message) = self.command_message(id) {
 							return self.update(message);
 						}
 					}
-					RibbonEvent::Tab(_) | RibbonEvent::Mode(_) => {}
+					_ => {}
 				}
 			}
 			Msg::WindowMenu(at) => {
@@ -589,6 +627,12 @@ impl App for Gallery {
 
 	fn view(&self) -> Element<Msg> {
 		self.window()
+	}
+
+	/// The ribbon fits its groups to the width, so the view follows it.
+	fn width_changed(&mut self, width: f32) -> bool {
+		self.width = width;
+		true
 	}
 
 	/// The title the window manager shows in its task bar and switcher: the view, then the app.

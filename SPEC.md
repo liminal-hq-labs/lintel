@@ -84,6 +84,12 @@ Built in `lintel-widgets` (`dialog`, `file_picker`) and `lintel-shell` (`dialog_
 
 Built in `lintel-widgets` (`progress`, `log_view`, `toast`; decisions UIK-138 to UIK-146). A progress bar is determinate (a fraction) or indeterminate (a segment at a phase the app advances); a phase list shows steps as waiting, current, done or failed. The log view takes a `LogBuffer` the app appends to, draws only the lines in view, follows the tail until scrolled away, selects whole lines and copies them. Toasts are queued by the app, drawn at the bottom end of the window, announced through core's polite live region, and expire on the app's ticks; errors stay until dismissed. Animation and timers are the app's until core has a frame clock.
 
+### The ribbon, tooltips and the About window
+
+Built in `lintel-widgets` (`ribbon`, `tooltip`, `segmented`, `lockup`, `about`; decisions UIK-220 to UIK-229). The ribbon is Folio's: a 32 px row (28 compact) with a 24 px accent File button, 26 px pill tabs, an Easy and Expert radio switch and a fold chevron, over a 102 px panel (60 compact) of groups with 11 px labels, large buttons (a 22 px glyph over a label of up to two lines) and small ones (three to a column), under one hairline. Folded, a tab click floats the panel over the page with a Pin button. Given the window's width (`App::width_changed`), it drops the labels of small buttons, then folds groups into one button that drops their contents, then moves the last groups under More. Every button has a tooltip (450 ms, 60 ms when warm) with its shortcut, description and, if it is off, the reason. The File button reports its corner so the app can drop its File menu there. Left undone are listed in UIK-226.
+
+The About window (`AboutDialog`, 560 by 700, modal, Close in the title bar, Escape closes) shows art that sways and turns when dragged (still under reduced motion), the app's name and tagline, a version chip that copies the build details, a segmented switch over About, Credits, Licence (and Third-party), the links and the footer. The app menu's header can be a lockup drawn from an SVG master (`AppMark::Wordmark`).
+
 ### Lists and navigation
 
 Built in `lintel-widgets` (`list`, `selection`, `filter`, `tabs`, `sidebar`, `scroll`; decisions UIK-149 to UIK-159). See [docs/lists.md](docs/lists.md). One list widget draws, scrolls and describes every row, so 10,000 rows cost what a screenful does; it selects one row, several (Shift and Ctrl ranges) or ticks rows, finds by typed prefix, and shows a tree when rows carry a depth. Tabs have a 2 px accent underline, the sidebar is 220 px with step states, and the scroll view scrolls with the wheel, the keys (also before anything has the focus) and a draggable scrollbar (UIK-205). The app owns the selection, the filter text, what is expanded and which tab or step is chosen.
@@ -98,7 +104,7 @@ Every interactive widget exposes an AccessKit role, name, state and actions, and
 
 ### The gallery
 
-Seven pages (window chrome, form controls, menus, lists and navigation, progress and log, toasts, dialogs and file picker) show every widget in its states. The View menu switches the theme (`afterglow`, `afterglow-dark`, `afterglow-light`, `afterglow-classic`), the language (`en-CA`, `en-XA`, `ar-XB`, `ar`), the scale (system, 100%, 150%, 200%; X11) and the renderer (`auto`, `cpu`, `gpu`) by starting the gallery again with the new setting, since the shell owns those for a running window (UIK-188). The command line takes the same switches. See [docs/gallery.md](docs/gallery.md).
+Eight pages (window chrome, form controls, menus, lists and navigation, progress and log, toasts, dialogs and file picker, and the ribbon) show every widget in its states. The View menu switches the theme (`afterglow`, `afterglow-dark`, `afterglow-light`, `afterglow-classic`), the language (`en-CA`, `en-XA`, `ar-XB`, `ar`), the scale (system, 100%, 150%, 200%; X11) and the renderer (`auto`, `cpu`, `gpu`) by starting the gallery again with the new setting, since the shell owns those for a running window (UIK-188). The command line takes the same switches. See [docs/gallery.md](docs/gallery.md).
 
 ## Interfaces
 
@@ -107,6 +113,7 @@ Seven pages (window chrome, form controls, menus, lists and navigation, progress
 - `WindowHooks` (in `lintel-shell::app`): what differs by operating system for the shared event loop (session, extra window attributes, presenter, clipboard, the system's appearance and a watcher for its changes). `LinuxPlatform` implements it; so does the Windows half.
 - `Presenter` (in `lintel-shell::window`): puts a display list on a window; the renderer package supplies the real one.
 - `Host` (in `lintel-shell::child`): what a window shows; implemented for core's `Runtime`.
+- `App::width_changed` (in `lintel-core`): the window's logical width changed; return true when the view fits itself to it (the ribbon does), so the view is rebuilt.
 - `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
 - `cargo xtask check-i18n`, `check-tokens` and `size` (`size --report` prints the sizes and passes): the repository's checks.
 - `lintel-gallery [--page NAME] [--theme ID] [--locale TAG] [--scale PERCENT] [--renderer NAME] [--version] [--help]`.
@@ -132,7 +139,7 @@ Lintel reads the system's appearance settings and the clipboard on request, open
 | Budget | Value |
 | --- | --- |
 | Gallery release binary, GPU and CPU | Spike measurement plus 25%, ceiling 24 MB |
-| Gallery release binary, CPU only | Ceiling 12 MB |
+| Gallery release binary, CPU only | Ceiling 13 MB (12 before UIK-230) |
 | Cold start to first frame | 250 ms on CPU, 300 ms on GPU |
 | Full redraw at 1280 × 800, CPU | p95 8 ms at 1x, 16 ms at 2x |
 | Full redraw at 1280 × 800, GPU | p95 4 ms at 1x, 8 ms at 2x |

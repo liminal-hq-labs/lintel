@@ -92,7 +92,7 @@ impl Gallery {
 		let context = section(
 			msg::GALLERY_MENUS_CONTEXT,
 			[menus
-				.context(0, body)
+				.context(super::PAGE_CONTEXT_MENU, body)
 				.width(Dim::Px(420.0))
 				.height(Dim::Px(150.0))],
 		);

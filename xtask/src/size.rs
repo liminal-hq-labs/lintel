@@ -52,7 +52,7 @@ const BUDGETS: [Budget; 2] = [
 	Budget {
 		name: "gallery, CPU only (--no-default-features)",
 		features: &["--no-default-features"],
-		ceiling: 12 * MIB,
+		ceiling: 13 * MIB,
 		linux: MEASURED_CPU_LINUX,
 		windows: MEASURED_CPU_WINDOWS,
 	},
@@ -61,7 +61,7 @@ const BUDGETS: [Budget; 2] = [
 /// The measurements, in bytes, of the stripped release binaries (2026-12-03, rustc 1.98.0, thin LTO,
 /// the bundled fonts embedded). Zero means not measured on that platform yet, and the budget is the
 /// ceiling until it is. With the 25% the default build may weigh 20.5 MiB; the CPU-only build's 25%
-/// would be 13.5 MiB, so its ceiling of 12 MiB governs, leaving 1.2 MiB (11%). The Windows figures
+/// would be 13.5 MiB, so its ceiling governs: 12 MiB until UIK-230 raised it to 13 MiB (12.09 MiB measured, 0.9 MiB or 7% of room). The Windows figures
 /// (16,450,560 and 9,157,632 bytes) are from a `cargo xwin` cross-build for `x86_64-pc-windows-msvc`;
 /// the Windows size job in CI is their first check on a Windows runner.
 const MEASURED_DEFAULT_LINUX: u64 = 17_152_344;
@@ -225,6 +225,6 @@ mod tests {
 	#[test]
 	fn the_plans_ceilings_are_what_is_written() {
 		assert_eq!(BUDGETS[0].ceiling, 24 * MIB);
-		assert_eq!(BUDGETS[1].ceiling, 12 * MIB);
+		assert_eq!(BUDGETS[1].ceiling, 13 * MIB);
 	}
 }

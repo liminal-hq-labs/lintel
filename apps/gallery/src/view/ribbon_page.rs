@@ -21,13 +21,18 @@ use crate::app::{Gallery, Msg};
 /// The width a sample is given: the page's column, so a wide ribbon cannot widen the window.
 const SAMPLE_WIDTH: f32 = 600.0;
 
+/// The width the fitted sample is given: narrow enough that the Look tab's groups shrink.
+const FIT_WIDTH: f32 = 330.0;
+
 impl Gallery {
 	pub(super) fn ribbon_page(&self) -> Vec<Element<Msg>> {
 		let sample = |caption_text: Text, state: RibbonState| -> Element<Msg> {
+			let mut state = state;
+			let width = *state.width.get_or_insert(SAMPLE_WIDTH);
 			let ribbon: Element<Msg> =
 				Ribbon::new(self.ribbon_model(), &state, |_| Msg::Noop).into();
 			column([caption(caption_text), ribbon.disabled(true)])
-				.width(lintel_core::layout::Dim::Px(SAMPLE_WIDTH))
+				.width(lintel_core::layout::Dim::Px(width))
 				.gap(lintel_core::layout::Space::S2)
 				.align(Align::Stretch)
 		};
@@ -71,6 +76,15 @@ impl Gallery {
 					state(&|s| {
 						s.variant = RibbonVariant::Collapsed;
 						s.dropped = true;
+						s.inline_panel = true;
+					}),
+				),
+				sample(
+					msg::GALLERY_RIBBON_CAPTION_FIT,
+					state(&|s| {
+						s.tab = 2;
+						s.mode = RibbonMode::Expert;
+						s.width = Some(FIT_WIDTH);
 					}),
 				),
 				column([
