@@ -12,6 +12,7 @@
 pub mod appearance;
 pub mod clipboard;
 pub mod dialog;
+pub mod wayland_popup;
 pub mod wayland_surface;
 
 use std::sync::Arc;
@@ -86,6 +87,15 @@ impl WindowHooks for LinuxPlatform {
 
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard> {
 		Box::new(clipboard::LinuxClipboard::new(window))
+	}
+
+	fn popup_host(&self, window: &Arc<Window>) -> Option<Box<dyn crate::popup::PopupHost>> {
+		match session_of(window.as_ref()) {
+			Session::Wayland => wayland_popup::WaylandPopups::new(window)
+				.map(|host| Box::new(host) as Box<dyn crate::popup::PopupHost>),
+			Session::X11 => Some(Box::new(crate::winit_popup::WinitPopups::new(window))),
+			Session::Other => None,
+		}
 	}
 
 	fn appearance(&self) -> lintel_core::appearance::Appearance {

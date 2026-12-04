@@ -26,6 +26,7 @@ pub mod log_view;
 pub mod menu_bar;
 pub mod menu_model;
 pub mod menu_popup;
+pub mod popup_seam;
 pub mod progress;
 pub mod radio;
 pub mod ribbon;

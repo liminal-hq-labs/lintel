@@ -113,7 +113,7 @@ pub struct WindowMenuOptions {
 	pub can_move: bool,
 	/// Include More options…, which the shell can answer only on Windows.
 	pub can_show_system_menu: bool,
-	/// The shell can start a resize from the menu: Size is enabled. No shell can yet.
+	/// The shell can start a resize from the menu: Size is enabled. Windows can (`SC_SIZE`).
 	pub can_size: bool,
 	/// The shell can move the window to another workspace: Move to workspace is enabled. No
 	/// shell can yet.
@@ -459,8 +459,9 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 				cx.command(Command::Window(WindowAction::ToggleMaximise));
 			}
 			WindowMenuAction::Minimise => cx.command(Command::Window(WindowAction::Minimise)),
-			// Never enabled until the shell has an action for them.
-			WindowMenuAction::Size | WindowMenuAction::MoveToWorkspace => {}
+			WindowMenuAction::Size => cx.command(Command::Window(WindowAction::StartResizing)),
+			// Never enabled: no shell has an action for it (UIK-217).
+			WindowMenuAction::MoveToWorkspace => {}
 			WindowMenuAction::Move => cx.command(Command::Window(WindowAction::StartDragging)),
 			WindowMenuAction::AlwaysOnTop => {
 				let next = !self.item.checked.unwrap_or(false);

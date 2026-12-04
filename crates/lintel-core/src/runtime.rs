@@ -110,6 +110,8 @@ pub struct Runtime<A: App> {
 	follow_system_theme: bool,
 	frame_wanted: Cell<bool>,
 	overlay_focus: Vec<OverlayFocus>,
+	/// The popups the last paint asked for (see [`crate::popup`]).
+	popup_frames: std::cell::RefCell<Vec<crate::popup::PopupFrame>>,
 	stats: Stats,
 }
 
@@ -163,6 +165,7 @@ impl<A: App> Runtime<A> {
 			follow_system_theme: false,
 			frame_wanted: Cell::new(false),
 			overlay_focus: Vec::new(),
+			popup_frames: std::cell::RefCell::new(Vec::new()),
 			stats: Stats::default(),
 		}
 	}
@@ -287,6 +290,24 @@ impl<A: App> Runtime<A> {
 	/// The work done so far.
 	pub fn stats(&self) -> Stats {
 		self.stats
+	}
+
+	/// Says whether the shell shows popup surfaces (see [`crate::popup`]). Off by default, so tests,
+	/// goldens and any shell without popups draw menus inside the window.
+	pub fn set_popups(&mut self, supported: bool) -> Outcome {
+		if self.ui.window.popups != supported {
+			self.ui.window.popups = supported;
+			self.dirty.paint = true;
+			self.dirty.access = true;
+		}
+		self.outcome()
+	}
+
+	/// The popups the current frame asks for, each with what to draw in it. Call after
+	/// [`frame`](Runtime::frame). Empty when nothing floats, or when popups are off.
+	pub fn popup_frames(&mut self) -> Vec<crate::popup::PopupFrame> {
+		self.frame();
+		self.popup_frames.borrow().clone()
 	}
 
 	/// Sets the window's logical size and its scale factor (physical pixels per logical pixel).
@@ -475,6 +496,7 @@ impl<A: App> Runtime<A> {
 				direction: self.direction,
 				appearance: &self.appearance,
 			};
+			self.popup_frames.borrow_mut().clear();
 			self.tree.paint(
 				&mut self.list,
 				&world,
@@ -485,6 +507,7 @@ impl<A: App> Runtime<A> {
 					now: self.now,
 					reduced_motion: self.reduced_motion,
 					wanted: &self.frame_wanted,
+					popups: &self.popup_frames,
 				},
 			);
 			self.dirty.paint = false;
@@ -597,6 +620,49 @@ impl<A: App> Runtime<A> {
 				}
 			}
 			Event::Appearance(appearance) => self.take_appearance(appearance),
+			Event::PopupPlaced { key, rect } => {
+				let placements = self.state.get_mut::<crate::popup::Placements>(key.owner);
+				if placements.get(key.slot) != Some(rect) {
+					placements.set(key.slot, rect);
+					self.dirty.paint = true;
+					self.dirty.access = true;
+				}
+			}
+			Event::PopupPointer { key, what, pos } => self.popup_pointer(key, what, pos),
+			Event::PopupRetired { key } => {
+				if self.state.contains(key.owner) {
+					self.state
+						.get_mut::<crate::popup::Placements>(key.owner)
+						.clear(key.slot);
+				}
+			}
+			Event::PopupClosed { key } => {
+				if self.state.contains(key.owner) {
+					self.state
+						.get_mut::<crate::popup::Placements>(key.owner)
+						.clear(key.slot);
+				}
+				if let Some(index) = self.tree.index_of(key.owner) {
+					self.deliver(index, &WidgetEvent::PopupClosed);
+				}
+				self.dirty.paint = true;
+				self.dirty.access = true;
+			}
+			Event::WindowDisturbed => {
+				let mut owners: Vec<WidgetId> = self
+					.popup_frames
+					.borrow()
+					.iter()
+					.map(|frame| frame.spec.key.owner)
+					.collect();
+				owners.dedup();
+				for owner in owners {
+					if let Some(index) = self.tree.index_of(owner) {
+						self.deliver(index, &WidgetEvent::PopupClosed);
+					}
+				}
+				self.dirty.paint = true;
+			}
 			Event::WindowMaximised(maximised) => {
 				if self.ui.window.maximised != maximised {
 					self.ui.window.maximised = maximised;
@@ -607,6 +673,37 @@ impl<A: App> Runtime<A> {
 		}
 		self.flush();
 		self.outcome()
+	}
+
+	/// The pointer did something over a popup: the owner gets it at once, with no hit test,
+	/// because the popup may lie outside the window.
+	fn popup_pointer(
+		&mut self,
+		key: crate::popup::PopupKey,
+		what: crate::popup::PopupPointer,
+		pos: Point,
+	) {
+		use crate::popup::PopupPointer;
+		let Some(index) = self.tree.index_of(key.owner) else {
+			return;
+		};
+		match what {
+			PopupPointer::Moved => {
+				self.deliver(index, &WidgetEvent::PointerMove { pos });
+			}
+			PopupPointer::Left => {}
+			PopupPointer::Pressed(button) => {
+				self.ui.pressed = Some(key.owner);
+				self.deliver(index, &WidgetEvent::PointerDown { pos, button });
+			}
+			PopupPointer::Released(button) => {
+				if self.ui.pressed.take() == Some(key.owner) {
+					self.deliver(index, &WidgetEvent::PointerUp { pos, button });
+					self.deliver(index, &WidgetEvent::Click { pos, button });
+				}
+			}
+		}
+		self.dirty.paint = true;
 	}
 
 	fn pointer_moved(&mut self, pos: Point) {

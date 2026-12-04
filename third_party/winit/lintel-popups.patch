@@ -1,0 +1,164 @@
+diff --git a/src/platform/wayland.rs b/src/platform/wayland.rs
+index 2f3baee..1776be4 100644
+--- a/src/platform/wayland.rs
++++ b/src/platform/wayland.rs
+@@ -93,6 +93,19 @@ pub trait WindowExtWayland {
+ 
+     /// Returns `xdg_toplevel` of the window or [`None`] if the window is X11 window.
+     fn xdg_toplevel(&self) -> Option<NonNull<c_void>>;
++
++    /// Lintel patch. The window's `xdg_surface`, which a popup names as its parent, or [`None`]
++    /// for an X11 window.
++    fn xdg_surface(&self) -> Option<NonNull<c_void>>;
++
++    /// Lintel patch. Declares `surface` (a `wl_surface` the client made itself) to be a popup of
++    /// this window, so that keyboard focus moving to it and back (an `xdg_popup` grab) is not a
++    /// focus change of the window: winit sends no `Focused` event for it, and keys typed while the
++    /// popup has the focus reach this window as its own.
++    fn add_popup_surface(&self, surface: NonNull<c_void>);
++
++    /// Lintel patch. Undoes [`add_popup_surface`](WindowExtWayland::add_popup_surface).
++    fn remove_popup_surface(&self, surface: NonNull<c_void>);
+ }
+ 
+ impl WindowExtWayland for Window {
+@@ -137,6 +150,39 @@ impl WindowExtWayland for Window {
+             crate::platform_impl::Window::Wayland(window) => window.xdg_toplevel(),
+         }
+     }
++
++    #[inline]
++    fn xdg_surface(&self) -> Option<NonNull<c_void>> {
++        #[allow(clippy::single_match)]
++        match &self.window {
++            #[cfg(x11_platform)]
++            crate::platform_impl::Window::X(_) => None,
++            #[cfg(wayland_platform)]
++            crate::platform_impl::Window::Wayland(window) => window.xdg_surface(),
++        }
++    }
++
++    #[inline]
++    fn add_popup_surface(&self, surface: NonNull<c_void>) {
++        #[allow(clippy::single_match)]
++        match &self.window {
++            #[cfg(x11_platform)]
++            crate::platform_impl::Window::X(_) => (),
++            #[cfg(wayland_platform)]
++            crate::platform_impl::Window::Wayland(window) => window.add_popup_surface(surface),
++        }
++    }
++
++    #[inline]
++    fn remove_popup_surface(&self, surface: NonNull<c_void>) {
++        #[allow(clippy::single_match)]
++        match &self.window {
++            #[cfg(x11_platform)]
++            crate::platform_impl::Window::X(_) => (),
++            #[cfg(wayland_platform)]
++            crate::platform_impl::Window::Wayland(window) => window.remove_popup_surface(surface),
++        }
++    }
+ }
+ 
+ /// Additional methods on [`WindowAttributes`] that are specific to Wayland.
+diff --git a/src/platform_impl/linux/wayland/mod.rs b/src/platform_impl/linux/wayland/mod.rs
+index 63052b7..f61ac6e 100644
+--- a/src/platform_impl/linux/wayland/mod.rs
++++ b/src/platform_impl/linux/wayland/mod.rs
+@@ -14,6 +14,25 @@ pub use event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
+ pub use output::{MonitorHandle, VideoModeHandle};
+ pub use window::Window;
+ 
++/// Lintel patch: the `wl_surface`s (as addresses) of popups the client made itself, with the
++/// window each belongs to. See `WindowExtWayland::add_popup_surface`.
++pub(crate) fn popup_surfaces() -> &'static std::sync::Mutex<Vec<(usize, WindowId)>> {
++    static SURFACES: std::sync::Mutex<Vec<(usize, WindowId)>> = std::sync::Mutex::new(Vec::new());
++    &SURFACES
++}
++
++/// Lintel patch: the window a popup surface belongs to, if `surface` is one.
++pub(crate) fn popup_owner(surface: &WlSurface) -> Option<WindowId> {
++    let address = surface.id().as_ptr() as usize;
++    popup_surfaces().lock().unwrap().iter().find(|(popup, _)| *popup == address).map(|(_, owner)| *owner)
++}
++
++/// Lintel patch: whether `window` has a popup open, so that the keyboard focus leaving the window
++/// for it is not a loss of focus.
++pub(crate) fn has_popup(window: WindowId) -> bool {
++    popup_surfaces().lock().unwrap().iter().any(|(_, owner)| *owner == window)
++}
++
+ mod event_loop;
+ mod output;
+ mod seat;
+diff --git a/src/platform_impl/linux/wayland/seat/keyboard/mod.rs b/src/platform_impl/linux/wayland/seat/keyboard/mod.rs
+index f84c386..bb68528 100644
+--- a/src/platform_impl/linux/wayland/seat/keyboard/mod.rs
++++ b/src/platform_impl/linux/wayland/seat/keyboard/mod.rs
+@@ -62,6 +62,16 @@ impl Dispatch<WlKeyboard, KeyboardData, WinitState> for WinitState {
+                 },
+             },
+             WlKeyboardEvent::Enter { surface, .. } => {
++                // Lintel patch: the focus moving to one of the window's popups is still the
++                // window's focus, and its keys are the window's keys.
++                if let Some(owner) = wayland::popup_owner(&surface) {
++                    keyboard_state.current_repeat = None;
++                    if let Some(token) = keyboard_state.repeat_token.take() {
++                        keyboard_state.loop_handle.remove(token);
++                    }
++                    *data.window_id.lock().unwrap() = Some(owner);
++                    return;
++                }
+                 let window_id = wayland::make_wid(&surface);
+ 
+                 // Mark the window as focused.
+@@ -99,6 +109,16 @@ impl Dispatch<WlKeyboard, KeyboardData, WinitState> for WinitState {
+             WlKeyboardEvent::Leave { surface, .. } => {
+                 let window_id = wayland::make_wid(&surface);
+ 
++                // Lintel patch: leaving a popup, or leaving the window for its popup, is not a
++                // change of focus.
++                if wayland::popup_owner(&surface).is_some() || wayland::has_popup(window_id) {
++                    keyboard_state.current_repeat = None;
++                    if let Some(token) = keyboard_state.repeat_token.take() {
++                        keyboard_state.loop_handle.remove(token);
++                    }
++                    return;
++                }
++
+                 // NOTE: we should drop the repeat regardless whether it was for the present
+                 // window of for the window which just went gone.
+                 keyboard_state.current_repeat = None;
+diff --git a/src/platform_impl/linux/wayland/window/mod.rs b/src/platform_impl/linux/wayland/window/mod.rs
+index 6aceec2..e257eab 100644
+--- a/src/platform_impl/linux/wayland/window/mod.rs
++++ b/src/platform_impl/linux/wayland/window/mod.rs
+@@ -12,6 +12,7 @@ use sctk::reexports::client::{Proxy, QueueHandle};
+ use sctk::compositor::{CompositorState, Region, SurfaceData};
+ use sctk::reexports::protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
+ use sctk::shell::xdg::window::{Window as SctkWindow, WindowDecorations};
++use sctk::shell::xdg::XdgSurface;
+ use sctk::shell::WaylandSurface;
+ 
+ use tracing::warn;
+@@ -249,6 +250,19 @@ impl Window {
+     pub(crate) fn xdg_toplevel(&self) -> Option<NonNull<c_void>> {
+         NonNull::new(self.window.xdg_toplevel().id().as_ptr().cast())
+     }
++
++    pub(crate) fn xdg_surface(&self) -> Option<NonNull<c_void>> {
++        NonNull::new(self.window.xdg_surface().id().as_ptr().cast())
++    }
++
++    pub(crate) fn add_popup_surface(&self, surface: NonNull<c_void>) {
++        super::popup_surfaces().lock().unwrap().push((surface.as_ptr() as usize, self.window_id));
++    }
++
++    pub(crate) fn remove_popup_surface(&self, surface: NonNull<c_void>) {
++        let key = surface.as_ptr() as usize;
++        super::popup_surfaces().lock().unwrap().retain(|(surface, _)| *surface != key);
++    }
+ }
+ 
+ impl Window {

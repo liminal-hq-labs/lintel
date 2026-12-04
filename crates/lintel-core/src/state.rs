@@ -126,6 +126,9 @@ pub struct WindowState {
 	pub focused: bool,
 	/// The window is maximised.
 	pub maximised: bool,
+	/// The shell can show popup surfaces, so a menu draws its panels as popups and not inside
+	/// the window.
+	pub popups: bool,
 }
 
 impl Default for WindowState {
@@ -133,6 +136,7 @@ impl Default for WindowState {
 		WindowState {
 			focused: true,
 			maximised: false,
+			popups: false,
 		}
 	}
 }

@@ -251,6 +251,9 @@ pub struct Gallery {
 	pub(crate) answer: Option<DialogAnswer>,
 	pub(crate) style: ControlsStyle,
 	pub(crate) scale_switch: bool,
+	/// The real shell can show the system's own window menu (More options…) on this system. Off in
+	/// tests, so the goldens are the same bytes everywhere.
+	pub(crate) shell_system_menu: bool,
 	pub(crate) ribbon: RibbonState,
 	pub(crate) window_menu: Option<lintel_core::geometry::Point>,
 	pub(crate) always_on_top: bool,
@@ -295,6 +298,7 @@ impl Gallery {
 			answer: None,
 			style: STYLE,
 			scale_switch: cfg!(not(windows)),
+			shell_system_menu: false,
 			ribbon: RibbonState::default(),
 			window_menu: None,
 			always_on_top: false,
@@ -320,6 +324,13 @@ impl Gallery {
 	pub fn on_platform(mut self, style: ControlsStyle, scale_switch: bool) -> Gallery {
 		self.style = style;
 		self.scale_switch = scale_switch;
+		self
+	}
+
+	/// Says the shell can show the system's window menu, so the window menu offers More options…
+	/// (Windows always does; the Linux shell does through `show_window_menu`).
+	pub fn with_system_menu(mut self, available: bool) -> Gallery {
+		self.shell_system_menu = available;
 		self
 	}
 

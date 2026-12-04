@@ -24,6 +24,8 @@ pub(crate) struct Clock<'a> {
 	pub now: Duration,
 	pub reduced_motion: bool,
 	pub wanted: &'a Cell<bool>,
+	/// Where popups painted this frame are collected.
+	pub popups: &'a std::cell::RefCell<Vec<crate::popup::PopupFrame>>,
 }
 
 /// The frame clock, as a widget's paint and event contexts offer it.

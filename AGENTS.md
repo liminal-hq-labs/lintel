@@ -98,7 +98,7 @@ Use `#` comments for shell, YAML, TOML and Dockerfiles, and an XML comment for S
 - **Text is `UiText`.** Every visible string comes from `lintel-i18n` through `t()` or `tn()`. Widgets accept `UiText`, never `&str`. `cargo xtask check-i18n` fails on a literal passed to `UiText::data`.
 - **One file per widget.** Each widget lives in its own module in `crates/lintel-widgets/src/`, registered once in `lib.rs`. Packages do not edit another package's modules.
 - **Two shell halves.** `lintel-shell`'s `Platform` trait is the seam between `src/linux/**` and `src/windows/**`. A change to it is agreed through the orchestrator, because both halves build against it.
-- **Dialogs are child windows; menus and tooltips draw inside the window.**
+- **Dialogs are child windows; menus are popup surfaces where the shell has them, and draw inside the window where it does not** (tests, goldens, the web, macOS for now). Widgets take both paths through `lintel_widgets::popup_seam`; a golden is always the drawn path. Tooltips and dropdowns draw inside the window until they take the seam.
 - **Fonts are bundled** (Inter, Space Grotesk, JetBrains Mono, OFL 1.1, with licence texts alongside), at a 13 px base, so goldens match everywhere.
 - **Hero art** is an SVG master; rasters are rendered down by script. Window art uses GNOME or Adwaita chrome, never macOS traffic lights.
 - **SPEC first.** A change to behaviour, interfaces, settings or defaults updates `SPEC.md` in the same change.

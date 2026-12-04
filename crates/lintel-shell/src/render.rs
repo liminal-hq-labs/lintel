@@ -36,7 +36,8 @@ use lintel_render::backend::{Backend, BackendKind, Target};
 #[cfg(not(feature = "gpu"))]
 use lintel_render::choose::create;
 use lintel_render::choose::{Decision, RendererChoice, choose, probe_gpu};
-use lintel_render::cpu::{CpuBackend, Presenter as FramePresenter};
+use lintel_render::cpu::CpuBackend;
+pub(crate) use lintel_render::cpu::Presenter as FramePresenter;
 use lintel_render::shadow::{ShadowCache, ShadowSpec};
 use lintel_scene::{Brush, Colour, DisplayList, Rect, Shape, Vec2};
 use winit::window::Window;
@@ -469,6 +470,17 @@ fn release_probe() {
 impl Presenter for BackendPresenter {
 	fn can_be_transparent(&self) -> bool {
 		self.alpha
+	}
+
+	fn uses_gpu(&self) -> bool {
+		#[cfg(feature = "gpu")]
+		{
+			matches!(&self.drawing, Drawing::Recovering(backend) if backend.fallen_back().is_none())
+		}
+		#[cfg(not(feature = "gpu"))]
+		{
+			false
+		}
 	}
 
 	fn describe(&self) -> String {

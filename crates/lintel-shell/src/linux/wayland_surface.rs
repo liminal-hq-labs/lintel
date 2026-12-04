@@ -40,18 +40,28 @@ const MAX_BUFFERS: usize = 6;
 struct State;
 
 /// One `wl_shm` buffer.
-struct ShmBuffer {
+pub(super) struct ShmBuffer {
 	pool: wl_shm_pool::WlShmPool,
-	buffer: wl_buffer::WlBuffer,
+	pub(super) buffer: wl_buffer::WlBuffer,
 	map: *mut u8,
 	len: usize,
-	width: i32,
-	height: i32,
-	released: Arc<AtomicBool>,
+	pub(super) width: i32,
+	pub(super) height: i32,
+	pub(super) released: Arc<AtomicBool>,
 }
 
 impl ShmBuffer {
-	fn new(shm: &wl_shm::WlShm, qh: &QueueHandle<State>, width: i32, height: i32) -> Option<Self> {
+	pub(super) fn new<D>(
+		shm: &wl_shm::WlShm,
+		qh: &QueueHandle<D>,
+		width: i32,
+		height: i32,
+	) -> Option<Self>
+	where
+		D: Dispatch<wl_shm_pool::WlShmPool, ()>
+			+ Dispatch<wl_buffer::WlBuffer, Arc<AtomicBool>>
+			+ 'static,
+	{
 		let len = (width as usize)
 			.checked_mul(height as usize)?
 			.checked_mul(4)?;
@@ -100,7 +110,7 @@ impl ShmBuffer {
 		})
 	}
 
-	fn pixels(&mut self) -> &mut [u8] {
+	pub(super) fn pixels(&mut self) -> &mut [u8] {
 		// SAFETY: `map` is a live mapping of `len` bytes owned by this buffer until it drops.
 		unsafe { std::slice::from_raw_parts_mut(self.map, self.len) }
 	}

@@ -154,6 +154,12 @@ impl GpuBackend {
 		Ok(())
 	}
 
+	/// Lets go of the window's surface, so that the window can be destroyed while the backend is
+	/// kept to draw into another one (a popup's).
+	pub fn detach_window(&mut self) {
+		self.surface = None;
+	}
+
 	/// The composite alpha mode the window's surface was configured with, if one is attached. A
 	/// window can show a transparent margin (a client-side shadow) only with a premultiplied or
 	/// post-multiplied mode; the frame is drawn premultiplied.

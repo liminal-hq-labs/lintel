@@ -1338,6 +1338,7 @@ dependencies = [
  "smithay-clipboard",
  "wayland-backend",
  "wayland-client",
+ "wayland-protocols",
  "winit",
 ]
 

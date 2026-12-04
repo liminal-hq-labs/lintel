@@ -17,9 +17,12 @@ pub mod clipboard;
 pub mod dialog_window;
 pub mod ime;
 pub mod platform;
+pub mod popup;
 pub mod proxy;
 pub mod render;
 pub mod window;
+#[cfg(not(target_os = "macos"))]
+pub mod winit_popup;
 
 #[cfg(target_os = "linux")]
 pub mod linux;

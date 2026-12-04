@@ -66,6 +66,13 @@ impl WindowHooks for MacOsPlatform {
 	fn clipboard(&self, _window: &Window) -> Box<dyn Clipboard> {
 		Box::new(ArboardClipboard::new())
 	}
+
+	/// Popups are not supported on macOS yet (UIK-214): `None`, so menus are drawn inside the
+	/// window. A real half would make a borderless `NSPanel` (non-activating, at the pop-up menu
+	/// level) for each popup; see `docs/macos.md`. Placeholder, unverified.
+	fn popup_host(&self, _window: &Arc<Window>) -> Option<Box<dyn crate::popup::PopupHost>> {
+		None
+	}
 }
 
 /// Runs `app` on macOS until its window closes. Placeholder: unverified.

@@ -182,6 +182,49 @@ impl PaintCx<'_> {
 		self.interaction
 	}
 
+	/// Whether the shell shows popup surfaces. When it does, a menu paints its panels with
+	/// [`popup`](PaintCx::popup); when it does not, it paints them inside the window.
+	pub fn popups_supported(&self) -> bool {
+		self.window.popups
+	}
+
+	/// Paints one popup. `paint` draws the content in window coordinates (where `spec.preferred()`
+	/// is, or where the widget last saw the popup land) and the shell shows that part of the list
+	/// in a surface of its own.
+	pub fn popup(
+		&mut self,
+		spec: crate::popup::PopupSpec,
+		content: Rect,
+		paint: impl FnOnce(&mut PaintCx<'_>),
+	) {
+		let mut list = DisplayList::new();
+		{
+			let mut inner = PaintCx {
+				list: &mut list,
+				rect: content,
+				theme: self.theme,
+				text: self.text,
+				direction: self.direction,
+				appearance: self.appearance,
+				interaction: self.interaction,
+				window: self.window,
+				state: self.state,
+				id: self.id,
+				scroll: None,
+				clock: self.clock,
+			};
+			paint(&mut inner);
+		}
+		self.clock
+			.popups
+			.borrow_mut()
+			.push(crate::popup::PopupFrame {
+				spec,
+				content,
+				list,
+			});
+	}
+
 	/// The window's own state (focused, maximised).
 	pub fn window(&self) -> WindowState {
 		self.window

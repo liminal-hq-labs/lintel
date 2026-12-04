@@ -21,6 +21,27 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 
 - The shell: `show_system_menu` through winit's Wayland `show_window_menu`, and `WindowAction`s for Size and Move to workspace. The follow-up package refines the header (wordmark), the ribbon and the About dialog.
 
+## 2026-12-04 — Menus as popup surfaces (WP-UIK-POPUPS)
+
+### Done
+
+- A popup seam in core and the widgets (UIK-210): `PopupSpec`, `PopupFrame`, `PaintCx::popup`, `Event::PopupPlaced` and friends; the menu layer takes the popup path when the shell says it can, and the drawn path (every golden, every test that does not ask) is unchanged.
+- Wayland `xdg_popup` with positioner, grab, shadow margin, fractional scale and cursor shape, on the CPU and GPU presenters, nested submenus as chained popups, the window keeping the keyboard focus (UIK-211, UIK-212, a second small winit patch).
+- X11 override-redirect and Windows tool-window popups (UIK-213), a macOS placeholder (UIK-214).
+- Window menu interfaces (UIK-217): `ShowSystemMenu` on Linux, `StartResizing` (Windows), capability queries.
+- Tests: core and shell unit tests, `lintel-test/tests/popups.rs`, `scripts/shell-linux/popups.sh` (headless mutter, both presenters, scale 1 and 1.25). Evidence in `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-POPUPS/`.
+
+### Not verified
+
+- A real GNOME, KDE or wlroots session, Windows, macOS. The Windows and macOS code compiles and was not run. `OWNER-CHECK.md` lists a five-minute check.
+- X11 popups ran only in mutter's Xwayland (CPU and GPU, open, hover, choose, Escape); not on a real X server with another window manager, and with no pointer grab (UIK-213).
+- The window menu's More options on Linux sent `xdg_toplevel.show_window_menu` and the compositor did not object; headless mutter has no shell to draw the menu.
+
+### Next
+
+- Dropdown lists and tooltips on the seam (UIK-215); an X11 pointer grab; per-pixel alpha on Windows.
+- Size and Move to workspace on Linux have no protocol (UIK-217); touch events in core are a follow-up.
+
 ## 2026-12-04 — Window shadows and the Wayland clipboard (WP-UIK-SHADOW-CLIP)
 
 ### Done

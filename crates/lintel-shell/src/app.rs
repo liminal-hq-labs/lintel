@@ -84,6 +84,12 @@ pub trait WindowHooks: 'static {
 	/// The clipboard for the app.
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard>;
 
+	/// The popup surfaces of `window` (UIK-210), or `None` when this platform has none, in which
+	/// case menus are drawn inside the window.
+	fn popup_host(&self, _window: &Arc<Window>) -> Option<Box<dyn crate::popup::PopupHost>> {
+		None
+	}
+
 	/// What the system says about how the app should look, as core takes it. Read when a window
 	/// opens, in the first window's case before it is shown.
 	fn appearance(&self) -> lintel_core::appearance::Appearance {
@@ -157,7 +163,7 @@ impl std::fmt::Display for ShellError {
 
 impl std::error::Error for ShellError {}
 
-fn logging() -> bool {
+pub(crate) fn logging() -> bool {
 	static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 	*ON.get_or_init(|| std::env::var_os("LINTEL_SHELL_LOG").is_some())
 }
@@ -274,6 +280,8 @@ struct Surface {
 	last_title: String,
 	on_close: Option<Box<dyn FnOnce() + Send>>,
 	native: Option<Box<dyn NativeWindow>>,
+	/// The window's popup surfaces, when the platform has them.
+	popups: Option<crate::popup::Popups>,
 }
 
 impl Surface {
@@ -339,6 +347,65 @@ impl Surface {
 				LogicalSize::new(area.width().max(1.0), area.height().max(1.0)),
 			);
 		}
+	}
+
+	/// Keeps the popup surfaces as the frame asks, after the window's own frame is shown.
+	fn sync_popups(&mut self, event_loop: &ActiveEventLoop) {
+		if self.popups.is_none() {
+			return;
+		}
+		let frames = self.host.popup_frames();
+		let look = crate::popup::PopupLook {
+			scale: self.scale,
+			ground: self.host.ground().unwrap_or([0, 0, 0]),
+			gpu: self.presenter.uses_gpu(),
+		};
+		let Some(popups) = self.popups.as_mut() else {
+			return;
+		};
+		let synced = popups.sync(Some(event_loop), &frames, &look);
+		let again = synced.again;
+		self.feed(synced.events);
+		if again {
+			self.window.request_redraw();
+		}
+	}
+
+	/// What the platform heard from the popups, as events for the host.
+	fn popup_input(&mut self, inputs: Vec<crate::popup::PopupInput>) {
+		use crate::popup::PopupInput;
+		for input in inputs {
+			let events = match input {
+				PopupInput::Placed { key, rect } => self
+					.popups
+					.as_mut()
+					.and_then(|popups| popups.placed(key, rect))
+					.into_iter()
+					.collect(),
+				PopupInput::Pointer { key, what, pos } => {
+					vec![Event::PopupPointer { key, what, pos }]
+				}
+				PopupInput::Done { key } => self
+					.popups
+					.as_mut()
+					.map(|popups| popups.done(key))
+					.unwrap_or_default(),
+			};
+			self.feed(events);
+		}
+	}
+
+	/// The window moved, was resized or lost the focus: popups with a grab close.
+	fn disturb_popups(&mut self) {
+		let Some(popups) = self.popups.as_mut() else {
+			return;
+		};
+		if !popups.is_open() {
+			return;
+		}
+		let closed = popups.close_all();
+		self.feed(closed);
+		self.feed([Event::WindowDisturbed]);
 	}
 
 	fn redraw(&mut self) {
@@ -531,7 +598,18 @@ impl<H: WindowHooks> Shell<H> {
 			last_title: config.title.clone(),
 			on_close,
 			native,
+			popups: None,
 		};
+		if child.is_none() && std::env::var("LINTEL_POPUPS").as_deref() != Ok("off") {
+			surface.popups = self
+				.hooks
+				.popup_host(&surface.window)
+				.map(crate::popup::Popups::new);
+			if surface.popups.is_some() {
+				log!("popups: native surfaces");
+				surface.host.set_popups(true);
+			}
+		}
 		let appearance = self.current_appearance();
 		surface.feed([Event::Appearance(appearance)]);
 		surface.window.request_redraw();
@@ -661,6 +739,7 @@ impl<H: WindowHooks> Shell<H> {
 							window: &surface.window,
 							focused: surface.focused,
 							close_requested: false,
+							margin: surface.margin(),
 						};
 						action.apply(&mut controls);
 						if controls.close_requested {
@@ -717,6 +796,7 @@ impl<H: WindowHooks> Shell<H> {
 			},
 			WindowEvent::RedrawRequested => {
 				self.surfaces[index].redraw();
+				self.surfaces[index].sync_popups(event_loop);
 				self.finish(event_loop, index);
 			}
 			WindowEvent::Resized(size) => {
@@ -733,6 +813,7 @@ impl<H: WindowHooks> Shell<H> {
 					surface.maximised = maximised;
 					surface.feed([Event::WindowMaximised(maximised)]);
 				}
+				surface.disturb_popups();
 				surface.window.request_redraw();
 			}
 			WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -742,7 +823,11 @@ impl<H: WindowHooks> Shell<H> {
 			}
 			WindowEvent::Focused(focused) => {
 				let surface = &mut self.surfaces[index];
+				log!("focused: {focused}");
 				surface.focused = focused;
+				if !focused {
+					surface.disturb_popups();
+				}
 				if !blocked {
 					surface.feed([Event::WindowFocused(focused)]);
 				}
@@ -757,6 +842,7 @@ impl<H: WindowHooks> Shell<H> {
 					}
 				}
 			}
+			WindowEvent::Moved(_) => self.surfaces[index].disturb_popups(),
 			WindowEvent::ModifiersChanged(modifiers) => {
 				// The state is the shell's own too (key presses carry it), and core is told even
 				// for a window a modal dialog blocks, so a held Shift is not stale when the
@@ -907,7 +993,32 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 		}
 	}
 
+	fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+		for index in 0..self.surfaces.len() {
+			let inputs = match self.surfaces[index].popups.as_mut() {
+				Some(popups) => popups.host_mut().poll(),
+				None => continue,
+			};
+			if !inputs.is_empty() {
+				self.surfaces[index].popup_input(inputs);
+				self.finish(event_loop, index);
+			}
+		}
+	}
+
 	fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+		// A window a popup host made for itself (X11) is the host's.
+		for index in 0..self.surfaces.len() {
+			let handled = self.surfaces[index]
+				.popups
+				.as_mut()
+				.and_then(|popups| popups.host_mut().window_event(id, &event));
+			if let Some(inputs) = handled {
+				self.surfaces[index].popup_input(inputs);
+				self.finish(event_loop, index);
+				return;
+			}
+		}
 		if let Some(index) = self
 			.surfaces
 			.iter()
@@ -986,6 +1097,8 @@ pub struct WinitControls<'a> {
 	window: &'a Window,
 	focused: bool,
 	close_requested: bool,
+	/// The transparent shadow margin round the frame, which core's window coordinates leave out.
+	margin: f64,
 }
 
 impl WindowControls for WinitControls<'_> {
@@ -1020,6 +1133,20 @@ impl WindowControls for WinitControls<'_> {
 	fn is_focused(&self) -> bool {
 		self.focused
 	}
+
+	/// The compositor's own window menu at `at` (the window's coordinates, inside the shadow
+	/// margin): winit's `show_window_menu`, which is `xdg_toplevel.show_window_menu` on Wayland and
+	/// the `_GTK_SHOW_WINDOW_MENU` request on X11. It needs the pointer press that opened it, so it
+	/// is the right-click or the button's click that asks for it; whether the compositor shows
+	/// anything is its own affair (GNOME and KDE do).
+	fn show_system_menu(&mut self, at: Point) {
+		self.window
+			.show_window_menu(LogicalPosition::new(at.x + self.margin, at.y + self.margin));
+	}
+
+	fn supports_system_menu(&self) -> bool {
+		true
+	}
 }
 
 /// Applies a [`WindowAction`] to a window outside the loop, for tools and tests.
@@ -1028,6 +1155,7 @@ pub fn apply_action(window: &Window, action: WindowAction) {
 		window,
 		focused: true,
 		close_requested: false,
+		margin: 0.0,
 	};
 	action.apply(&mut controls);
 }
