@@ -26,6 +26,11 @@
 //! Wayland path cannot answer: no input yet, or no keyboard focus. `LINTEL_CLIPBOARD=x11` or
 //! `wayland` forces one path.
 
+use std::io;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use winit::window::Window;
 
@@ -50,12 +55,17 @@ pub fn choose_path(override_value: Option<&str>, on_wayland: bool) -> Path {
 	}
 }
 
+/// How long a paste waits for the source to write its bytes. smithay-clipboard's `load` blocks until
+/// the pipe closes, and a source that never writes would otherwise freeze the window, so the read
+/// runs on its own thread and the event loop gives up after this long.
+const LOAD_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// What smithay-clipboard says when the data device has no offer (see the module notes).
 const EMPTY: &str = "selection is empty";
 
 /// Whether a failed Wayland read is the "no offer" answer, as opposed to a refusal (no input yet,
 /// no keyboard focus) that the X path may answer.
-fn is_no_offer(error: &std::io::Error) -> bool {
+fn is_no_offer(error: &io::Error) -> bool {
 	error.to_string() == EMPTY
 }
 
@@ -65,7 +75,10 @@ pub struct LinuxClipboard {
 	/// Made when first needed, so a Wayland window that never falls back never connects to X.
 	arboard: Option<ArboardClipboard>,
 	has_x_display: bool,
-	wayland: Option<smithay_clipboard::Clipboard>,
+	wayland: Option<Arc<Mutex<smithay_clipboard::Clipboard>>>,
+	/// A read that outlived [`LOAD_TIMEOUT`] and is still blocked in its thread: the Wayland path is
+	/// stuck (a source that never writes), so the shell goes to the X path until the read ends.
+	pending: Option<Receiver<io::Result<String>>>,
 	/// What this window last stored, for the read a compositor never answers (its own selection).
 	stored: Option<String>,
 }
@@ -82,7 +95,9 @@ impl LinuxClipboard {
 			wayland_display.is_some(),
 		);
 		let wayland = match (path, wayland_display) {
-			(Path::Wayland, Some(display)) => Some(wayland_clipboard(display.as_ptr())),
+			(Path::Wayland, Some(display)) => {
+				Some(Arc::new(Mutex::new(wayland_clipboard(display.as_ptr()))))
+			}
 			_ => None,
 		};
 		if std::env::var_os("LINTEL_SHELL_LOG").is_some() {
@@ -93,6 +108,7 @@ impl LinuxClipboard {
 			arboard: None,
 			has_x_display: std::env::var_os("DISPLAY").is_some_and(|value| !value.is_empty()),
 			wayland,
+			pending: None,
 			stored: None,
 		}
 	}
@@ -120,37 +136,81 @@ fn log_wayland(what: &str, detail: &str) {
 	}
 }
 
+impl LinuxClipboard {
+	/// Whether a timed-out read is still holding the Wayland clipboard; clears it once it ends.
+	fn stuck(&mut self) -> bool {
+		let Some(pending) = &self.pending else {
+			return false;
+		};
+		match pending.try_recv() {
+			Err(mpsc::TryRecvError::Empty) => true,
+			_ => {
+				self.pending = None;
+				false
+			}
+		}
+	}
+
+	/// Reads the Wayland clipboard on a thread, waiting at most [`LOAD_TIMEOUT`].
+	fn load_wayland(&mut self) -> Option<io::Result<String>> {
+		let wayland = Arc::clone(self.wayland.as_ref()?);
+		let (sender, receiver) = mpsc::channel();
+		std::thread::spawn(move || {
+			let loaded = match wayland.lock() {
+				Ok(clipboard) => clipboard.load(),
+				Err(_) => Err(io::Error::other("the clipboard lock is poisoned")),
+			};
+			let _ = sender.send(loaded);
+		});
+		match receiver.recv_timeout(LOAD_TIMEOUT) {
+			Ok(loaded) => Some(loaded),
+			Err(RecvTimeoutError::Timeout) => {
+				log_wayland("load", "timed out, the source did not write");
+				self.pending = Some(receiver);
+				None
+			}
+			Err(RecvTimeoutError::Disconnected) => None,
+		}
+	}
+}
+
 impl Clipboard for LinuxClipboard {
 	fn get_text(&mut self) -> Option<String> {
-		let Some(wayland) = &self.wayland else {
+		if self.wayland.is_none() {
 			return self.x11().get_text();
-		};
-		let loaded = wayland.load();
+		}
+		if self.stuck() {
+			return self.has_x_display.then(|| self.x11().get_text()).flatten();
+		}
+		let loaded = self.load_wayland();
 		log_wayland("load", &format!("{loaded:?}"));
 		match loaded {
-			Ok(text) => {
+			Some(Ok(text)) => {
 				// Another client owns the selection now, so what this window stored is gone.
 				self.stored = None;
 				Some(text)
 			}
-			Err(error) if is_no_offer(&error) => self.stored.clone(),
-			Err(_) if self.has_x_display => {
+			Some(Err(error)) if is_no_offer(&error) => self.stored.clone(),
+			Some(Err(_)) if self.has_x_display => {
 				log_wayland("load", "falling back to X11");
 				self.x11().get_text()
 			}
-			Err(_) => None,
+			_ => None,
 		}
 	}
 
 	fn set_text(&mut self, text: &str) {
-		match &self.wayland {
-			Some(wayland) => {
-				log_wayland("store", &format!("{text:?}"));
-				wayland.store(text.to_string());
-				self.stored = Some(text.to_string());
+		if self.wayland.is_none() || self.stuck() {
+			if self.wayland.is_none() || self.has_x_display {
+				self.x11().set_text(text);
 			}
-			None => self.x11().set_text(text),
+			return;
 		}
+		log_wayland("store", &format!("{text:?}"));
+		if let Some(Ok(clipboard)) = self.wayland.as_ref().map(|wayland| wayland.lock()) {
+			clipboard.store(text.to_string());
+		}
+		self.stored = Some(text.to_string());
 	}
 }
 
