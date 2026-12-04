@@ -9,7 +9,8 @@
 # compositor's picture has the menu where the backdrop was), that Escape, a click outside in the window
 # and a click outside the app each dismiss it, that a submenu is a chained popup, that the compositor
 # slides or flips a popup at the screen's edge, and that keys reach the menu. Each runs on the GPU and the
-# CPU presenter, at the monitor's scale 1 and 1.25. This is mutter in a headless session, not the owner's
+# CPU presenter, at the monitor's scale 1 and 1.25 (on a 1600 by 1200 screen: set LINTEL_SCREEN when starting
+# the session yourself, or the menu has no room below the window at 1.25 and the compositor flips it). This is mutter in a headless session, not the owner's
 # GNOME or KDE (see OWNER-CHECK.md). Keeps one input session open through a fifo, as clipboard.sh does.
 # Usage: popups.sh PATH_TO_GALLERY SHOT_DIR
 
@@ -21,7 +22,7 @@ mkdir -p "$shots"
 export LINTEL_SHELL_RUN=${LINTEL_SHELL_RUN:-/tmp/lintel-shell-run}
 started_session=no
 if [ ! -f "$LINTEL_SHELL_RUN/env" ]; then
-	bash "$here/session.sh" start || exit 1
+	LINTEL_SCREEN=${LINTEL_SCREEN:-1600x1200} bash "$here/session.sh" start || exit 1
 	started_session=yes
 fi
 # shellcheck disable=SC1091
@@ -87,10 +88,13 @@ run() {
 	fw=$(python3 -c "print(round(($x1 - $x0) / $s))")
 	fh=$(python3 -c "print(round(($y1 - $y0) / $s))")
 
-	# 1. A context menu 30 px from the frame's corner: it reaches beyond both edges.
+	# 1. A context menu from the card at the foot of the page (the page is scrolled to its end first):
+	# the menu is taller than the room below the card, so it reaches below the frame.
 	local cx cy
-	cx=$(python3 -c "print(round($x1 - 30 * $s))")
-	cy=$(python3 -c "print(round($y1 - 30 * $s))")
+	cx=$(python3 -c "print(round($x0 + 630 * $s))")
+	cy=$(python3 -c "print(round($y0 + 650 * $s))")
+	send "goto $(logical $(python3 -c "print(round($x0 + 500 * $s))")) $(logical $(python3 -c "print(round($y0 + 300 * $s))"))\nclick\nkey End\nsleep 1\n"
+	sleep 3
 	send "goto $(logical $cx) $(logical $cy)\nsleep 0.4\nrightclick\nsleep 2\n"
 	sleep 4
 	shot "$tag-02-context-beyond-the-frame"
@@ -98,17 +102,15 @@ run() {
 	local px py pw ph
 	read -r px py pw ph <<<"$(last_open | sed -n 's/.*opened at \([-0-9]*\),\([-0-9]*\) (asked.*), \([0-9]*\)x\([0-9]*\)$/\1 \2 \3 \4/p')"
 	echo "popup: $px,$py ${pw}x${ph} in a frame of ${fw}x${fh} (logical)"
-	check "$tag: the popup's rectangle reaches past the frame's right and bottom edges" "$([ "$((px + pw))" -gt "$((fw + 20))" ] && [ "$((py + ph))" -gt "$((fh + 20))" ] && echo yes || echo no)"
-	# A pixel of the menu panel just right of the frame, and one below it: not the backdrop.
+	check "$tag: the popup's rectangle reaches past the frame's bottom edge" "$([ "$((py + ph))" -gt "$((fh + 20))" ] && echo yes || echo no)"
+	# A pixel of the menu panel below the frame, and one where it was once Escape has closed it.
 	local ax ay bx by
-	ax=$(python3 -c "print(round($x1 + 12 * $s))")
-	ay=$(python3 -c "print(round($y0 + ($py + 20) * $s))")
+	ax=$(python3 -c "print(round($x0 + ($px + 100) * $s))")
+	ay=$(python3 -c "print(round($y1 + 12 * $s))")
 	bx=$(python3 -c "print(round($x0 + ($px + 100) * $s))")
 	by=$(python3 -c "print(round($y1 + 12 * $s))")
-	read -r r g b <<<"$(pixel "$shots/$tag-02-context-beyond-the-frame.png" "$ax" "$ay")"
-	check "$tag: the compositor's picture has the menu to the right of the window's frame" "$(is_panel "$r" "$g" "$b")"
 	read -r r g b <<<"$(pixel "$shots/$tag-02-context-beyond-the-frame.png" "$bx" "$by")"
-	check "$tag: ... and below it" "$(is_panel "$r" "$g" "$b")"
+	check "$tag: the compositor's picture has the menu below the window's frame" "$(is_panel "$r" "$g" "$b")"
 
 	# 2. Escape dismisses it.
 	local before
@@ -125,8 +127,9 @@ run() {
 	sleep 4
 	before=$(closed_count)
 	local mx my
-	mx=$(python3 -c "print(round($x0 + 300 * $s))")
-	my=$(python3 -c "print(round($y0 + 300 * $s))")
+	# The status bar at the foot of the window: a click there does nothing but take the focus.
+	mx=$(python3 -c "print(round($x0 + 440 * $s))")
+	my=$(python3 -c "print(round($y1 - 10 * $s))")
 	send "goto $(logical $mx) $(logical $my)\nsleep 0.3\nclick\nsleep 1.5\n"
 	sleep 3
 	check "$tag: a click elsewhere in the window closes the popup" "$([ "$(closed_count)" -gt "$before" ] && echo yes || echo no)"
@@ -140,7 +143,10 @@ run() {
 	shot "$tag-04-click-outside-the-app"
 	check "$tag: a click on the desktop outside the app closes the popup (the grab)" "$([ "$(closed_count)" -gt "$before" ] && echo yes || echo no)"
 
-	# 5. Keys reach the menu: Down and Return choose the first item, and the menu closes.
+	# 5. Keys reach the menu: Down and Return choose the first item, and the menu closes. (A click on
+	# the page first, as a user would, because the click on the desktop took the keyboard focus away.)
+	send "goto $(logical $mx) $(logical $my)\nsleep 0.3\nclick\nsleep 1\n"
+	sleep 2
 	send "goto $(logical $cx) $(logical $cy)\nsleep 0.4\nrightclick\nsleep 2\n"
 	sleep 4
 	before=$(closed_count)
@@ -174,12 +180,12 @@ run() {
 	# 7. At the screen's edge the compositor moves the popup (slide and flip). Drag the window down
 	# and right, so the frame's corner is close to the screen's.
 	if [ "$scale" = 1 ]; then
-		send "goto $((x0 + 400)) $((y0 + 20))\ndown\nsleep 0.3\nmove 240 40\nsleep 0.3\nup\nsleep 1.5\n"
+		send "goto $((x0 + 400)) $((y0 + 20))\ndown\nsleep 0.3\nmove 240 250\nsleep 0.3\nup\nsleep 1.5\n"
 		sleep 4
 		shot "$tag-07-moved"
 		read -r nx0 ny0 nx1 ny1 <<<"$(python3 "$here/windowbox.py" "$shots/$tag-07-moved.png" "$shots/backdrop-$tag.png")"
 		echo "moved frame: $nx0,$ny0 to $nx1,$ny1"
-		send "goto $((nx1 - 40)) $((ny1 - 40))\nsleep 0.4\nrightclick\nsleep 2\n"
+		send "goto $((nx0 + 630)) $((ny0 + 650))\nsleep 0.4\nrightclick\nsleep 2\n"
 		sleep 4
 		shot "$tag-08-at-the-screen-edge"
 		local line

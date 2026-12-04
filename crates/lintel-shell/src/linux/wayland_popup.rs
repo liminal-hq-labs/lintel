@@ -41,10 +41,7 @@ use std::time::{Duration, Instant};
 use lintel_core::geometry::{Point, Rect};
 use lintel_core::popup::{Hook, PopupFrame, PopupKey, PopupKind, PopupPointer, PopupSpec};
 use lintel_render::{Backend, CpuBackend};
-use raw_window_handle::{
-	DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
-	RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle, WindowHandle,
-};
+use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use wayland_backend::client::{Backend as WlBackend, ObjectId};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
@@ -133,15 +130,36 @@ struct Popup {
 	logical: (u32, u32),
 }
 
-// A popup has one of these, and there are never more than a few popups.
-#[allow(clippy::large_enum_variant)]
-enum Paint {
-	Cpu {
-		backend: CpuBackend,
-		buffers: Vec<ShmBuffer>,
-	},
+/// What draws a popup: the CPU backend, or a GPU backend that rasterises it (taken from a pool of
+/// them, and put back when the popup closes). Either way the frame goes out in an ARGB `wl_shm`
+/// buffer: a GPU swap chain over the popup's `wl_surface` made mutter 51 crash after a few
+/// menus (see `docs/popups.md`).
+struct Paint {
+	cpu: Option<CpuBackend>,
 	#[cfg(feature = "gpu")]
-	Gpu(lintel_render::gpu::GpuBackend),
+	gpu: Option<lintel_render::gpu::GpuBackend>,
+	buffers: Vec<ShmBuffer>,
+}
+
+impl Paint {
+	fn backend(&mut self) -> &mut dyn Backend {
+		#[cfg(feature = "gpu")]
+		if let Some(gpu) = self.gpu.as_mut() {
+			return gpu;
+		}
+		self.cpu.get_or_insert_with(CpuBackend::fast)
+	}
+
+	fn on_gpu(&self) -> bool {
+		#[cfg(feature = "gpu")]
+		{
+			self.gpu.is_some()
+		}
+		#[cfg(not(feature = "gpu"))]
+		{
+			false
+		}
+	}
 }
 
 /// The popups of one window.
@@ -156,8 +174,6 @@ pub struct WaylandPopups {
 	viewporter: wp_viewporter::WpViewporter,
 	seat: wl_seat::WlSeat,
 	parent: xdg_surface::XdgSurface,
-	#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
-	display: NonNull<c_void>,
 	popups: Vec<Popup>,
 	composer: PopupComposer,
 	/// GPU backends of popups that have closed, kept so the next one starts at once.
@@ -219,7 +235,6 @@ impl WaylandPopups {
 			viewporter,
 			seat,
 			parent,
-			display: display.display,
 			popups: Vec::new(),
 			composer: PopupComposer::default(),
 			#[cfg(feature = "gpu")]
@@ -231,7 +246,14 @@ impl WaylandPopups {
 		self.popups.iter().position(|popup| popup.data.key == key)
 	}
 
-	fn paint_for(&mut self, surface: &wl_surface::WlSurface, look: &PopupLook) -> Paint {
+	fn paint_for(&mut self, look: &PopupLook) -> Paint {
+		#[cfg_attr(not(feature = "gpu"), allow(unused_mut))]
+		let mut paint = Paint {
+			cpu: None,
+			#[cfg(feature = "gpu")]
+			gpu: None,
+			buffers: Vec::new(),
+		};
 		#[cfg(feature = "gpu")]
 		if look.gpu {
 			let started = match self.gpu_pool.pop() {
@@ -239,21 +261,7 @@ impl WaylandPopups {
 				None => lintel_render::gpu::GpuBackend::new(lintel_render::gpu::AdapterPolicy::Any),
 			};
 			match started {
-				Ok(mut gpu) => {
-					let handle = Arc::new(RawSurface {
-						display: self.display,
-						surface: NonNull::new(surface.id().as_ptr().cast())
-							.expect("a live surface has a pointer"),
-					});
-					match gpu.attach_window(handle, 1, 1) {
-						Ok(()) => return Paint::Gpu(gpu),
-						Err(error) => {
-							if crate::app::logging() {
-								eprintln!("shell: popup GPU surface: {error}; drawing on the CPU");
-							}
-						}
-					}
-				}
+				Ok(gpu) => paint.gpu = Some(gpu),
 				Err(error) => {
 					if crate::app::logging() {
 						eprintln!("shell: popup GPU backend: {error}; drawing on the CPU");
@@ -262,19 +270,20 @@ impl WaylandPopups {
 			}
 		}
 		#[cfg(not(feature = "gpu"))]
-		let _ = (surface, look);
-		Paint::Cpu {
-			backend: CpuBackend::fast(),
-			buffers: Vec::new(),
-		}
+		let _ = look;
+		paint
 	}
 
 	fn destroy(&mut self, index: usize) {
 		let mut popup = self.popups.remove(index);
+		// Unmap first (a null buffer) and wait for the compositor to have it, so it lets go of the
+		// buffers and the keyboard focus it holds for the surface before anything is destroyed.
+		// mutter 51 crashes on a freed buffer otherwise (seen with the GPU swap chain).
+		popup.surface.attach(None, 0, 0);
+		popup.surface.commit();
+		let _ = self.queue.roundtrip(&mut self.state);
 		#[cfg(feature = "gpu")]
-		if let Some(Paint::Gpu(mut gpu)) = popup.paint.take() {
-			// The surface goes before the `wl_surface` it was made over.
-			gpu.detach_window();
+		if let Some(gpu) = popup.paint.take().and_then(|paint| paint.gpu) {
 			self.gpu_pool.push(gpu);
 		}
 		popup.paint = None;
@@ -417,7 +426,10 @@ impl PopupHost for WaylandPopups {
 		if crate::app::logging() {
 			eprintln!("shell: popup grab serial {}", self.state.serial);
 		}
-		if spec.kind != PopupKind::Tooltip && self.state.serial != 0 {
+		if spec.kind != PopupKind::Tooltip
+			&& self.state.serial != 0
+			&& std::env::var("LINTEL_POPUP_GRAB").as_deref() != Ok("off")
+		{
 			popup.grab(&self.seat, self.state.serial);
 		}
 		self.state.surfaces.insert(surface.id(), Arc::clone(&data));
@@ -488,15 +500,13 @@ impl PopupHost for WaylandPopups {
 			logical: (width, height),
 		};
 		let started = Instant::now();
-		popup.paint = Some(self.paint_for(&popup.surface, look));
+		popup.paint = Some(self.paint_for(look));
 		if crate::app::logging() {
-			#[cfg(feature = "gpu")]
-			let drawn_on = match popup.paint {
-				Some(Paint::Gpu(_)) => "the GPU",
-				_ => "the CPU",
+			let drawn_on = if popup.paint.as_ref().is_some_and(Paint::on_gpu) {
+				"the GPU"
+			} else {
+				"the CPU"
 			};
-			#[cfg(not(feature = "gpu"))]
-			let drawn_on = "the CPU";
 			eprintln!(
 				"shell: popup {} draws on {drawn_on} (ready in {} ms)",
 				spec.key.slot,
@@ -516,77 +526,59 @@ impl PopupHost for WaylandPopups {
 		let Some(paint) = popup.paint.as_mut() else {
 			return Err("the popup has nothing to draw with".into());
 		};
-		match paint {
-			#[cfg(feature = "gpu")]
-			Paint::Gpu(gpu) => {
-				gpu.render(&self.composer.scratch, target)
-					.map_err(|error| error.to_string())?;
-				let mut shown = false;
-				for _ in 0..3 {
-					if gpu.present().map_err(|error| error.to_string())? {
-						shown = true;
-						break;
-					}
-				}
-				if !shown {
-					return Ok(false);
-				}
-			}
-			Paint::Cpu { backend, buffers } => {
-				backend
-					.render(&self.composer.scratch, target)
-					.map_err(|error| error.to_string())?;
-				let drawn = backend.read_frame().map_err(|error| error.to_string())?;
-				let (w, h) = (drawn.width as i32, drawn.height as i32);
-				if let Some(dir) = std::env::var_os("LINTEL_POPUP_DUMP") {
-					// A debugging aid: the popup's premultiplied pixels, `w` by `h` RGBA.
-					let bytes = drawn.rgba.clone();
-					let path = std::path::Path::new(&dir)
-						.join(format!("popup-{}-{w}x{h}.rgba", frame.spec.key.slot));
-					let _ = std::fs::write(path, bytes);
-				}
-				let _ = self.queue.dispatch_pending(&mut self.state);
-				buffers.retain(|buffer| {
-					!(buffer.released.load(Ordering::SeqCst)
-						&& (buffer.width, buffer.height) != (w, h))
-				});
-				let slot = match buffers
-					.iter()
-					.position(|buffer| buffer.released.load(Ordering::SeqCst))
-				{
-					Some(slot) => slot,
-					None if buffers.len() < 4 => {
-						buffers.push(
-							ShmBuffer::new(&self.shm, &self.qh, w, h)
-								.ok_or("cannot make a shared-memory buffer")?,
-						);
-						buffers.len() - 1
-					}
-					None => return Err("the compositor holds every buffer".into()),
-				};
-				let buffer = &mut buffers[slot];
-				for (out, pixel) in buffer
-					.pixels()
-					.as_chunks_mut::<4>()
-					.0
-					.iter_mut()
-					.zip(drawn.rgba.as_chunks::<4>().0)
-				{
-					*out = [pixel[2], pixel[1], pixel[0], pixel[3]];
-				}
-				buffer.released.store(false, Ordering::SeqCst);
-				let (cw, ch) = (
-					popup.data.size.0.ceil().max(1.0) as i32,
-					popup.data.size.1.ceil().max(1.0) as i32,
-				);
-				popup
-					.xdg_surface
-					.set_window_geometry(MARGIN as i32, MARGIN as i32, cw, ch);
-				popup.surface.attach(Some(&buffer.buffer), 0, 0);
-				popup.surface.damage_buffer(0, 0, w, h);
-				popup.surface.commit();
-			}
+		let backend = paint.backend();
+		backend
+			.render(&self.composer.scratch, target)
+			.map_err(|error| error.to_string())?;
+		let drawn = backend.read_frame().map_err(|error| error.to_string())?;
+		let (w, h) = (drawn.width as i32, drawn.height as i32);
+		if let Some(dir) = std::env::var_os("LINTEL_POPUP_DUMP") {
+			// A debugging aid: the popup's premultiplied pixels, `w` by `h` RGBA.
+			let path = std::path::Path::new(&dir)
+				.join(format!("popup-{}-{w}x{h}.rgba", frame.spec.key.slot));
+			let _ = std::fs::write(path, &drawn.rgba);
 		}
+		let _ = self.queue.dispatch_pending(&mut self.state);
+		let buffers = &mut paint.buffers;
+		buffers.retain(|buffer| {
+			!(buffer.released.load(Ordering::SeqCst) && (buffer.width, buffer.height) != (w, h))
+		});
+		let slot = match buffers
+			.iter()
+			.position(|buffer| buffer.released.load(Ordering::SeqCst))
+		{
+			Some(slot) => slot,
+			None if buffers.len() < 4 => {
+				buffers.push(
+					ShmBuffer::new(&self.shm, &self.qh, w, h)
+						.ok_or("cannot make a shared-memory buffer")?,
+				);
+				buffers.len() - 1
+			}
+			None => return Err("the compositor holds every buffer".into()),
+		};
+		let buffer = &mut buffers[slot];
+		for (out, pixel) in buffer
+			.pixels()
+			.as_chunks_mut::<4>()
+			.0
+			.iter_mut()
+			.zip(drawn.rgba.as_chunks::<4>().0)
+		{
+			*out = [pixel[2], pixel[1], pixel[0], pixel[3]];
+		}
+		buffer.released.store(false, Ordering::SeqCst);
+		// The window geometry is set with each buffer: mutter takes it from the first buffer commit.
+		let (cw, ch) = (
+			popup.data.size.0.ceil().max(1.0) as i32,
+			popup.data.size.1.ceil().max(1.0) as i32,
+		);
+		popup
+			.xdg_surface
+			.set_window_geometry(MARGIN as i32, MARGIN as i32, cw, ch);
+		popup.surface.attach(Some(&buffer.buffer), 0, 0);
+		popup.surface.damage_buffer(0, 0, w, h);
+		popup.surface.commit();
 		let _ = popup.logical;
 		let _ = self.connection.flush();
 		Ok(true)
@@ -638,35 +630,6 @@ impl Drop for WaylandPopups {
 		}
 		#[cfg(feature = "gpu")]
 		self.gpu_pool.clear();
-	}
-}
-
-/// A `wl_surface` as a window for wgpu.
-#[cfg_attr(not(feature = "gpu"), allow(dead_code))]
-struct RawSurface {
-	display: NonNull<c_void>,
-	surface: NonNull<c_void>,
-}
-
-// SAFETY: the pointers name Wayland objects that are valid while the popup lives, and wgpu only
-// reads them to make a surface.
-unsafe impl Send for RawSurface {}
-// SAFETY: as above.
-unsafe impl Sync for RawSurface {}
-
-impl HasWindowHandle for RawSurface {
-	fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
-		let raw = RawWindowHandle::Wayland(WaylandWindowHandle::new(self.surface));
-		// SAFETY: the surface outlives the handle (see `Popup`: the GPU backend lets go of it first).
-		Ok(unsafe { WindowHandle::borrow_raw(raw) })
-	}
-}
-
-impl HasDisplayHandle for RawSurface {
-	fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
-		let raw = RawDisplayHandle::Wayland(WaylandDisplayHandle::new(self.display));
-		// SAFETY: the display outlives the popups, which the window keeps alive.
-		Ok(unsafe { DisplayHandle::borrow_raw(raw) })
 	}
 }
 
