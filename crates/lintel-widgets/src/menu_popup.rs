@@ -30,7 +30,9 @@ use lintel_scene::Shape;
 use lintel_text::{Face, FontOptions, ShapedText, TextSystem};
 use lintel_tokens::Theme;
 
-use crate::menu_model::{ItemKind, MenuEntry, Menus, Mnemonic, Session, Source};
+use crate::menu_model::{
+	AppMark, ItemKind, MenuEntry, MenuHeader, Menus, Mnemonic, Session, Source,
+};
 
 /// The width of a hairline, in logical pixels.
 const HAIRLINE: f64 = 1.0;
@@ -110,6 +112,57 @@ impl Metrics {
 	}
 }
 
+/// The side of the app mark in the app menu's header, in logical pixels.
+const MARK_SIDE: f64 = 24.0;
+
+/// The master's grid: `assets/icon.svg` is drawn on 32 units.
+const MARK_GRID: f64 = 32.0;
+
+impl Metrics {
+	/// The style of a heading over a group of items: a little smaller, semibold.
+	fn heading_style(&self) -> TextStyle {
+		TextStyle {
+			size: self.style.size * 0.86,
+			weight: 600,
+			line_height: self.style.line_height * 0.86,
+			..self.style
+		}
+	}
+
+	/// The style of the app's name in the header: a little larger, semibold.
+	fn header_style(&self, mark: AppMark) -> TextStyle {
+		let (grow, family) = match mark {
+			AppMark::Icon(_) => (1.08, self.style.family),
+			AppMark::Wordmark => (1.5, TextFamily::Heading),
+		};
+		TextStyle {
+			size: self.style.size * grow,
+			weight: 600,
+			line_height: self.style.line_height * grow,
+			family,
+			..self.style
+		}
+	}
+
+	fn heading_height(&self) -> f64 {
+		self.heading_style().line_height as f64 + self.pad_y * 2.0 + self.pad_y
+	}
+
+	fn header_height(&self) -> f64 {
+		MARK_SIDE + self.pad_y * 3.0
+	}
+
+	/// How tall the row for `entry` is.
+	fn height_of<Msg>(&self, entry: &MenuEntry<Msg>) -> f64 {
+		match entry {
+			MenuEntry::Separator => self.separator,
+			MenuEntry::Heading(_) => self.heading_height(),
+			MenuEntry::Header(_) => self.header_height(),
+			_ => self.row,
+		}
+	}
+}
+
 /// One row of a panel: the box and the entry it shows.
 #[derive(Clone, Debug)]
 pub(crate) struct Row {
@@ -160,6 +213,21 @@ fn measure_panel<Msg>(
 	for entry in entries {
 		match entry {
 			MenuEntry::Separator => height += metrics.separator,
+			MenuEntry::Heading(text) => {
+				height += metrics.height_of(entry);
+				let style = metrics.heading_style();
+				label_width = label_width.max(text_width(&text.resolve(), &style));
+			}
+			MenuEntry::Header(header) => {
+				height += metrics.height_of(entry);
+				let style = metrics.header_style(header.mark);
+				let name = text_width(&header.name.resolve(), &style);
+				let mark = match header.mark {
+					AppMark::Icon(_) => MARK_SIDE + metrics.pad_y * 2.0,
+					AppMark::Wordmark => 0.0,
+				};
+				label_width = label_width.max(mark + name);
+			}
 			_ => {
 				height += metrics.row;
 				if let Some(label) = label_of(entry) {
@@ -197,11 +265,7 @@ fn place_rows<Msg>(panel: &mut Panel, entries: &[MenuEntry<Msg>], metrics: &Metr
 	let mut y = panel.rect.y0 + metrics.pad_y;
 	panel.rows.clear();
 	for (index, entry) in entries.iter().enumerate() {
-		let height = if matches!(entry, MenuEntry::Separator) {
-			metrics.separator
-		} else {
-			metrics.row
-		};
+		let height = metrics.height_of(entry);
 		panel.rows.push(Row {
 			rect: Rect::new(
 				panel.rect.x0 + metrics.pad_y,
@@ -411,6 +475,25 @@ fn paint_panel<Msg: Clone + 'static>(
 				line.line_to((row.rect.x1 - metrics.pad_x / 2.0, y));
 				cx.stroke(line, HAIRLINE, cx.theme().border.default);
 			}
+			MenuEntry::Heading(text) => {
+				let style = metrics.heading_style();
+				let area = from_start(
+					row.rect,
+					metrics.pad_x,
+					(row.rect.width() - metrics.pad_x * 2.0).max(0.0),
+					cx.is_rtl(),
+				);
+				// Sat low in its row, so it reads as belonging to the items beneath it.
+				let area = Rect::new(area.x0, area.y0 + metrics.pad_y * 2.0, area.x1, area.y1);
+				cx.draw_text(
+					&text.resolve(),
+					&style,
+					area,
+					cx.theme().text.muted,
+					TextAlign::Start,
+				);
+			}
+			MenuEntry::Header(header) => paint_header(cx, header, row, metrics),
 			_ => paint_row(
 				cx,
 				entry,
@@ -422,6 +505,40 @@ fn paint_panel<Msg: Clone + 'static>(
 			),
 		}
 	}
+}
+
+/// The app's mark and name at the head of the app menu. The mark is the one place a wordmark
+/// would replace the text: see [`AppMark::Wordmark`].
+fn paint_header(cx: &mut PaintCx<'_>, header: &MenuHeader, row: &Row, metrics: &Metrics) {
+	let rtl = cx.is_rtl();
+	let style = metrics.header_style(header.mark);
+	let mut offset = metrics.pad_x;
+	if let AppMark::Icon(master) = header.mark {
+		let slot = from_start(row.rect, offset, MARK_SIDE, rtl);
+		let top = (row.rect.y0 + row.rect.y1) / 2.0 - MARK_SIDE / 2.0;
+		let mut path = crate::window_buttons::parse_master(master);
+		let scale = MARK_SIDE / MARK_GRID;
+		path.apply_affine(
+			peniko::kurbo::Affine::translate((slot.x0, top)) * peniko::kurbo::Affine::scale(scale),
+		);
+		let accent = cx.theme().chrome.accent;
+		cx.fill(Shape::Path(path), accent);
+		offset += MARK_SIDE + metrics.pad_y * 2.0;
+	}
+	let area = from_start(
+		row.rect,
+		offset,
+		(row.rect.width() - offset - metrics.pad_x).max(0.0),
+		rtl,
+	);
+	let colour = cx.theme().text.primary;
+	cx.draw_text(
+		&header.name.resolve(),
+		&style,
+		area,
+		colour,
+		TextAlign::Start,
+	);
 }
 
 fn paint_row<Msg>(
@@ -737,7 +854,12 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuLayer<Msg> {
 			let entries = self.menus.entries_at(session, panel.level);
 			let count = entries
 				.iter()
-				.filter(|entry| !matches!(entry, MenuEntry::Separator))
+				.filter(|entry| {
+					!matches!(
+						entry,
+						MenuEntry::Separator | MenuEntry::Heading(_) | MenuEntry::Header(_)
+					)
+				})
 				.count();
 			let mut position = 0;
 			for row in &panel.rows {
@@ -749,8 +871,10 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuLayer<Msg> {
 				};
 				position += 1;
 				let mut node = node;
-				node.set_position_in_set(position);
-				node.set_size_of_set(count);
+				if !matches!(entry, MenuEntry::Heading(_) | MenuEntry::Header(_)) {
+					node.set_position_in_set(position);
+					node.set_size_of_set(count);
+				}
 				let part = cx.id().part(1 + (panel.level * 1000 + row.entry) as u64);
 				if session.highlight.get(panel.level).copied().flatten() == Some(row.entry)
 					&& panel.level == session.level()
@@ -790,9 +914,31 @@ impl<Msg: Clone + 'static> MenuLayer<Msg> {
 		}
 	}
 
+	/// A heading's node: a name and where it is, and no action.
+	fn static_node(&self, mut node: Node, row: &Row, cx: &AccessCx<'_>) -> Node {
+		let scale = cx.scale();
+		node.set_bounds(accesskit::Rect {
+			x0: row.rect.x0 * scale,
+			y0: row.rect.y0 * scale,
+			x1: row.rect.x1 * scale,
+			y1: row.rect.y1 * scale,
+		});
+		node
+	}
+
 	fn entry_node(&self, entry: &MenuEntry<Msg>, row: &Row, cx: &AccessCx<'_>) -> Option<Node> {
 		let mut node = match entry {
 			MenuEntry::Separator => return None,
+			MenuEntry::Heading(text) => {
+				let mut node = Node::new(Role::Heading);
+				node.set_label(plain(text));
+				return Some(self.static_node(node, row, cx));
+			}
+			MenuEntry::Header(header) => {
+				let mut node = Node::new(Role::Heading);
+				node.set_label(plain(&header.name));
+				return Some(self.static_node(node, row, cx));
+			}
 			MenuEntry::Item(item) => {
 				let role = match item.kind {
 					ItemKind::Action => Role::MenuItem,

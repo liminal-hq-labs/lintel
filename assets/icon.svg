@@ -1,0 +1,11 @@
+<!--
+  The Lintel icon: a lintel, the beam that spans a doorway, resting on two posts. On a 32 px grid.
+  The master of the mark the app menu's header draws; rasters are rendered down from it by script.
+
+  (c) Copyright 2026 Liminal HQ, Scott Morris
+  SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="currentColor">
+	<path d="M3 5H29V11H3Z"/>
+	<path d="M6 13H11V28H6ZM21 13H26V28H21Z"/>
+</svg>

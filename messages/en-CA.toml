@@ -139,6 +139,12 @@
 # translator: Menu item that lets the person drag the window to a new place.
 "window.move" = "Move"
 
+# translator: Menu item of the window menu that lets the person change the window's size with the keyboard or pointer.
+"window.size" = "Size"
+
+# translator: Menu item of the window menu that sends the window to another virtual desktop.
+"window.move_to_workspace" = "Move to workspace"
+
 # translator: Menu item that hands over to the desktop's own window menu, which has more choices.
 "window.more_options" = "More options…"
 
@@ -957,3 +963,24 @@
 
 # translator: Caption above the classic toolbar sample.
 "gallery.ribbon.caption.classic" = "Classic toolbar"
+
+# translator: The window's title in the task bar and window switcher: the page being shown, then the app's name. {view} is the name of a page.
+"gallery.window_title" = "{view} — Lintel gallery"
+
+# translator: Heading over the group of app menu items that change the window itself (the menu bar, the title bar, the controls).
+"gallery.menu.group.window" = "Window"
+
+# translator: Heading over the group of app menu items that change how the app looks (the theme and the language).
+"gallery.menu.group.appearance" = "Appearance"
+
+# translator: Heading over the group of app menu items that change how the app is drawn (the scale and the renderer).
+"gallery.menu.group.display" = "Display"
+
+# translator: Name of the section of the menus page that shows the window menu.
+"gallery.menus.system" = "Window menu"
+
+# translator: Explains the window menu on the menus page. The Alt+Space key and the title bar are named.
+"gallery.menus.system.note" = "Right-click the title bar, or press Alt+Space, for the window's own menu. Items this window cannot do yet are dimmed."
+
+# translator: A button that opens the window menu.
+"gallery.menus.system.open" = "Open the window menu"

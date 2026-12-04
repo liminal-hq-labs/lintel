@@ -109,6 +109,38 @@ pub enum MenuEntry<Msg> {
 	Separator,
 	/// An item that opens a menu beside it.
 	Submenu(Menu<Msg>),
+	/// A small title over the group of items beneath it. It cannot be chosen.
+	Heading(UiText),
+	/// The app's mark and name, at the head of the app menu. It cannot be chosen.
+	Header(MenuHeader),
+}
+
+/// What the header at the head of the app menu draws beside the app's name.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum AppMark {
+	/// An icon, from the paths of an SVG master (`assets/icon.svg`), filled in the accent colour.
+	/// The master is on a 32 px grid.
+	Icon(&'static str),
+	/// The name alone, set large in the heading face. This is the seam for a wordmark (Planboard's
+	/// header has one): a drawn mark of the name replaces the text here, and nothing else in the
+	/// menu changes.
+	Wordmark,
+}
+
+/// The app's mark and name, shown at the head of the app menu (`MenuEntry::Header`).
+#[derive(Clone, Debug)]
+pub struct MenuHeader {
+	/// The mark.
+	pub mark: AppMark,
+	/// The app's name.
+	pub name: UiText,
+}
+
+impl MenuHeader {
+	/// A header of `mark` and `name`.
+	pub fn new(mark: AppMark, name: UiText) -> MenuHeader {
+		MenuHeader { mark, name }
+	}
 }
 
 impl<Msg> From<MenuItem<Msg>> for MenuEntry<Msg> {
@@ -128,7 +160,7 @@ impl<Msg> MenuEntry<Msg> {
 	pub fn selectable(&self) -> bool {
 		match self {
 			MenuEntry::Item(item) => item.enabled,
-			MenuEntry::Separator => false,
+			MenuEntry::Separator | MenuEntry::Heading(_) | MenuEntry::Header(_) => false,
 			MenuEntry::Submenu(menu) => menu.enabled,
 		}
 	}
@@ -136,7 +168,7 @@ impl<Msg> MenuEntry<Msg> {
 	pub(crate) fn label(&self) -> Option<&UiText> {
 		match self {
 			MenuEntry::Item(item) => Some(&item.label),
-			MenuEntry::Separator => None,
+			MenuEntry::Separator | MenuEntry::Heading(_) | MenuEntry::Header(_) => None,
 			MenuEntry::Submenu(menu) => Some(&menu.label),
 		}
 	}
@@ -250,7 +282,7 @@ fn collect_shortcuts<Msg: Clone>(
 					table.push(shortcut, item.message.clone(), enabled && item.enabled);
 				}
 			}
-			MenuEntry::Separator => {}
+			MenuEntry::Separator | MenuEntry::Heading(_) | MenuEntry::Header(_) => {}
 			MenuEntry::Submenu(menu) => {
 				collect_shortcuts(&menu.entries, enabled && menu.enabled, table);
 			}

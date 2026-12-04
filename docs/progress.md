@@ -2,6 +2,25 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-04 — Gallery fixes: scrolling, title, app menu, window menu (WP-UIK-GALLERY-FIXES)
+
+### Done
+
+- Every page scrolls (UIK-205). The cause was core's `stack` cell (`1fr` grows to its content), so the page grew the window and cut off the status bar; it is `minmax(0, 1fr)` now. The scroll view's scrollbar drags (thumb and track), a held press follows the pointer out of the widget, and unhandled scrolling keys reach the page before anything has the focus.
+- The title bar names the view; the window manager's title is "<view> — Lintel gallery" (UIK-206).
+- The app menu is Folio's and Fizz Level Studio's shape: header with the Lintel icon (`assets/icon.svg`) and name, headings over groups, ticks for switches, About and Quit at the foot (UIK-207). `AppMark::Wordmark` is the seam for the follow-up.
+- The window menu is the system menu of a window and the default right click on the title bar (and on the merged menu bar row), with Alt+Space (UIK-208). Size, Move to workspace and, off Windows, More options… are dimmed because the shell cannot do them yet. It is an overlay now and places itself.
+- Menu bar titles have Folio's padding, symmetric in both directions (UIK-209).
+- Tests: `apps/gallery/tests/fixes.rs` (wheel, keys, thumb and track on every page; the title; the app menu's order; the window menu from every style, the merged row, Alt+Space, a dimmed item and the Menus page button), unit tests for the title padding and the window menu model; goldens for the scrolled Chrome page, the flat app menu and the window menu.
+
+### Not verified
+
+- Touch scrolling (core has no touch events). A real GNOME session and the owner's scale. The window menu's "More options…" on Wayland (the shell has no `show_system_menu` there yet).
+
+### Next
+
+- The shell: `show_system_menu` through winit's Wayland `show_window_menu`, and `WindowAction`s for Size and Move to workspace. The follow-up package refines the header (wordmark), the ribbon and the About dialog.
+
 ## 2026-12-04 — Window shadows and the Wayland clipboard (WP-UIK-SHADOW-CLIP)
 
 ### Done

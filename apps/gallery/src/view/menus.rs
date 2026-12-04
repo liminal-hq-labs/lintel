@@ -8,8 +8,10 @@
 //! with a tick, a separator, shortcut text and a disabled item.
 
 use lintel_core::element::Element;
+use lintel_core::geometry::Point;
 use lintel_core::layout::{Dim, Padding, Space, column};
 use lintel_i18n::{UiText, msg, t};
+use lintel_widgets::button::Button;
 use lintel_widgets::card::card;
 use lintel_widgets::heading::Heading;
 use lintel_widgets::label::{Label, LabelTone};
@@ -73,6 +75,15 @@ impl Gallery {
 				menus.app_button(t(msg::MENU_APP)),
 			],
 		);
+		let system = section(
+			msg::GALLERY_MENUS_SYSTEM,
+			[
+				caption(msg::GALLERY_MENUS_SYSTEM_NOTE),
+				Button::new(t(msg::GALLERY_MENUS_SYSTEM_OPEN))
+					.on_press(Msg::WindowMenu(Point::new(260.0, 300.0)))
+					.into(),
+			],
+		);
 		let body = card([
 			Heading::card_title(t(msg::FORMS_CARD_TITLE)).into(),
 			wrapped(Label::new(t(msg::GALLERY_MENUS_CONTEXT_NOTE))),
@@ -90,7 +101,7 @@ impl Gallery {
 				msg::GALLERY_MENUS_BAR,
 				[wrapped(Label::new(t(msg::GALLERY_MENUS_BAR_NOTE)))],
 			),
-			column([app_menu, context])
+			column([app_menu, system, context])
 				.gap(Space::S4)
 				.padding(Padding::all(Space::None)),
 		]

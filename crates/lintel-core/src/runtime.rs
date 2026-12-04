@@ -616,6 +616,13 @@ impl<A: App> Runtime<A> {
 		if let Some(index) = hit {
 			self.bubble(index, &WidgetEvent::PointerMove { pos });
 		}
+		// A widget holding a press keeps hearing the pointer when it leaves the widget or the
+		// window, so a scrollbar thumb drags to the end of its track from anywhere.
+		if let Some(pressed) = self.ui.pressed.and_then(|id| self.tree.index_of(id))
+			&& !hit.is_some_and(|hit| self.tree.chain(hit).contains(&pressed))
+		{
+			self.deliver(pressed, &WidgetEvent::PointerMove { pos });
+		}
 	}
 
 	fn set_hover(&mut self, hit: Option<usize>) {
@@ -742,6 +749,34 @@ impl<A: App> Runtime<A> {
 				.is_some_and(|overlay| overlay.dismiss.is_some())
 		{
 			self.dismiss(closer);
+			return;
+		}
+		// A scrolling key that nothing took scrolls the container under the pointer, else the first
+		// one with something to scroll, so a page scrolls from the keyboard before anything in
+		// it has the focus.
+		if !consumed
+			&& key.pressed
+			&& !key.modifiers.ctrl
+			&& !key.modifiers.alt
+			&& matches!(
+				key.key,
+				Key::ArrowUp | Key::ArrowDown | Key::PageUp | Key::PageDown | Key::Home | Key::End
+			) {
+			let scrollable = |index: &usize| {
+				self.tree.nodes[*index]
+					.scroll
+					.is_some_and(|info| info.max_offset() > 0.0)
+			};
+			let target = self
+				.hover_chain
+				.iter()
+				.rev()
+				.copied()
+				.find(scrollable)
+				.or_else(|| (0..self.tree.nodes.len()).find(scrollable));
+			if let Some(target) = target {
+				self.deliver(target, &WidgetEvent::Key(key.clone()));
+			}
 			return;
 		}
 		if !consumed

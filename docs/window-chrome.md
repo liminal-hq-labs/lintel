@@ -26,7 +26,7 @@ Rust ports of `ButtonLayout` (`start` and `end` lists), `ChromeButton` (`appMenu
 
 - **Linux:** `gnome` with `end: [minimise, maximise, close]`, overridden by the desktop's own button layout and title bar actions when the shell's reader finds them (the portal, gsettings, kwinrc and xfconf; UIK-176). The app keeps the `Appearance` from `App::appearance_changed` and gives it to `TitleBar::appearance`, so a change of layout while the window is open moves the buttons (the shell's probe example shows it, with the app menu button in the `start` slot under `Menus::host`; UIK-181).
 - **Windows:** `win11`, a start-aligned title, 46 px full-height controls flush right and a close hover of `#c42b1c`. The window keeps the system shadow, OS rounding, Aero snap and Win+arrow, and offers the snap layouts flyout.
-- **Window menu:** Move, Always on top and "More options…" (the compositor's own menu, which winit offers only on Windows).
+- **Window menu:** the system menu of a window (UIK-208): Restore, Move, Size, Minimise, Maximise, Always on top, Move to workspace, More options… and Close. It is the default right click on the title bar and opens with Alt+Space. What the shell cannot do yet is dimmed: Size and Move to workspace (no `WindowAction`), and More options… (the compositor's own menu) except on Windows. It is an overlay (UIK-173), flipped to stay inside the window.
 - Art never shows macOS traffic lights; illustrated chrome is GNOME or Adwaita style.
 
 ## Windows mechanics (from the spike, UIK-43)

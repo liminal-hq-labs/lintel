@@ -11,6 +11,7 @@
 #   down | up       left button
 #   click           left button down and up
 #   rightclick      right button down and up
+#   wheel N         scroll the wheel N notches (positive is down)
 #   key NAME        press and release a keysym by name, for example Tab, Return, a
 #   keydown NAME | keyup NAME
 #   type TEXT       press each character
@@ -92,6 +93,11 @@ def main():
 			iface.NotifyPointerButton(dbus.Int32(BUTTON_RIGHT), True)
 			time.sleep(0.05)
 			iface.NotifyPointerButton(dbus.Int32(BUTTON_RIGHT), False)
+		elif command == "wheel":
+			notches = int(rest)
+			for _ in range(abs(notches)):
+				iface.NotifyPointerAxisDiscrete(dbus.UInt32(0), dbus.Int32(1 if notches > 0 else -1))
+				time.sleep(0.05)
 		elif command == "key":
 			key(rest, True)
 			time.sleep(0.08)
