@@ -78,12 +78,29 @@ impl WindowHooks for LinuxPlatform {
 		&self,
 		window: Arc<Window>,
 		ground: [u8; 3],
+		child: bool,
 	) -> Result<Box<dyn Presenter>, String> {
-		Ok(Box::new(BackendPresenter::new(window, ground)?))
+		Ok(Box::new(BackendPresenter::new(window, ground, child)?))
 	}
 
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard> {
 		Box::new(clipboard::LinuxClipboard::new(window))
+	}
+
+	fn appearance(&self) -> lintel_core::appearance::Appearance {
+		appearance::read_full()
+	}
+
+	fn watch_appearance(
+		&self,
+		initial: &lintel_core::appearance::Appearance,
+		notify: crate::app::AppearanceNotify,
+	) -> Option<Box<dyn Send>> {
+		Some(Box::new(appearance::watch(
+			appearance::SystemEnv::default(),
+			initial.clone(),
+			notify,
+		)))
 	}
 }
 

@@ -99,12 +99,12 @@ Every interactive widget exposes an AccessKit role, name, state and actions. Eve
 
 - `Backend` (in `lintel-render`): `kind`, `describe` and `render(&DisplayList, Target)`.
 - `Platform` (in `lintel-shell`): `kind` and `appearance`, with `Appearance { scheme, reduced_motion, text_scale }`.
-- `WindowHooks` (in `lintel-shell::app`): what differs by operating system for the shared event loop (session, extra window attributes, presenter, clipboard). `LinuxPlatform` implements it; so does the Windows half.
+- `WindowHooks` (in `lintel-shell::app`): what differs by operating system for the shared event loop (session, extra window attributes, presenter, clipboard, the system's appearance and a watcher for its changes). `LinuxPlatform` implements it; so does the Windows half.
 - `Presenter` (in `lintel-shell::window`): puts a display list on a window; the renderer package supplies the real one.
 - `Host` (in `lintel-shell::child`): what a window shows; implemented for core's `Runtime`.
 - `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
 - `cargo xtask check-i18n`, `check-tokens` and `size`: the repository's checks.
-- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`: environment variables.
+- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`, `LINTEL_SHELL_SIMULATE_DEVICE_LOSS`: environment variables.
 
 ## Settings and defaults
 

@@ -38,14 +38,35 @@ geometry() { # window id -> "x y w h"
 shot() { [ -n "$shots" ] && import -window "${2:-$win}" "$shots/$1.png"; }
 windows() { xdotool search --class lintel-probe | sort -n; }
 
-(ulimit -v 6000000; exec "$probe" >"$out" 2>"$err") &
+renderer=${LINTEL_TEST_RENDERER:-cpu}
+# A stand-in portal, so the desktop's appearance (and with it where the title bar puts the app
+# menu button) does not depend on the machine the test runs on.
+portal_fifo=$LINTEL_SHELL_RUN/x11-portal.fifo
+rm -f "$portal_fifo"
+mkfifo "$portal_fifo"
+python3 "$here/fake-portal.py" <"$portal_fifo" >"$LINTEL_SHELL_RUN/x11-portal.out" 2>&1 &
+portal_pid=$!
+exec 8>"$portal_fifo"
+for _ in $(seq 1 50); do grep -q '^ready' "$LINTEL_SHELL_RUN/x11-portal.out" && break; sleep 0.1; done
+stop_portal() { echo quit >&8; exec 8>&-; wait "$portal_pid" 2>/dev/null; rm -f "$portal_fifo"; }
+# The GPU path maps a lot of address space for the driver, so its cap is higher.
+cap=6000000; [ "$renderer" = cpu ] || cap=24000000
+(ulimit -v $cap; exec "$probe" --renderer "$renderer" >"$out" 2>"$err") &
 pid=$!
 sleep 2.5
 win=$(windows | head -1)
+if [ -z "$win" ] && grep -q "was asked for but is unavailable" "$err"; then
+	echo "SKIP  no GPU adapter on this machine, so the gpu renderer cannot run: $(grep -m1 unavailable "$err")"
+	stop_portal
+	[ "$started_session" = yes ] && bash "$here/session.sh" stop
+	exit 0
+fi
 [ -n "$win" ] || { echo "FAIL  no window appeared"; kill "$pid" 2>/dev/null; exit 1; }
 read -r x0 y0 w0 h0 <<<"$(geometry "$win")"
 echo "start: $x0,$y0 ${w0}x${h0}"
 check "the window opens undecorated at 960x640 on X11 with no shadow margin" "$([ "$w0" = 960 ] && [ "$h0" = 640 ] && grep -q 'session: X11' "$err" && echo yes || echo no)"
+check "the shell presents with the $renderer renderer it was asked for" "$(grep -q "presenter: ${renderer^^}" "$err" && echo yes || echo no)"
+echo "presenter: $(grep -m1 'presenter:' "$err")"
 shot 01-start
 
 # Drag by the strip.
@@ -87,6 +108,26 @@ check "typing inserts at the field" "$(grep -q 'field="Hi"' "$out" && echo yes |
 check "Ctrl+C then Ctrl+V pastes through the system clipboard" "$(grep -q 'field="HiHi"' "$out" && echo yes || echo no)"
 shot 06-typed
 
+# Modifier keys reach core, so a Shift-click and a Ctrl-click are told from a plain click (lists
+# need them). The field is at (16,108).
+printf 'goto %s %s\nclick\nsleep 0.3\nkeydown Shift_L\nclick\nkeyup Shift_L\nsleep 0.3\nkeydown Control_L\nclick\nkeyup Control_L\nsleep 0.3\nclick\nsleep 0.4\n' $((xt + 216)) $((yt + 124)) | drive
+clicks=$(grep '^click:' "$out" | tail -4 | tr '\n' ' ')
+echo "clicks: $clicks"
+check "a plain click arrives with no modifier held" "$(echo "$clicks" | grep -q 'click: shift=false ctrl=false click: shift=true ctrl=false' && echo yes || echo no)"
+check "a Shift-click arrives with Shift held and a Ctrl-click with Ctrl held" "$(echo "$clicks" | grep -q 'shift=true ctrl=false' && echo "$clicks" | grep -q 'shift=false ctrl=true' && echo yes || echo no)"
+check "a click after the keys are released is plain again" "$(echo "$clicks" | grep -q 'click: shift=false ctrl=true click: shift=false ctrl=false' && echo yes || echo no)"
+
+# The app menu: the button at the title bar's start opens it over the page, an item runs, and F10
+# opens it from the keyboard. With the portal's layout `appmenu:minimize,maximize,close` the
+# button is at (24,20); the items are Open (y 55), Quit (y 83) and About (y 118).
+read -r xa ya wa ha <<<"$(geometry "$win")"
+printf 'goto %s %s\nclick\nsleep 0.8\n' $((xa + 24)) $((ya + 20)) | drive
+shot 06b-app-menu
+printf 'goto %s %s\nclick\nsleep 0.6\n' $((xa + 48)) $((ya + 118)) | drive
+check "the app menu button opens the menu and its About item runs" "$(grep -q 'menu: about' "$out" && echo yes || echo no)"
+printf 'goto %s %s\nclick\nsleep 0.5\nkey Escape\nsleep 0.4\nkey F10\nsleep 0.6\nkey a\nsleep 0.6\n' $((xa + 500)) $((ya + 400)) | drive
+check "F10 opens the menu from the keyboard and the mnemonic A runs About again" "$([ "$(grep -c 'menu: about' "$out")" = 2 ] && echo yes || echo no)"
+
 # The dialog: Cancel opens it; it is centred over the parent and modal.
 read -r xp yp wp hp <<<"$(geometry "$win")"
 printf 'goto %s %s\nclick\nsleep 1.5\n' $((xp + 204)) $((yp + 74)) | drive
@@ -123,6 +164,7 @@ sleep 0.5
 check "the Close button ends the app" "$(kill -0 "$pid" 2>/dev/null && echo no || echo yes)"
 kill -0 "$pid" 2>/dev/null && kill "$pid" 2>/dev/null
 wait "$pid" 2>/dev/null
+stop_portal
 [ "$started_session" = yes ] && bash "$here/session.sh" stop
 echo "failures: $failures"
 exit $((failures > 0))

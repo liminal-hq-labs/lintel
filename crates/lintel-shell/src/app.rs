@@ -50,24 +50,11 @@ fn frame_time() -> std::time::Duration {
 	EPOCH.get_or_init(std::time::Instant::now).elapsed()
 }
 
-/// The system's appearance as the event core takes it: what this platform's half reads (the
-/// button layout is for the Linux half to add when its reader lands).
-fn system_appearance() -> lintel_core::appearance::Appearance {
-	#[cfg(target_os = "linux")]
-	let read = crate::linux::appearance::read();
-	#[cfg(windows)]
-	let read = crate::windows::appearance::read();
-	lintel_core::appearance::Appearance {
-		scheme: read.scheme,
-		accent: read.accent,
-		reduced_motion: read.reduced_motion,
-		text_scale: read.text_scale,
-		..Default::default()
-	}
-}
-
 /// Logical pixels one wheel notch scrolls.
 pub const LINE_PIXELS: f64 = 40.0;
+
+/// What a platform's appearance watcher calls with each changed appearance.
+pub type AppearanceNotify = Box<dyn Fn(lintel_core::appearance::Appearance) + Send + 'static>;
 
 /// What differs between operating systems, for the shared loop.
 pub trait WindowHooks: 'static {
@@ -85,12 +72,34 @@ pub trait WindowHooks: 'static {
 		attributes
 	}
 
-	/// The presenter for `window`, clearing to `ground` (red, green, blue) behind the frame.
-	fn presenter(&self, window: Arc<Window>, ground: [u8; 3])
-	-> Result<Box<dyn Presenter>, String>;
+	/// The presenter for `window`, clearing to `ground` (red, green, blue) behind the frame. `child`
+	/// is true for a child window.
+	fn presenter(
+		&self,
+		window: Arc<Window>,
+		ground: [u8; 3],
+		child: bool,
+	) -> Result<Box<dyn Presenter>, String>;
 
 	/// The clipboard for the app.
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard>;
+
+	/// What the system says about how the app should look, as core takes it. Read when a window
+	/// opens, in the first window's case before it is shown.
+	fn appearance(&self) -> lintel_core::appearance::Appearance {
+		lintel_core::appearance::Appearance::default()
+	}
+
+	/// Starts telling `notify` when the system's appearance changes from `initial`, from a thread of
+	/// the platform's own. The returned guard stops it when dropped, at the end of the app. `None`
+	/// when the platform has no change notification.
+	fn watch_appearance(
+		&self,
+		_initial: &lintel_core::appearance::Appearance,
+		_notify: AppearanceNotify,
+	) -> Option<Box<dyn Send>> {
+		None
+	}
 
 	/// Hooks the platform into a window just after it is made, for what only the platform can do
 	/// (on Windows, the caption subclass). `child` is `Some` for a child window. The returned
@@ -180,10 +189,13 @@ pub fn run<A: App, H: WindowHooks>(
 			proxy.wake();
 		})
 	};
-	let runtime = Runtime::with_waker(app, options.theme.clone(), text, {
+	let mut runtime = Runtime::with_waker(app, options.theme.clone(), text, {
 		let wake = Arc::clone(&wake);
 		move || wake()
 	});
+	// The default theme follows the system's light or dark setting (SPEC, Settings and defaults); a
+	// theme the app named keeps itself.
+	runtime.follow_system_theme(options.theme.id == lintel_tokens::ThemeId::Afterglow);
 	let ShellOptions {
 		window,
 		theme,
@@ -202,6 +214,8 @@ pub fn run<A: App, H: WindowHooks>(
 		surfaces: Vec::new(),
 		modal: ModalStack::default(),
 		clipboard: None,
+		appearance: None,
+		appearance_watch: None,
 		failure: None,
 	};
 	event_loop
@@ -327,6 +341,7 @@ impl Surface {
 			height: physical.height,
 			scale: self.scale,
 			margin,
+			ground: self.host.ground(),
 		};
 		self.window.pre_present_notify();
 		let list = self.host.frame();
@@ -365,6 +380,10 @@ struct Shell<H: WindowHooks> {
 	surfaces: Vec<Surface>,
 	modal: ModalStack,
 	clipboard: Option<Box<dyn Clipboard>>,
+	/// The appearance the windows were last told of, which a new window starts with.
+	appearance: Option<lintel_core::appearance::Appearance>,
+	/// Keeps the platform's appearance watcher alive for the life of the loop.
+	appearance_watch: Option<Box<dyn Send>>,
 	failure: Option<ShellError>,
 }
 
@@ -439,7 +458,7 @@ impl<H: WindowHooks> Shell<H> {
 		);
 		let presenter = self
 			.hooks
-			.presenter(Arc::clone(&window), self.ground)
+			.presenter(Arc::clone(&window), self.ground, child.is_some())
 			.map_err(ShellError::Presenter)?;
 		log!("presenter: {}", presenter.describe());
 		let mut configured_margin = margin;
@@ -484,7 +503,8 @@ impl<H: WindowHooks> Shell<H> {
 			on_close,
 			native,
 		};
-		surface.feed([Event::Appearance(system_appearance())]);
+		let appearance = self.current_appearance();
+		surface.feed([Event::Appearance(appearance)]);
 		surface.window.request_redraw();
 		if let Some(child) = child {
 			self.modal.opened(child.id, child.parent, child.modal);
@@ -497,6 +517,24 @@ impl<H: WindowHooks> Shell<H> {
 		}
 		self.surfaces.push(surface);
 		Ok(())
+	}
+
+	/// The appearance a window opening now starts with. The first window reads it from the system
+	/// and starts the platform's watcher; later windows take what the windows were last told.
+	fn current_appearance(&mut self) -> lintel_core::appearance::Appearance {
+		if let Some(known) = &self.appearance {
+			return known.clone();
+		}
+		let read = self.hooks.appearance();
+		self.appearance = Some(read.clone());
+		let proxy = Arc::clone(&self.proxy);
+		self.appearance_watch = self.hooks.watch_appearance(
+			&read,
+			Box::new(move |appearance| {
+				proxy.send(ShellEvent::Appearance(Box::new(appearance)));
+			}),
+		);
+		read
 	}
 
 	fn index_of(&self, key: WindowKey) -> Option<usize> {
@@ -689,7 +727,14 @@ impl<H: WindowHooks> Shell<H> {
 				}
 			}
 			WindowEvent::ModifiersChanged(modifiers) => {
-				self.surfaces[index].modifiers = modifiers.state();
+				// The state is the shell's own too (key presses carry it), and core is told even
+				// for a window a modal dialog blocks, so a held Shift is not stale when the
+				// dialog closes.
+				let surface = &mut self.surfaces[index];
+				let before = std::mem::replace(&mut surface.modifiers, modifiers.state());
+				if let Some(event) = modifiers_event(before, surface.modifiers) {
+					surface.feed([event]);
+				}
 			}
 			WindowEvent::CursorMoved { position, .. } => {
 				let surface = &mut self.surfaces[index];
@@ -886,6 +931,18 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 					}
 				}
 			}
+			ShellEvent::Appearance(appearance) => {
+				let appearance = *appearance;
+				if self.appearance.as_ref() == Some(&appearance) {
+					return;
+				}
+				log!("appearance changed: {appearance:?}");
+				self.appearance = Some(appearance.clone());
+				for index in 0..self.surfaces.len() {
+					self.surfaces[index].feed([Event::Appearance(appearance.clone())]);
+					self.finish(event_loop, index);
+				}
+			}
 			ShellEvent::OpenChild(request) => self.open_child(event_loop, *request),
 			ShellEvent::CloseChild(id) => self.close_child(id),
 			ShellEvent::Quit => event_loop.exit(),
@@ -951,6 +1008,13 @@ fn pointer_button(button: MouseButton) -> Option<PointerButton> {
 		MouseButton::Middle => Some(PointerButton::Middle),
 		_ => None,
 	}
+}
+
+/// The event core is told when the modifiers held change, or `None` when only a part winit tracks
+/// and core does not (a lock key) moved.
+fn modifiers_event(before: ModifiersState, now: ModifiersState) -> Option<Event> {
+	let (before, now) = (modifiers_of(before), modifiers_of(now));
+	(before != now).then_some(Event::ModifiersChanged(now))
 }
 
 fn modifiers_of(state: ModifiersState) -> Modifiers {
@@ -1167,6 +1231,29 @@ mod tests {
 		)
 		.expect("a key event");
 		assert_eq!(event.text.as_deref(), Some("é"));
+	}
+
+	#[test]
+	fn a_modifier_change_is_sent_to_core_and_a_repeat_is_not() {
+		let none = ModifiersState::empty();
+		let shift = ModifiersState::SHIFT;
+		assert_eq!(
+			modifiers_event(none, shift),
+			Some(Event::ModifiersChanged(Modifiers::SHIFT))
+		);
+		assert_eq!(
+			modifiers_event(shift, shift | ModifiersState::CONTROL),
+			Some(Event::ModifiersChanged(Modifiers {
+				shift: true,
+				ctrl: true,
+				..Modifiers::NONE
+			}))
+		);
+		assert_eq!(
+			modifiers_event(shift, none),
+			Some(Event::ModifiersChanged(Modifiers::NONE))
+		);
+		assert_eq!(modifiers_event(shift, shift), None);
 	}
 
 	#[test]

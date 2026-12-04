@@ -83,12 +83,25 @@ impl WindowHooks for WindowsPlatform {
 		&self,
 		window: Arc<Window>,
 		ground: [u8; 3],
+		child: bool,
 	) -> Result<Box<dyn Presenter>, String> {
-		Ok(Box::new(BackendPresenter::new(window, ground)?))
+		Ok(Box::new(BackendPresenter::new(window, ground, child)?))
 	}
 
 	fn clipboard(&self, _window: &Window) -> Box<dyn Clipboard> {
 		Box::new(ArboardClipboard::new())
+	}
+
+	fn appearance(&self) -> lintel_core::appearance::Appearance {
+		super::appearance::read_core()
+	}
+
+	fn watch_appearance(
+		&self,
+		initial: &lintel_core::appearance::Appearance,
+		notify: crate::app::AppearanceNotify,
+	) -> Option<Box<dyn Send>> {
+		Some(Box::new(super::appearance::watch(initial.clone(), notify)))
 	}
 
 	fn attach(

@@ -23,10 +23,12 @@
 //!   to 225 (the "Text size" slider). Missing means 100.
 
 use core::ffi::c_void;
+use std::thread::JoinHandle;
 
 use lintel_tokens::Scheme;
 
 use super::ffi;
+use crate::app::AppearanceNotify;
 use crate::platform::Appearance;
 
 /// The accent colour as red, green and blue.
@@ -149,6 +151,212 @@ pub fn read() -> Appearance {
 	read_full().appearance
 }
 
+/// The appearance as core takes it.
+pub fn read_core() -> lintel_core::appearance::Appearance {
+	let read = read();
+	lintel_core::appearance::Appearance {
+		scheme: read.scheme,
+		accent: read.accent,
+		reduced_motion: read.reduced_motion,
+		text_scale: read.text_scale,
+		..Default::default()
+	}
+}
+
+// --- Change notification ---------------------------------------------------------------------
+
+/// The registry keys a change to the system's appearance lands in, under `HKEY_CURRENT_USER`: the
+/// app theme, the accent colour, the text size, and the desktop preferences that hold the
+/// animation-effects switch.
+pub const WATCHED_KEYS: [&str; 4] = [
+	r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+	r"Software\Microsoft\Windows\DWM",
+	r"Software\Microsoft\Accessibility",
+	r"Control Panel\Desktop",
+];
+
+/// How long after a change the read waits, so a burst (Windows writes several values for one
+/// setting) is one read.
+const SETTLE_MILLIS: u32 = 120;
+/// How often a key that did not exist yet is tried again (`Accessibility` appears the first time
+/// the text size is moved).
+const RETRY_MILLIS: u32 = 5000;
+
+/// Watches the registry for appearance changes and tells `notify` of each that changes the
+/// reading. Dropping it stops the thread.
+pub struct Watcher {
+	stop: isize,
+	thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for Watcher {
+	fn drop(&mut self) {
+		// SAFETY: `stop` is an event this value created; the thread is joined before it closes.
+		unsafe {
+			ffi::SetEvent(self.stop);
+		}
+		if let Some(thread) = self.thread.take() {
+			let _ = thread.join();
+		}
+		// SAFETY: the thread that waited on the event has ended.
+		unsafe {
+			ffi::CloseHandle(self.stop);
+		}
+	}
+}
+
+/// One watched key: its path, and while it is open, its handle and the event it signals.
+struct Watch {
+	path: Vec<u16>,
+	key: isize,
+	event: isize,
+}
+
+impl Watch {
+	fn new(path: &str) -> Watch {
+		// SAFETY: a manual-reset, unnamed event with default security. Manual, so a poll of it
+		// does not clear it: the thread clears it itself, just before it asks to be told again.
+		let event = unsafe { ffi::CreateEventW(core::ptr::null(), 1, 0, core::ptr::null()) };
+		Watch {
+			path: wide(path),
+			key: 0,
+			event,
+		}
+	}
+
+	/// Opens the key and asks to be told of the next change, if it is not already.
+	fn arm(&mut self) {
+		if self.key == 0 {
+			let mut key: isize = 0;
+			// SAFETY: the path is NUL-terminated and `key` receives the handle.
+			let status = unsafe {
+				ffi::RegOpenKeyExW(
+					ffi::HKEY_CURRENT_USER,
+					self.path.as_ptr(),
+					0,
+					ffi::KEY_NOTIFY,
+					&mut key,
+				)
+			};
+			if status != ffi::ERROR_SUCCESS {
+				return;
+			}
+			self.key = key;
+		}
+		// SAFETY: `key` is open with KEY_NOTIFY and `event` is a live event; the registration
+		// fires the event once, on the next change to a value of the key.
+		let status = unsafe {
+			ffi::RegNotifyChangeKeyValue(
+				self.key,
+				0,
+				ffi::REG_NOTIFY_CHANGE_LAST_SET,
+				self.event,
+				1,
+			)
+		};
+		if status != ffi::ERROR_SUCCESS {
+			// The key was deleted or the hive unloaded: open it afresh next time.
+			// SAFETY: `key` is a handle this value opened.
+			unsafe {
+				ffi::RegCloseKey(self.key);
+			}
+			self.key = 0;
+		}
+	}
+}
+
+impl Drop for Watch {
+	fn drop(&mut self) {
+		// SAFETY: both handles are this value's own.
+		unsafe {
+			if self.key != 0 {
+				ffi::RegCloseKey(self.key);
+			}
+			ffi::CloseHandle(self.event);
+		}
+	}
+}
+
+/// Watches `keys` under `HKEY_CURRENT_USER`; `read` is called after each settled change and
+/// `notify` when it answers something other than the last answer.
+pub fn watch_keys<T: PartialEq + Clone + Send + 'static>(
+	keys: &[&str],
+	initial: T,
+	read: impl Fn() -> T + Send + 'static,
+	notify: impl Fn(T) + Send + 'static,
+) -> Watcher {
+	// SAFETY: a manual-reset, unnamed event with default security.
+	let stop = unsafe { ffi::CreateEventW(core::ptr::null(), 1, 0, core::ptr::null()) };
+	let mut watches: Vec<Watch> = keys.iter().map(|path| Watch::new(path)).collect();
+	for watch in &mut watches {
+		watch.arm();
+	}
+	let thread = std::thread::spawn(move || {
+		let mut last = initial;
+		// A change between the app's reading and the keys being armed would otherwise be lost.
+		let now = read();
+		if now != last {
+			last = now.clone();
+			notify(now);
+		}
+		loop {
+			// The stop event first, then each key's.
+			let mut handles = vec![stop];
+			handles.extend(watches.iter().map(|watch| watch.event));
+			let missing = watches.iter().any(|watch| watch.key == 0);
+			let wait = if missing { RETRY_MILLIS } else { ffi::INFINITE };
+			// SAFETY: `handles` holds live events and its length is passed.
+			let woken = unsafe {
+				ffi::WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, wait)
+			};
+			if woken == ffi::WAIT_OBJECT_0 {
+				return;
+			}
+			if woken == ffi::WAIT_TIMEOUT {
+				for watch in watches.iter_mut().filter(|watch| watch.key == 0) {
+					watch.arm();
+				}
+				continue;
+			}
+			// A key changed: let the burst settle (the stop event cuts it short), re-arm what
+			// fired, and read.
+			// SAFETY: `stop` is live until the watcher joins this thread.
+			let settled = unsafe { ffi::WaitForMultipleObjects(1, &stop, 0, SETTLE_MILLIS) };
+			if settled == ffi::WAIT_OBJECT_0 {
+				return;
+			}
+			for watch in &mut watches {
+				// SAFETY: zero-timeout poll of an event this thread owns.
+				let fired = unsafe { ffi::WaitForMultipleObjects(1, &watch.event, 0, 0) }
+					== ffi::WAIT_OBJECT_0;
+				if fired {
+					// SAFETY: an event this watch owns.
+					unsafe {
+						ffi::ResetEvent(watch.event);
+					}
+					watch.arm();
+				}
+			}
+			let now = read();
+			if now != last {
+				last = now.clone();
+				notify(now);
+			}
+		}
+	});
+	Watcher {
+		stop,
+		thread: Some(thread),
+	}
+}
+
+/// Starts telling `notify` of changes to the system's appearance. `initial` is what the app was
+/// last told. Reading again after the keys are armed means a change between the first read and
+/// now is not lost.
+pub fn watch(initial: lintel_core::appearance::Appearance, notify: AppearanceNotify) -> Watcher {
+	watch_keys(&WATCHED_KEYS, initial, read_core, notify)
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -217,6 +425,141 @@ mod tests {
 		// 0xAABBGGRR: blue 0xd7, green 0x78, red 0x00 is Windows blue #0078d7.
 		assert_eq!(raw.interpret().accent, Some([0x00, 0x78, 0xd7]));
 		assert_eq!(raw.interpret().appearance.accent, Some([0x00, 0x78, 0xd7]));
+	}
+
+	/// A value set on a watched key reaches `notify`, and a value that does not change the reading
+	/// does not. The key is a private one under `Software\LintelTest`.
+	#[test]
+	fn a_registry_change_is_reported_once() {
+		use std::sync::mpsc;
+		use std::time::Duration;
+
+		let path = format!(r"Software\LintelTest\Watch{}", std::process::id());
+		let set = |name: &str, value: u32| {
+			let path = wide(&path);
+			let name = wide(name);
+			let mut key: isize = 0;
+			let mut disposition = 0u32;
+			// SAFETY: NUL-terminated strings, out-pointers to locals, and a 4-byte DWORD buffer.
+			unsafe {
+				assert_eq!(
+					ffi::RegCreateKeyExW(
+						ffi::HKEY_CURRENT_USER,
+						path.as_ptr(),
+						0,
+						core::ptr::null(),
+						0,
+						ffi::KEY_SET_VALUE | ffi::KEY_NOTIFY,
+						core::ptr::null(),
+						&mut key,
+						&mut disposition,
+					),
+					ffi::ERROR_SUCCESS
+				);
+				assert_eq!(
+					ffi::RegSetValueExW(
+						key,
+						name.as_ptr(),
+						0,
+						ffi::REG_DWORD,
+						(&value as *const u32).cast::<u8>(),
+						4,
+					),
+					ffi::ERROR_SUCCESS
+				);
+				ffi::RegCloseKey(key);
+			}
+		};
+		set("Shown", 1);
+		set("Ignored", 1);
+		let read_path = path.clone();
+		let (told, heard) = mpsc::channel();
+		let watcher = watch_keys(
+			&[&path],
+			1u32,
+			move || registry_dword(&read_path, "Shown").unwrap_or(0),
+			move |value| {
+				let _ = told.send(value);
+			},
+		);
+		set("Ignored", 7);
+		assert!(heard.recv_timeout(Duration::from_millis(800)).is_err());
+		set("Shown", 2);
+		assert_eq!(heard.recv_timeout(Duration::from_secs(3)), Ok(2));
+		set("Shown", 3);
+		assert_eq!(heard.recv_timeout(Duration::from_secs(3)), Ok(3));
+		let started = std::time::Instant::now();
+		drop(watcher);
+		assert!(started.elapsed() < Duration::from_secs(2));
+		let root = wide(r"Software\LintelTest");
+		// SAFETY: a NUL-terminated key path under the current user.
+		unsafe {
+			ffi::RegDeleteTreeW(ffi::HKEY_CURRENT_USER, root.as_ptr());
+		}
+	}
+
+	/// Flips the real app theme and watches the real keys report it, then puts it back. It changes
+	/// the user's setting for a moment, so it runs only on request (`--ignored`), in the VM.
+	#[test]
+	#[ignore = "changes the real app theme for a moment; run with --ignored in a VM"]
+	fn live_theme_change_is_reported_through_the_real_keys() {
+		use std::sync::mpsc;
+		use std::time::Duration;
+
+		let key = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+		let set = |light: u32| {
+			let path = wide(key);
+			let name = wide("AppsUseLightTheme");
+			let mut opened: isize = 0;
+			let mut disposition = 0u32;
+			// SAFETY: NUL-terminated strings, out-pointers to locals, and a 4-byte DWORD buffer.
+			unsafe {
+				assert_eq!(
+					ffi::RegCreateKeyExW(
+						ffi::HKEY_CURRENT_USER,
+						path.as_ptr(),
+						0,
+						core::ptr::null(),
+						0,
+						ffi::KEY_SET_VALUE | ffi::KEY_NOTIFY,
+						core::ptr::null(),
+						&mut opened,
+						&mut disposition,
+					),
+					ffi::ERROR_SUCCESS
+				);
+				ffi::RegSetValueExW(
+					opened,
+					name.as_ptr(),
+					0,
+					ffi::REG_DWORD,
+					(&light as *const u32).cast::<u8>(),
+					4,
+				);
+				ffi::RegCloseKey(opened);
+			}
+		};
+		let original = registry_dword(key, "AppsUseLightTheme").unwrap_or(1);
+		let flipped = if original == 0 { 1 } else { 0 };
+		let (told, heard) = mpsc::channel();
+		let watcher = watch(
+			read_core(),
+			Box::new(move |appearance| {
+				let _ = told.send(appearance.scheme);
+			}),
+		);
+		set(flipped);
+		let scheme = heard.recv_timeout(Duration::from_secs(5));
+		set(original);
+		let back = heard.recv_timeout(Duration::from_secs(5));
+		drop(watcher);
+		let (first, second) = if flipped == 0 {
+			(Scheme::Dark, Scheme::Light)
+		} else {
+			(Scheme::Light, Scheme::Dark)
+		};
+		assert_eq!(scheme, Ok(Some(first)));
+		assert_eq!(back, Ok(Some(second)));
 	}
 
 	/// The real registry answers without failing, on any machine.

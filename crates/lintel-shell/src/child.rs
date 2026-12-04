@@ -91,6 +91,11 @@ pub trait Host {
 	fn ime_area(&mut self) -> Option<Rect>;
 	/// The window's title.
 	fn title(&self) -> String;
+	/// The ground colour of the host's theme now, which can change when the theme follows the
+	/// system. A host with no theme gives `None`.
+	fn ground(&self) -> Option<[u8; 3]> {
+		None
+	}
 	/// Tells the host the time of the frame about to be drawn, on the shell's monotonic clock,
 	/// so animations move. A host with none ignores it.
 	fn advance(&mut self, _now: std::time::Duration) -> Outcome {
@@ -150,6 +155,11 @@ impl<A: App> Host for Runtime<A> {
 
 	fn title(&self) -> String {
 		self.app().title().resolve().to_string()
+	}
+
+	fn ground(&self) -> Option<[u8; 3]> {
+		let ground = self.theme().ground();
+		Some([ground.r, ground.g, ground.b])
 	}
 
 	fn advance(&mut self, now: std::time::Duration) -> Outcome {
