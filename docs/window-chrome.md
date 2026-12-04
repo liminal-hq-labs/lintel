@@ -24,7 +24,7 @@ Rust ports of `ButtonLayout` (`start` and `end` lists), `ChromeButton` (`appMenu
 
 ## Defaults
 
-- **Linux:** `gnome` with `end: [minimise, maximise, close]`, overridden by the desktop's own button layout and title bar actions when the system-appearance reader finds them (gsettings, kwinrc, xfconf and the portal).
+- **Linux:** `gnome` with `end: [minimise, maximise, close]`, overridden by the desktop's own button layout and title bar actions when the shell's reader finds them (the portal, gsettings, kwinrc and xfconf; UIK-176). The app keeps the `Appearance` from `App::appearance_changed` and gives it to `TitleBar::appearance`, so a change of layout while the window is open moves the buttons (the shell's probe example shows it, with the app menu button in the `start` slot under `Menus::host`; UIK-181).
 - **Windows:** `win11`, a start-aligned title, 46 px full-height controls flush right and a close hover of `#c42b1c`. The window keeps the system shadow, OS rounding, Aero snap and Win+arrow, and offers the snap layouts flyout.
 - **Window menu:** Move, Always on top and "More options…" (the compositor's own menu, which winit offers only on Windows).
 - Art never shows macOS traffic lights; illustrated chrome is GNOME or Adwaita style.

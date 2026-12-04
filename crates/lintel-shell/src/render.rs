@@ -272,14 +272,10 @@ impl Presenter for BackendPresenter {
 		let logical_width = f64::from(frame.width) / scale;
 		let logical_height = f64::from(frame.height) / scale;
 		self.scratch.clear();
+		let ground = frame.ground.unwrap_or(self.ground);
 		self.scratch.fill(
 			Rect::new(0.0, 0.0, logical_width, logical_height),
-			Brush::Solid(Colour::from_rgba8(
-				self.ground[0],
-				self.ground[1],
-				self.ground[2],
-				255,
-			)),
+			Brush::Solid(Colour::from_rgba8(ground[0], ground[1], ground[2], 255)),
 		);
 		for item in list.items() {
 			self.scratch.push(item.clone());

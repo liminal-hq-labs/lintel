@@ -189,10 +189,13 @@ pub fn run<A: App, H: WindowHooks>(
 			proxy.wake();
 		})
 	};
-	let runtime = Runtime::with_waker(app, options.theme.clone(), text, {
+	let mut runtime = Runtime::with_waker(app, options.theme.clone(), text, {
 		let wake = Arc::clone(&wake);
 		move || wake()
 	});
+	// The default theme follows the system's light or dark setting (SPEC, Settings and defaults); a
+	// theme the app named keeps itself.
+	runtime.follow_system_theme(options.theme.id == lintel_tokens::ThemeId::Afterglow);
 	let ShellOptions {
 		window,
 		theme,
@@ -338,6 +341,7 @@ impl Surface {
 			height: physical.height,
 			scale: self.scale,
 			margin,
+			ground: self.host.ground(),
 		};
 		self.window.pre_present_notify();
 		let list = self.host.frame();

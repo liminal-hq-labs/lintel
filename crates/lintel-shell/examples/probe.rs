@@ -3,12 +3,15 @@
 // (c) Copyright 2026 Liminal HQ, Scott Morris
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! A probe app for the Linux shell: a drag strip, three buttons (OK maximises, Cancel opens a
+//! A probe app for the Linux shell: the Liminal title bar (the app menu button at its start, the
+//! desktop's own window button layout and actions), three buttons (OK maximises, Cancel opens a
 //! dialog, Close quits) and a text field that takes typing, the clipboard and the input method. In
 //! the field, Ctrl+O opens the desktop's file chooser through the portal and prints the choice.
+//! The page is the root of `Menus::host`, so the app menu opens over it (File has Open and Quit;
+//! F10 or a lone Alt opens it from the keyboard).
 //!
 //! The layout is fixed so a test can click it: with the window at its default 960 by 640, the
-//! strip is the top 40 rows, the buttons are 120 by 36 at y 56 (x 16, 144 and 272), and the field is
+//! title bar is the top 40 rows, the buttons are 120 by 36 at y 56 (x 16, 144 and 272), and the field is
 //! 400 by 32 at (16, 108). The labels come from the message catalogue, so they read "OK", "Cancel"
 //! and "Close". Every state change prints one line to standard output.
 //!
@@ -17,14 +20,14 @@
 use std::sync::{Arc, OnceLock};
 
 use lintel_core::app::App;
+use lintel_core::appearance::Appearance;
 use lintel_core::element::Element;
-use lintel_core::event::{Key, PointerButton, WidgetEvent};
+use lintel_core::event::{Key, WidgetEvent};
 use lintel_core::geometry::{Rect, Size};
 use lintel_core::layout::{Dim, Padding, Space, column, row};
 use lintel_core::reference::{Button, ButtonKind};
 use lintel_core::runtime::Runtime;
 use lintel_core::task::{Command, Task};
-use lintel_core::testing::FakeMeasure;
 use lintel_core::widget::{Bounds, EventCx, MeasureCx, PaintCx, TextAlign, Widget};
 use lintel_core::window_controls::WindowAction;
 use lintel_i18n::{UiText, msg, t};
@@ -34,10 +37,16 @@ use lintel_shell::child::{ChildRequest, ChildSpec, Host};
 use lintel_shell::linux::dialog::{self, DialogRequest};
 use lintel_shell::proxy::ShellProxy;
 use lintel_shell::window::WindowConfig;
+use lintel_test::SharedText;
 use lintel_tokens::{Theme, ThemeId};
+use lintel_widgets::menu_model::{Menu, MenuEvent, MenuItem, MenuModel, MenuState, Menus};
+use lintel_widgets::shortcuts::Shortcut;
+use lintel_widgets::title_bar::TitleBar;
 
 #[derive(Clone, Debug)]
 enum Msg {
+	Menu(MenuEvent),
+	About,
 	Maximise,
 	OpenDialog,
 	Quit,
@@ -56,9 +65,35 @@ enum Msg {
 }
 
 struct Probe {
+	menus: MenuState,
+	/// What the system last said about how the app looks; the title bar takes its button layout and
+	/// actions from it.
+	appearance: Appearance,
 	text: String,
 	preedit: String,
 	shell: Arc<OnceLock<Arc<ShellProxy>>>,
+}
+
+impl Probe {
+	/// File: Open (the desktop's file chooser) and Quit. Help: About.
+	fn model(&self) -> MenuModel<Msg> {
+		let item = |label: UiText, message: Msg| MenuItem::new(label, message);
+		MenuModel::new([
+			Menu::new(
+				t(msg::MENUS_FILE),
+				[
+					item(t(msg::MENUS_FILE_OPEN), Msg::PickFile).into(),
+					item(t(msg::MENUS_FILE_QUIT), Msg::Quit)
+						.shortcut(Shortcut::ctrl('q'))
+						.into(),
+				],
+			),
+			Menu::new(
+				t(msg::MENUS_HELP),
+				[item(t(msg::MENUS_HELP_ABOUT), Msg::About).into()],
+			),
+		])
+	}
 }
 
 impl App for Probe {
@@ -66,6 +101,14 @@ impl App for Probe {
 
 	fn update(&mut self, message: Msg) -> Task<Msg> {
 		let task = match message {
+			Msg::Menu(event) => {
+				self.menus.apply(event);
+				return Task::none();
+			}
+			Msg::About => {
+				println!("menu: about");
+				Task::none()
+			}
 			Msg::Maximise => Task::command(Command::Window(WindowAction::ToggleMaximise)),
 			Msg::Quit => Task::command(Command::Quit),
 			Msg::OpenDialog => {
@@ -77,9 +120,12 @@ impl App for Probe {
 						spec,
 						build: Box::new(|wake| {
 							let theme = Theme::load(ThemeId::AfterglowLight).expect("theme");
-							Box::new(Runtime::with_waker(Dialog, theme, FakeMeasure, move || {
-								wake()
-							})) as Box<dyn Host>
+							Box::new(Runtime::with_waker(
+								Dialog,
+								theme,
+								SharedText::new(),
+								move || wake(),
+							)) as Box<dyn Host>
 						}),
 						on_close: Some(Box::new(|| println!("dialog closed"))),
 					});
@@ -127,8 +173,13 @@ impl App for Probe {
 	}
 
 	fn view(&self) -> Element<Msg> {
-		column([
-			Element::new(Strip).height(Dim::Px(40.0)),
+		let menus = Menus::new(self.model(), &self.menus, Msg::Menu).bar_visible(false);
+		let bar = TitleBar::new()
+			.start(menus.app_button(t(msg::MENU_APP)))
+			.title(UiText::data("Lintel probe")) // check-i18n: allow
+			.appearance(&self.appearance);
+		let page = column([
+			Element::from(bar).height(Dim::Px(40.0)),
 			row([
 				Button::new(t(msg::COMMON_OK))
 					.kind(ButtonKind::Primary)
@@ -159,7 +210,23 @@ impl App for Probe {
 			.height(Dim::Px(32.0))])
 			.padding(Padding::symmetric(Space::S4, Space::None))
 			.height(Dim::Px(32.0)),
-		])
+		]);
+		menus.host(page)
+	}
+
+	fn appearance_changed(&mut self, appearance: &Appearance) -> Task<Msg> {
+		println!(
+			"appearance: scheme={:?} accent={:?} reduced_motion={} text_scale={} high_contrast={} layout={:?} actions={:?}",
+			appearance.scheme,
+			appearance.accent,
+			appearance.reduced_motion,
+			appearance.text_scale,
+			appearance.high_contrast,
+			appearance.button_layout,
+			appearance.titlebar_actions,
+		);
+		self.appearance = appearance.clone();
+		Task::none()
 	}
 
 	fn title(&self) -> UiText {
@@ -174,31 +241,6 @@ trait IntoElement<Msg> {
 impl<Msg: Clone + 'static> IntoElement<Msg> for Button<Msg> {
 	fn into_element(self) -> Element<Msg> {
 		self.into()
-	}
-}
-
-/// The strip a press on drags the window by.
-struct Strip;
-
-impl Widget<Msg> for Strip {
-	fn measure(&self, _cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
-		Size::new(0.0, 40.0)
-	}
-
-	fn paint(&self, cx: &mut PaintCx<'_>) {
-		let accent = cx.theme().chrome.accent;
-		cx.fill(cx.rect(), accent);
-	}
-
-	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
-		if let WidgetEvent::PointerDown {
-			button: PointerButton::Primary,
-			..
-		} = event
-		{
-			cx.command(Command::Window(WindowAction::StartDragging));
-			cx.consume();
-		}
 	}
 }
 
@@ -326,9 +368,12 @@ fn main() {
 			}
 		}
 	}
-	let theme = Theme::load(ThemeId::AfterglowLight).expect("the Afterglow light theme");
+	// The default theme, which follows the system's light or dark setting.
+	let theme = Theme::load(ThemeId::Afterglow).expect("the Afterglow theme");
 	let shell = Arc::new(OnceLock::new());
 	let app = Probe {
+		menus: MenuState::new(),
+		appearance: Appearance::default(),
 		text: String::new(),
 		preedit: String::new(),
 		shell: Arc::clone(&shell),
@@ -344,7 +389,7 @@ fn main() {
 			let _ = shell.set(proxy);
 		})),
 	};
-	if let Err(error) = lintel_shell::run(app, FakeMeasure, options) {
+	if let Err(error) = lintel_shell::run(app, SharedText::new(), options) {
 		eprintln!("{error}");
 		std::process::exit(1);
 	}

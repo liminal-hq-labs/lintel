@@ -2,6 +2,27 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-03 — Linux appearance and shell follow-ups (WP-UIK-16, WP-UIK-SHELL2)
+
+### Done
+
+- Linux appearance (UIK-176, UIK-177): scheme, accent, contrast, reduced motion, text scale, button layout and title bar actions from the portal, then gsettings, KDE's files and xfconf, with change notification (`dbus-monitor` on the portal, `gsettings monitor`, `xfconf-query -m`, a poll of KDE's files) and defaults when nothing answers. `Appearance::high_contrast` is new in core.
+- Windows appearance changes (UIK-178): registry change notification on the theme, DWM, accessibility and desktop keys.
+- Modifier changes reach core (UIK-179): Shift-click and Ctrl-click work in a real window.
+- GPU frames are presented in a real window (UIK-180): attach, draw, blit, fall back to the CPU with a softbuffer surface made late, `auto` refuses software adapters, dialogs draw on the CPU.
+- The title bar's `start` slot holds `Menus::app_button` under `Menus::host`, and `TitleBar::appearance` takes the desktop's layout and actions live (UIK-181). The shell also gives each frame the current theme's ground and follows the system for the default theme.
+- Tests: 30 unit tests of the Linux reader and watcher from fixtures and fake tools; the X11 window script on `--renderer cpu` and `gpu` (22 checks each, with real pointer and key input in headless mutter, the app menu by pointer and F10, Shift and Ctrl clicks); a script that destroys the GPU device in a real window; a script that changes a stand-in portal's scheme, accent, layout, text scale, motion, contrast and double-click action live. Evidence is in `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-16/`.
+
+### Not verified
+
+- A real GNOME or KDE session (the owner check in the evidence folder), a Wayland window on the GPU path, Windows 11 with a real appearance change, a transparent GPU surface for the shadow margin, and the GL adapter presenting to an X window (it cannot, and the window falls back to the CPU).
+
+### Next
+
+- A transparent GPU surface so the Wayland shadow margin can come back on the GPU path (UIK-180).
+- One GPU device shared by the main window and its dialogs.
+- Gallery pages and `make` targets for the new window scripts (the Makefile belongs to WP-UIK-14).
+
 ## 2026-12-03 — Dialogs and file picker (WP-UIK-13)
 
 ### Done

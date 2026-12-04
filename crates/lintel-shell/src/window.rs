@@ -205,6 +205,10 @@ pub struct FrameInfo {
 	pub scale: f64,
 	/// The shadow margin in logical pixels; the display list's origin is inside it.
 	pub margin: f64,
+	/// The ground colour the host's theme has now (red, green, blue), which can change while the
+	/// window is open when the theme follows the system. `None` keeps the colour the presenter was
+	/// made with.
+	pub ground: Option<[u8; 3]>,
 }
 
 /// Puts a display list on the window. The shell's is

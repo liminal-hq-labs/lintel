@@ -114,3 +114,17 @@ fn a_lost_gpu_device_switches_the_window_to_the_cpu_and_keeps_drawing() {
 		"too few checks ran:\n{text}"
 	);
 }
+
+/// A stand-in portal changes the desktop's settings while the window is open; the shell reads them
+/// at start, tells the app of each change once, and the window follows (theme, button layout, text).
+#[test]
+fn a_change_of_the_desktop_appearance_reaches_the_window_while_it_is_open() {
+	if skip_unless_asked() {
+		return;
+	}
+	let text = run_script("appearance.sh", None);
+	assert!(
+		text.matches("PASS").count() >= 15,
+		"too few checks ran:\n{text}"
+	);
+}
