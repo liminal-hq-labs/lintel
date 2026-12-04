@@ -11,6 +11,8 @@ use lintel_shell::{Native, Platform, PlatformKind};
 fn native_platform_is_this_operating_system() {
 	let expected = if cfg!(windows) {
 		PlatformKind::Windows
+	} else if cfg!(target_os = "macos") {
+		PlatformKind::MacOs
 	} else {
 		PlatformKind::Linux
 	};

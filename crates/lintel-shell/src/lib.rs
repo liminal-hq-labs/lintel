@@ -6,7 +6,7 @@
 //! The platform shell: the only Lintel crate that touches the OS window.
 //!
 //! The cross-platform modules below sit over a [`Platform`] trait. `linux` and `windows` are the
-//! two halves that implement it; they are built at the same time by separate packages and touch
+//! two halves that implement it (`macos` is a placeholder); they are built at the same time by separate packages and touch
 //! no file in each other's folder.
 //!
 //! A stub: the modules are registered and empty.
@@ -23,6 +23,8 @@ pub mod window;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
+#[cfg(target_os = "macos")]
+pub mod macos;
 #[cfg(windows)]
 pub mod windows;
 
@@ -34,6 +36,9 @@ pub type Native = linux::LinuxPlatform;
 /// The platform this build runs on.
 #[cfg(windows)]
 pub type Native = windows::WindowsPlatform;
+/// The platform this build runs on (a placeholder).
+#[cfg(target_os = "macos")]
+pub type Native = macos::MacOsPlatform;
 
 /// Runs an app on the platform this build runs on.
 #[cfg(target_os = "linux")]
@@ -41,3 +46,6 @@ pub use linux::run;
 /// Runs an app on the platform this build runs on.
 #[cfg(windows)]
 pub use windows::run;
+/// Runs an app on the platform this build runs on (a placeholder).
+#[cfg(target_os = "macos")]
+pub use macos::run;
