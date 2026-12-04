@@ -834,3 +834,126 @@
 
 # translator: Says that the last dialog was closed without choosing.
 "gallery.dialogs.dismissed" = "Last answer: closed without choosing."
+
+# translator: The accent button at the start of the ribbon's tab row. It opens the app's file menu.
+"ribbon.file" = "File"
+
+# translator: Accessible name of the ribbon's row of tabs.
+"ribbon.tabs" = "Ribbon tabs"
+
+# translator: One side of a switch at the end of the ribbon's tab row. Easy hides the advanced commands.
+"ribbon.easy" = "Easy"
+
+# translator: The other side of that switch. Expert shows every command.
+"ribbon.expert" = "Expert"
+
+# translator: Accessible name of the ribbon, a bar of commands in tabs under the window's title bar.
+"ribbon.label" = "Ribbon"
+
+# translator: Accessible name of the classic toolbar, one row of command buttons.
+"ribbon.classic.label" = "Toolbar"
+
+# translator: Accessible name of a group of buttons in the classic toolbar.
+"ribbon.classic.group" = "Commands"
+
+# translator: A menu item and a ribbon button. It shows the tabbed ribbon of commands under the menu bar.
+"gallery.commands.ribbon" = "Ribbon"
+
+# translator: A menu item. It shows one row of icon buttons under the menu bar instead of the ribbon.
+"gallery.commands.classic" = "Classic toolbar"
+
+# translator: A menu item. It shows nothing under the menu bar.
+"gallery.commands.hidden" = "Hidden"
+
+# translator: Name of a submenu that chooses what sits under the menu bar: the ribbon, a classic toolbar or nothing.
+"gallery.menu.commands" = "Commands row"
+
+# translator: A menu item with a tick. It shows or hides the row of menu titles.
+"gallery.menu.show_menu_bar" = "Show menu bar"
+
+# translator: A menu item with a tick. It shows or hides the window's title bar. With it hidden the menu bar row carries the window buttons.
+"gallery.menu.show_title_bar" = "Show title bar"
+
+# translator: The name of the app, as the first, bold menu of a macOS-style menu bar. A product name.
+"gallery.menu.app_name" = "Lintel gallery"
+
+# translator: Name of the ribbon tab that holds the window settings.
+"gallery.ribbon.tab.home" = "Home"
+
+# translator: Name of the ribbon tab that has one button for each gallery page.
+"gallery.ribbon.tab.pages" = "Pages"
+
+# translator: Name of the ribbon tab that holds the theme and the window controls.
+"gallery.ribbon.tab.look" = "Look"
+
+# translator: Name of the ribbon tab that holds About and Quit.
+"gallery.ribbon.tab.help" = "Help"
+
+# translator: Name of a ribbon tab that appears only while the form controls page is open, to show a contextual tab.
+"gallery.ribbon.tab.forms" = "Form tools"
+
+# translator: Label under a group of ribbon buttons that show or hide parts of the window.
+"gallery.ribbon.group.window" = "Window"
+
+# translator: Label under a group of ribbon buttons that choose what sits under the menu bar.
+"gallery.ribbon.group.commands" = "Below the menu bar"
+
+# translator: Label under the ribbon buttons that open a gallery page.
+"gallery.ribbon.group.pages" = "Go to page"
+
+# translator: Label under the ribbon buttons that choose the colour theme.
+"gallery.ribbon.group.theme" = "Theme"
+
+# translator: Label under the ribbon buttons that choose how the minimise, maximise and close buttons look.
+"gallery.ribbon.group.controls" = "Window controls"
+
+# translator: Label under the ribbon buttons that choose the processor or the graphics card. Shown in Expert mode only.
+"gallery.ribbon.group.renderer" = "Renderer"
+
+# translator: Label under the ribbon buttons that open the About dialog or quit.
+"gallery.ribbon.group.about" = "About"
+
+# translator: Label under the ribbon button of the contextual tab.
+"gallery.ribbon.group.forms" = "Form samples"
+
+# translator: A ribbon button that shows or hides the menu bar.
+"gallery.ribbon.menu_bar" = "Menu bar"
+
+# translator: A ribbon button that shows or hides the title bar.
+"gallery.ribbon.title_bar" = "Title bar"
+
+# translator: A ribbon button that makes the underlined letters in menus show always, or only after Alt.
+"gallery.ribbon.letters" = "Always underline"
+
+# translator: A ribbon button that closes the app.
+"gallery.ribbon.quit" = "Quit"
+
+# translator: A ribbon button that opens the About dialog.
+"gallery.ribbon.about" = "About"
+
+# translator: A ribbon button that uses the window controls of the system the app runs on.
+"gallery.ribbon.system" = "System"
+
+# translator: A ribbon button on the contextual tab. It does nothing but be seen.
+"gallery.ribbon.reset" = "Reset form"
+
+# translator: Name of a gallery page that shows the ribbon and the classic toolbar.
+"gallery.page.ribbon" = "Ribbon"
+
+# translator: Introduction to the ribbon page.
+"gallery.intro.ribbon" = "The ribbon in its three variants and two densities, and the classic toolbar. The one under the menu bar is the live one: choose Ribbon, Classic toolbar or Hidden from View, Commands row."
+
+# translator: Caption above the full ribbon sample.
+"gallery.ribbon.caption.full" = "Full, comfortable"
+
+# translator: Caption above the compact ribbon sample.
+"gallery.ribbon.caption.compact" = "Full, compact (no group labels)"
+
+# translator: Caption above the simplified ribbon sample.
+"gallery.ribbon.caption.simplified" = "Simplified (one row)"
+
+# translator: Caption above the collapsed ribbon sample.
+"gallery.ribbon.caption.collapsed" = "Collapsed (tabs only; a click drops the panel)"
+
+# translator: Caption above the classic toolbar sample.
+"gallery.ribbon.caption.classic" = "Classic toolbar"

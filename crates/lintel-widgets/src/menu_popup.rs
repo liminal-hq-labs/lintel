@@ -372,7 +372,6 @@ fn paint_panel<Msg: Clone + 'static>(
 	panel: &Panel,
 	metrics: &Metrics,
 ) {
-	let rtl = cx.is_rtl();
 	let entries = menus.entries_at(session, panel.level);
 	let theme_shadow = cx.theme().shadow.panel;
 	let outer = Shape::rounded(panel.rect, f64::from(cx.theme().radius.md));
@@ -419,7 +418,6 @@ fn paint_panel<Msg: Clone + 'static>(
 				panel,
 				metrics,
 				highlighted == Some(row.entry),
-				rtl,
 				menus.mnemonics_visible(Some(session)),
 			),
 		}
@@ -433,9 +431,9 @@ fn paint_row<Msg>(
 	panel: &Panel,
 	metrics: &Metrics,
 	highlighted: bool,
-	rtl: bool,
 	underline: bool,
 ) {
+	let rtl = cx.is_rtl();
 	let enabled = entry.selectable();
 	if highlighted && enabled {
 		cx.fill(

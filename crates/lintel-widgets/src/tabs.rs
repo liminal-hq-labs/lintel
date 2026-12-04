@@ -138,6 +138,7 @@ struct Tab<Msg> {
 	position: usize,
 	count: usize,
 	selected: bool,
+	reselect: bool,
 	on_select: Select<Msg>,
 }
 
@@ -199,7 +200,7 @@ impl<Msg: 'static> Widget<Msg> for Tab<Msg> {
 				button: PointerButton::Primary,
 				..
 			} => {
-				if !self.item.disabled && !self.selected {
+				if !self.item.disabled && (!self.selected || self.reselect) {
 					cx.emit((self.on_select)(self.position));
 				}
 				cx.consume();
@@ -230,6 +231,27 @@ pub fn tabs<Msg: 'static>(
 	selected: usize,
 	on_select: impl Fn(usize) -> Msg + 'static,
 ) -> Element<Msg> {
+	tabs_with(label, items, selected, false, on_select)
+}
+
+/// [`tabs`] where a click on the chosen tab is sent too, for a collapsed ribbon whose chosen tab
+/// lifts the panel it dropped.
+pub fn tabs_reselecting<Msg: 'static>(
+	label: UiText,
+	items: impl IntoIterator<Item = TabItem>,
+	selected: usize,
+	on_select: impl Fn(usize) -> Msg + 'static,
+) -> Element<Msg> {
+	tabs_with(label, items, selected, true, on_select)
+}
+
+fn tabs_with<Msg: 'static>(
+	label: UiText,
+	items: impl IntoIterator<Item = TabItem>,
+	selected: usize,
+	reselect: bool,
+	on_select: impl Fn(usize) -> Msg + 'static,
+) -> Element<Msg> {
 	let items: Vec<TabItem> = items.into_iter().collect();
 	let on_select: Select<Msg> = Rc::new(on_select);
 	let count = items.len();
@@ -245,6 +267,7 @@ pub fn tabs<Msg: 'static>(
 			position,
 			count,
 			selected: position == selected,
+			reselect,
 			on_select: Rc::clone(&on_select),
 		})
 		.key(position)

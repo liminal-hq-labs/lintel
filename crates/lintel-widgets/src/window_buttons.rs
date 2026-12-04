@@ -43,13 +43,18 @@ pub const WIN11_CONTROL_WIDTH: f32 = 46.0;
 /// `/usr/share/themes/Mint-Y/metacity-1/metacity-theme-3.xml` (`button_width`, `button_height`) and
 /// `button-bg.svg` (a 9 px radius).
 const CINNAMON_SLOT: (f64, f64) = (32.0, 30.0);
+/// A Cinnamon title bar: the 30 px button and Mint-Y's 3 px title border above and below.
+const CINNAMON_BAR_HEIGHT: f32 = 36.0;
+/// A Windows 10 title bar and its caption buttons, approximate (the review's C6).
+const WIN10_BAR_HEIGHT: f32 = 30.0;
 /// The disc behind a Cinnamon glyph, in logical pixels.
 const CINNAMON_DISC: f64 = 18.0;
 /// A macOS traffic light's hit box: the 12 px disc and the 8 px between lights.
 const MAC_SLOT: f64 = 20.0;
-/// A traffic light's diameter.
+/// A traffic light's diameter (approximate).
 const MAC_DISC: f64 = 12.0;
-/// The height of macOS' unified title bar with a plain title.
+/// The height of macOS' unified title bar with a plain title; approximate, like every macOS figure
+/// here (the review's C7 found no Apple page that states them).
 pub const MAC_BAR_HEIGHT: f32 = 28.0;
 /// The corner radius of a macOS window.
 pub const MAC_RADIUS: f32 = 10.0;
@@ -58,7 +63,7 @@ const WIN10_CLOSE: Rgba = Rgba::rgb(0xE8, 0x11, 0x23);
 
 // --- The model ------------------------------------------------------------------------------
 
-/// How the window controls look: the shared chrome's four, then Windows 10 and macOS (UIK-195).
+/// How the window controls look: the shared chrome's four, then Windows 10 and macOS (UIK-197).
 /// Every style can be shown on every system; the desktop's own setting only picks the default.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ControlsStyle {
@@ -131,10 +136,12 @@ impl ControlsStyle {
 		}
 	}
 
-	/// The title bar's height: the theme's, except for macOS' unified bar (28 px, UIK-195).
+	/// The title bar's height: the theme's, except for macOS' unified bar (28 px, UIK-197).
 	pub fn bar_height(self, theme: &Theme) -> f32 {
 		match self {
 			ControlsStyle::MacOs => MAC_BAR_HEIGHT,
+			ControlsStyle::Cinnamon => CINNAMON_BAR_HEIGHT,
+			ControlsStyle::Win10 => WIN10_BAR_HEIGHT,
 			_ => theme.window.title_bar_height,
 		}
 	}
@@ -154,10 +161,13 @@ impl ControlsStyle {
 	/// height.
 	pub fn button_size(self, theme: &Theme) -> Size {
 		match self {
-			ControlsStyle::Win11 | ControlsStyle::Win10 => Size::new(
+			ControlsStyle::Win11 => Size::new(
 				f64::from(WIN11_CONTROL_WIDTH),
 				f64::from(theme.window.title_bar_height),
 			),
+			ControlsStyle::Win10 => {
+				Size::new(f64::from(WIN11_CONTROL_WIDTH), f64::from(WIN10_BAR_HEIGHT))
+			}
 			ControlsStyle::Cinnamon => Size::new(CINNAMON_SLOT.0, CINNAMON_SLOT.1),
 			ControlsStyle::MacOs => Size::new(MAC_SLOT, MAC_SLOT),
 			_ => Size::new(
@@ -604,7 +614,7 @@ impl Icon {
 }
 
 /// Reads every `d` attribute of the `<path>` elements in an SVG master into one path.
-fn parse_master(svg: &str) -> BezPath {
+pub(crate) fn parse_master(svg: &str) -> BezPath {
 	let mut path = BezPath::new();
 	for element in svg.split("<path").skip(1) {
 		let Some(rest) = element.split_once(" d=\"").map(|(_, rest)| rest) else {

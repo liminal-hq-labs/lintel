@@ -148,6 +148,7 @@ pub struct Menu<Msg> {
 	pub(crate) label: UiText,
 	pub(crate) entries: Vec<MenuEntry<Msg>>,
 	pub(crate) enabled: bool,
+	pub(crate) strong: bool,
 }
 
 impl<Msg> Menu<Msg> {
@@ -157,7 +158,14 @@ impl<Msg> Menu<Msg> {
 			label,
 			entries: entries.into_iter().collect(),
 			enabled: true,
+			strong: false,
 		}
+	}
+
+	/// Whether the menu's title in the bar is bold: macOS' application menu, named after the app.
+	pub fn strong(mut self, strong: bool) -> Menu<Msg> {
+		self.strong = strong;
+		self
 	}
 
 	/// Whether the menu can be opened. A disabled menu stays visible.
@@ -448,7 +456,7 @@ impl MenuState {
 	}
 }
 
-/// When the marked letter of a label is underlined (UIK-194).
+/// When the marked letter of a label is underlined (UIK-196).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum MnemonicMode {
 	/// Always, as the first version drew them.
@@ -549,6 +557,12 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 	/// and the mnemonic keys do nothing outside an open menu.
 	pub fn bar_visible(self, visible: bool) -> Menus<Msg> {
 		self.edit(|inner| inner.bar_visible = visible)
+	}
+
+	/// Gives the app menu button its own list instead of every bar menu one after another. Used
+	/// where the bar is not the app's whole menu (the gallery's toggles lead its list).
+	pub fn app_entries(self, entries: Vec<MenuEntry<Msg>>) -> Menus<Msg> {
+		self.edit(|inner| inner.flat = entries)
 	}
 
 	/// When the marked letters are underlined; the default is [`MnemonicMode::OnAlt`].

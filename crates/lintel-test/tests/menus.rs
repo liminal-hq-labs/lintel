@@ -399,7 +399,7 @@ fn a_menu_keeps_inside_the_window() {
 	both_scales(&mut ui, "context-clamped");
 }
 
-// --- Mnemonics (UIK-194) ------------------------------------------------------------------
+// --- Mnemonics (UIK-196) ------------------------------------------------------------------
 
 fn alt_down() -> Event {
 	Event::Key(lintel_core::event::KeyEvent::press(Key::Alt))

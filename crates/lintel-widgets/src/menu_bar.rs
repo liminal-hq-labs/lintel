@@ -13,6 +13,7 @@
 use accesskit::{Action, HasPopup, Node, Role};
 use lintel_core::event::{Key, PointerButton, WidgetEvent};
 use lintel_core::geometry::{Rect, Size};
+use lintel_core::text_measure::TextStyle;
 use lintel_core::widget::{Access, AccessCx, Bounds, EventCx, MeasureCx, PaintCx, Widget};
 use lintel_i18n::{msg, t};
 use lintel_scene::Shape;
@@ -64,8 +65,10 @@ impl<Msg: Clone + 'static> MenuBar<Msg> {
 		let mut offset = 0.0;
 		self.labels()
 			.iter()
-			.map(|label| {
-				let width = text_width(&label.text, &metrics.style) + pad * 2.0;
+			.enumerate()
+			.map(|(index, label)| {
+				let width =
+					text_width(&label.text, &self.style_of(index, &metrics.style)) + pad * 2.0;
 				let title = if rtl {
 					Rect::new(rect.x1 - offset - width, rect.y0, rect.x1 - offset, rect.y1)
 				} else {
@@ -75,6 +78,21 @@ impl<Msg: Clone + 'static> MenuBar<Msg> {
 				title
 			})
 			.collect()
+	}
+
+	/// The text style of title `index`: the bar's, or bold for a strong menu.
+	fn style_of(&self, index: usize, base: &TextStyle) -> TextStyle {
+		let mut style = *base;
+		if self
+			.menus
+			.model()
+			.menus
+			.get(index)
+			.is_some_and(|menu| menu.strong)
+		{
+			style.weight = 700;
+		}
+		style
 	}
 
 	fn height(theme: &Theme, rtl: bool) -> f64 {
@@ -170,7 +188,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for MenuBar<Msg> {
 			draw_label(
 				cx,
 				&label,
-				&metrics.style,
+				&self.style_of(index, &metrics.style),
 				area,
 				colour,
 				self.menus.mnemonics_visible(self.menus.state().session()),

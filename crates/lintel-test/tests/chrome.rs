@@ -505,8 +505,8 @@ fn the_macos_lights_sit_at_the_start_in_close_minimise_zoom_order_in_a_28_px_bar
 	assert_eq!(minimise.x0 - close.x0, 20.0, "12 px lights, 8 px apart");
 	assert_eq!(
 		close.x0 + 4.0,
-		12.0,
-		"the disc starts after the bar's 8 px and the slot's 4"
+		8.0,
+		"the disc is 8 px in: a 4 px bar padding and the slot's 4"
 	);
 	assert_eq!((close.y0 + close.y1) / 2.0, 14.0, "centred in a 28 px bar");
 	let metrics: lintel_widgets::title_bar::TitleBar<()> =

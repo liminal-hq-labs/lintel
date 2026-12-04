@@ -368,7 +368,7 @@ impl<Msg: Clone + 'static> ShortcutHost<Msg> {
 impl<Msg: Clone + 'static> Widget<Msg> for ShortcutHost<Msg> {
 	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
 		if let WidgetEvent::PointerDown { .. } = event {
-			// The next pointer press hides the Alt hint (UIK-194); a press a widget consumed
+			// The next pointer press hides the Alt hint (UIK-196); a press a widget consumed
 			// reaches the menus' own widgets, which hide it themselves.
 			self.hint(cx, false);
 			return;

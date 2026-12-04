@@ -114,6 +114,35 @@ struct TitleText {
 	align: TitleAlign,
 	/// The widths measured last, so painting can place the text without a measurer.
 	widths: Cell<(f32, f32)>,
+	/// Whether the title is bold (macOS draws it so).
+	bold: bool,
+}
+
+impl TitleText {
+	fn title_style(&self, cx: &impl TextStyleSource) -> lintel_core::text_measure::TextStyle {
+		let mut style = cx.style("ui-base");
+		if self.bold {
+			style.weight = 700;
+		}
+		style
+	}
+}
+
+/// What a measuring or painting context offers: a named text style.
+trait TextStyleSource {
+	fn style(&self, token: &str) -> lintel_core::text_measure::TextStyle;
+}
+
+impl TextStyleSource for MeasureCx<'_> {
+	fn style(&self, token: &str) -> lintel_core::text_measure::TextStyle {
+		self.text_style(token)
+	}
+}
+
+impl TextStyleSource for PaintCx<'_> {
+	fn style(&self, token: &str) -> lintel_core::text_measure::TextStyle {
+		self.text_style(token)
+	}
 }
 
 impl TitleText {
@@ -168,7 +197,7 @@ const ELLIPSIS: &str = "…"; // check-i18n: allow
 
 impl<Msg: 'static> Widget<Msg> for TitleText {
 	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
-		let title_style = cx.text_style("ui-base");
+		let title_style = self.title_style(cx);
 		let title = cx.measure_text(&self.title.resolve(), &title_style, None);
 		let mut width = title.width;
 		let mut height = title.height;
@@ -193,7 +222,7 @@ impl<Msg: 'static> Widget<Msg> for TitleText {
 			(f64::from(title), f64::from(subtitle))
 		};
 		let gap = TitleText::gap(cx.theme());
-		let title_style = cx.text_style("ui-base");
+		let title_style = self.title_style(cx);
 		let subtitle_style = cx.text_style("ui-sm");
 		let total = if self.subtitle.is_some() {
 			title_width + gap + subtitle_width
@@ -631,6 +660,9 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 		let padding = lintel_core::layout::Padding {
 			start: if flush && start_controls.is_some() {
 				Space::None
+			} else if style.is_mac() && start_controls.is_some() {
+				// The 20 px light slots hold a 12 px disc: 4 + 4 puts it 8 px from the edge.
+				Space::S1
 			} else {
 				Space::S2
 			},
@@ -661,6 +693,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 					subtitle: self.subtitle,
 					align: self.align,
 					widths: Cell::new((0.0, 0.0)),
+					bold: style.is_mac(),
 				})
 				.min_width(Dim::Px(0.0))
 				.align_self(Align::Center),
