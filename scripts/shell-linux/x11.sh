@@ -38,14 +38,24 @@ geometry() { # window id -> "x y w h"
 shot() { [ -n "$shots" ] && import -window "${2:-$win}" "$shots/$1.png"; }
 windows() { xdotool search --class lintel-probe | sort -n; }
 
-(ulimit -v 6000000; exec "$probe" >"$out" 2>"$err") &
+renderer=${LINTEL_TEST_RENDERER:-cpu}
+# The GPU path maps a lot of address space for the driver, so its cap is higher.
+cap=6000000; [ "$renderer" = cpu ] || cap=24000000
+(ulimit -v $cap; exec "$probe" --renderer "$renderer" >"$out" 2>"$err") &
 pid=$!
 sleep 2.5
 win=$(windows | head -1)
+if [ -z "$win" ] && grep -q "was asked for but is unavailable" "$err"; then
+	echo "SKIP  no GPU adapter on this machine, so the gpu renderer cannot run: $(grep -m1 unavailable "$err")"
+	[ "$started_session" = yes ] && bash "$here/session.sh" stop
+	exit 0
+fi
 [ -n "$win" ] || { echo "FAIL  no window appeared"; kill "$pid" 2>/dev/null; exit 1; }
 read -r x0 y0 w0 h0 <<<"$(geometry "$win")"
 echo "start: $x0,$y0 ${w0}x${h0}"
 check "the window opens undecorated at 960x640 on X11 with no shadow margin" "$([ "$w0" = 960 ] && [ "$h0" = 640 ] && grep -q 'session: X11' "$err" && echo yes || echo no)"
+check "the shell presents with the $renderer renderer it was asked for" "$(grep -q "presenter: ${renderer^^}" "$err" && echo yes || echo no)"
+echo "presenter: $(grep -m1 'presenter:' "$err")"
 shot 01-start
 
 # Drag by the strip.

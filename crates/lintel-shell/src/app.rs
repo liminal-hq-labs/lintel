@@ -72,9 +72,14 @@ pub trait WindowHooks: 'static {
 		attributes
 	}
 
-	/// The presenter for `window`, clearing to `ground` (red, green, blue) behind the frame.
-	fn presenter(&self, window: Arc<Window>, ground: [u8; 3])
-	-> Result<Box<dyn Presenter>, String>;
+	/// The presenter for `window`, clearing to `ground` (red, green, blue) behind the frame. `child`
+	/// is true for a child window.
+	fn presenter(
+		&self,
+		window: Arc<Window>,
+		ground: [u8; 3],
+		child: bool,
+	) -> Result<Box<dyn Presenter>, String>;
 
 	/// The clipboard for the app.
 	fn clipboard(&self, window: &Window) -> Box<dyn Clipboard>;
@@ -449,7 +454,7 @@ impl<H: WindowHooks> Shell<H> {
 		);
 		let presenter = self
 			.hooks
-			.presenter(Arc::clone(&window), self.ground)
+			.presenter(Arc::clone(&window), self.ground, child.is_some())
 			.map_err(ShellError::Presenter)?;
 		log!("presenter: {}", presenter.describe());
 		let mut configured_margin = margin;

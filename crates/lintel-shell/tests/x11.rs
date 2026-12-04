@@ -34,23 +34,26 @@ fn probe_path() -> PathBuf {
 		.join("probe")
 }
 
-#[test]
-fn the_shell_drags_maximises_resizes_and_hosts_a_modal_dialog_on_x11() {
-	if std::env::var_os("LINTEL_X11_TEST").is_none() {
-		eprintln!("skipped: set LINTEL_X11_TEST=1 to run the window test");
-		return;
-	}
+/// Runs `script` against the probe with the environment `renderer` and returns what it printed.
+fn run_script(script: &str, renderer: Option<&str>) -> String {
 	let probe = probe_path();
 	assert!(probe.exists(), "build the probe first: {}", probe.display());
-	let run_folder = std::env::temp_dir().join(format!("lintel-shell-x11-{}", std::process::id()));
-	let output = Command::new("bash")
-		.arg(workspace_root().join("scripts/shell-linux/x11.sh"))
+	let run_folder = std::env::temp_dir().join(format!(
+		"lintel-shell-x11-{}-{}",
+		std::process::id(),
+		renderer.unwrap_or("none")
+	));
+	let mut command = Command::new("bash");
+	command
+		.arg(workspace_root().join("scripts/shell-linux").join(script))
 		.arg(&probe)
-		.env("LINTEL_SHELL_RUN", &run_folder)
-		.output()
-		.expect("bash runs the script");
+		.env("LINTEL_SHELL_RUN", &run_folder);
+	if let Some(renderer) = renderer {
+		command.env("LINTEL_TEST_RENDERER", renderer);
+	}
+	let output = command.output().expect("bash runs the script");
 	let _ = std::fs::remove_dir_all(&run_folder);
-	let text = String::from_utf8_lossy(&output.stdout);
+	let text = String::from_utf8_lossy(&output.stdout).into_owned();
 	println!("{text}");
 	eprintln!("{}", String::from_utf8_lossy(&output.stderr));
 	let failures: Vec<&str> = text
@@ -63,8 +66,51 @@ fn the_shell_drags_maximises_resizes_and_hosts_a_modal_dialog_on_x11() {
 		"the script exited with {}",
 		output.status
 	);
+	text
+}
+
+fn skip_unless_asked() -> bool {
+	if std::env::var_os("LINTEL_X11_TEST").is_none() {
+		eprintln!("skipped: set LINTEL_X11_TEST=1 to run the window test");
+		return true;
+	}
+	false
+}
+
+#[test]
+fn the_shell_drags_maximises_resizes_and_hosts_a_modal_dialog_on_x11_with_the_cpu_renderer() {
+	if skip_unless_asked() {
+		return;
+	}
+	let text = run_script("x11.sh", Some("cpu"));
 	assert!(
-		text.matches("PASS").count() >= 14,
+		text.matches("PASS").count() >= 15,
+		"too few checks ran:\n{text}"
+	);
+}
+
+/// The same run on the GPU renderer: with a hardware adapter or lavapipe it draws and presents
+/// through wgpu; with no adapter at all the script prints SKIP.
+#[test]
+fn the_shell_drags_maximises_resizes_and_hosts_a_modal_dialog_on_x11_with_the_gpu_renderer() {
+	if skip_unless_asked() {
+		return;
+	}
+	let text = run_script("x11.sh", Some("gpu"));
+	assert!(
+		text.contains("SKIP") || text.matches("PASS").count() >= 15,
+		"too few checks ran:\n{text}"
+	);
+}
+
+#[test]
+fn a_lost_gpu_device_switches_the_window_to_the_cpu_and_keeps_drawing() {
+	if skip_unless_asked() {
+		return;
+	}
+	let text = run_script("gpu-fallback.sh", None);
+	assert!(
+		text.contains("SKIP") || text.matches("PASS").count() >= 6,
 		"too few checks ran:\n{text}"
 	);
 }

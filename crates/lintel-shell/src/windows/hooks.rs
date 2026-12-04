@@ -83,8 +83,9 @@ impl WindowHooks for WindowsPlatform {
 		&self,
 		window: Arc<Window>,
 		ground: [u8; 3],
+		child: bool,
 	) -> Result<Box<dyn Presenter>, String> {
-		Ok(Box::new(BackendPresenter::new(window, ground)?))
+		Ok(Box::new(BackendPresenter::new(window, ground, child)?))
 	}
 
 	fn clipboard(&self, _window: &Window) -> Box<dyn Clipboard> {

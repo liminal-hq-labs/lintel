@@ -104,7 +104,7 @@ Every interactive widget exposes an AccessKit role, name, state and actions. Eve
 - `Host` (in `lintel-shell::child`): what a window shows; implemented for core's `Runtime`.
 - `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
 - `cargo xtask check-i18n`, `check-tokens` and `size`: the repository's checks.
-- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`: environment variables.
+- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`, `LINTEL_SHELL_SIMULATE_DEVICE_LOSS`: environment variables.
 
 ## Settings and defaults
 

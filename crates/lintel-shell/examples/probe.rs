@@ -313,6 +313,19 @@ impl App for Dialog {
 }
 
 fn main() {
+	// `--renderer auto|cpu|gpu`, which wins over `LINTEL_RENDERER`.
+	let mut arguments = std::env::args().skip(1);
+	while let Some(argument) = arguments.next() {
+		if argument == "--renderer" {
+			match arguments.next() {
+				Some(value) => lintel_shell::render::set_renderer_flag(&value),
+				None => {
+					eprintln!("--renderer needs auto, cpu or gpu");
+					std::process::exit(2);
+				}
+			}
+		}
+	}
 	let theme = Theme::load(ThemeId::AfterglowLight).expect("the Afterglow light theme");
 	let shell = Arc::new(OnceLock::new());
 	let app = Probe {
