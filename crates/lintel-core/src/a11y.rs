@@ -156,10 +156,26 @@ fn collect<Msg: 'static>(
 		scale: inputs.scale,
 		window: inputs.ui.window,
 	};
+	// A focus region is a landmark: its widget's node is named by the region when it has no name of
+	// its own, and a widget with no node gets one that holds its children.
+	let access = match (node.widget.access(&cx), &node.region) {
+		(Some(mut access), Some(region)) => {
+			if access.node.label().is_none_or(str::is_empty) {
+				access.node.set_label(region.label.resolve());
+			}
+			Some(access)
+		}
+		(None, Some(region)) => {
+			let mut landmark = Node::new(region.landmark.role());
+			landmark.set_label(region.label.resolve());
+			Some(Access::new(landmark))
+		}
+		(access, None) => access,
+	};
 	let Some(Access {
 		node: mut out,
 		parts,
-	}) = node.widget.access(&cx)
+	}) = access
 	else {
 		return children;
 	};

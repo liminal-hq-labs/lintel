@@ -20,6 +20,7 @@ use crate::geometry::{Point, Rect, Size};
 use crate::id::{IdMap, WidgetId};
 use crate::layout::{Engine, LayoutNode, LayoutStyle, mirror};
 use crate::overlay::{self, Anchor, Overlay};
+use crate::region::Region;
 use crate::state::{Interaction, ScrollState, StateMap, UiState};
 use crate::text_measure::TextMeasure;
 use crate::widget::{Bounds, MeasureCx, PaintCx, ScrollInfo, Widget};
@@ -41,6 +42,8 @@ pub(crate) struct Node<Msg> {
 	pub scroll: Option<ScrollInfo>,
 	/// Set when the node floats above the content.
 	pub overlay: Option<Box<Overlay<Msg>>>,
+	/// Set when the node is a focus region.
+	pub region: Option<Region>,
 	/// The children that take part in layout and placement (not the overlays among them), when
 	/// that is not all of them.
 	pub flow: Option<Box<[usize]>>,
@@ -104,6 +107,7 @@ impl<Msg: 'static> Tree<Msg> {
 			style,
 			disabled,
 			overlay,
+			region,
 			children,
 			..
 		} = element;
@@ -122,6 +126,7 @@ impl<Msg: 'static> Tree<Msg> {
 			clip: Rect::ZERO,
 			scroll: None,
 			overlay,
+			region,
 			flow: None,
 		});
 		if self.nodes[index].overlay.is_some() {

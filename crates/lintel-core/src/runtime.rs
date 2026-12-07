@@ -110,6 +110,10 @@ pub struct Runtime<A: App> {
 	follow_system_theme: bool,
 	frame_wanted: Cell<bool>,
 	overlay_focus: Vec<OverlayFocus>,
+	/// The widget that last had the focus in each focus region, by the region's name.
+	region_focus: std::collections::HashMap<String, WidgetId>,
+	/// A region the app asked to focus, done once the view is current.
+	region_request: Option<String>,
 	/// The popups the last paint asked for (see [`crate::popup`]).
 	popup_frames: std::cell::RefCell<Vec<crate::popup::PopupFrame>>,
 	stats: Stats,
@@ -165,6 +169,8 @@ impl<A: App> Runtime<A> {
 			follow_system_theme: false,
 			frame_wanted: Cell::new(false),
 			overlay_focus: Vec::new(),
+			region_focus: std::collections::HashMap::new(),
+			region_request: None,
 			popup_frames: std::cell::RefCell::new(Vec::new()),
 			stats: Stats::default(),
 		}
@@ -379,6 +385,7 @@ impl<A: App> Runtime<A> {
 				self.announce_with(&text.resolve(), politeness);
 			}
 			Command::RequestFrame => self.frame_wanted.set(true),
+			Command::FocusRegion(name) => self.region_request = Some(name),
 			other => self.commands.push(other),
 		}
 	}
@@ -888,6 +895,106 @@ impl<A: App> Runtime<A> {
 		{
 			self.move_focus(!key.modifiers.shift);
 		}
+		if !consumed
+			&& key.pressed
+			&& key.key == Key::Function(6)
+			&& !key.modifiers.ctrl
+			&& !key.modifiers.alt
+		{
+			self.move_region(!key.modifiers.shift);
+		}
+	}
+
+	/// The focus regions F6 can visit, in tree order, each with the widget the focus would land on.
+	/// Regions that are disabled or hold nothing focusable are left out, and so is everything
+	/// outside the topmost modal overlay.
+	fn regions(&self) -> Vec<(usize, usize)> {
+		let modal = self.tree.topmost_modal();
+		self.tree
+			.nodes
+			.iter()
+			.enumerate()
+			.filter(|(index, node)| {
+				node.region.is_some()
+					&& !node.disabled
+					&& modal.is_none_or(|root| self.tree.is_within(*index, root))
+			})
+			.filter_map(|(index, node)| {
+				let name = node.region.as_ref()?.name.as_str();
+				let remembered = self
+					.region_focus
+					.get(name)
+					.and_then(|id| self.tree.index_of(*id))
+					.filter(|at| {
+						self.tree.is_within(*at, index)
+							&& self.tree.nodes[*at].widget.focusable()
+							&& !self.tree.nodes[*at].disabled
+					});
+				let landing = remembered.or_else(|| self.tree.first_focusable_within(index))?;
+				Some((index, landing))
+			})
+			.collect()
+	}
+
+	/// F6 (`forward`) or Shift+F6: moves the focus into the next or previous focus region.
+	fn move_region(&mut self, forward: bool) {
+		let regions = self.regions();
+		let focus = self.ui.focus.and_then(|id| self.tree.index_of(id));
+		// The region the focus is in: the innermost one around it.
+		let current = focus.and_then(|at| {
+			regions
+				.iter()
+				.rposition(|(region, _)| self.tree.is_within(at, *region))
+		});
+		let next = match (current, focus) {
+			(Some(_), _) | (None, None) => crate::region::step(regions.len(), current, forward),
+			// Focus outside every region: the nearest region after (or before) it, wrapping.
+			(None, Some(at)) => if forward {
+				regions
+					.iter()
+					.position(|(region, _)| *region > at)
+					.or(Some(0))
+			} else {
+				regions
+					.iter()
+					.rposition(|(region, _)| *region < at)
+					.or(regions.len().checked_sub(1))
+			}
+			.filter(|_| !regions.is_empty()),
+		};
+		if let Some(next) = next {
+			self.set_focus(Some(regions[next].1), true);
+		}
+	}
+
+	/// Moves the focus into the region the app called `name`, if it is on screen and can take it.
+	fn focus_region_named(&mut self, name: &str) {
+		let landing = self
+			.regions()
+			.into_iter()
+			.find(|(region, _)| {
+				self.tree.nodes[*region]
+					.region
+					.as_ref()
+					.is_some_and(|found| found.name == name)
+			})
+			.map(|(_, landing)| landing);
+		if let Some(landing) = landing {
+			self.set_focus(Some(landing), true);
+		}
+	}
+
+	/// Remembers `index` as the widget to return to in the focus region around it.
+	fn remember_region_focus(&mut self, index: usize) {
+		let mut at = index;
+		while at != crate::tree::NO_PARENT {
+			if let Some(region) = &self.tree.nodes[at].region {
+				self.region_focus
+					.insert(region.name.clone(), self.tree.nodes[index].id);
+				return;
+			}
+			at = self.tree.nodes[at].parent;
+		}
 	}
 
 	fn move_focus(&mut self, forward: bool) {
@@ -914,6 +1021,9 @@ impl<A: App> Runtime<A> {
 			return;
 		}
 		let old = self.ui.focus.and_then(|id| self.tree.index_of(id));
+		if let Some(new) = target {
+			self.remember_region_focus(new);
+		}
 		self.ui.focus = new_id;
 		self.ui.focus_visible = visible && new_id.is_some();
 		if let Some(old) = old {
@@ -1057,6 +1167,9 @@ impl<A: App> Runtime<A> {
 			// reads next (focus, boxes, state) is current. Moving the focus for an overlay can
 			// send messages of its own, which are run before this returns.
 			self.ensure_current();
+			if let Some(name) = self.region_request.take() {
+				self.focus_region_named(&name);
+			}
 			if self.pending.is_empty() {
 				break;
 			}

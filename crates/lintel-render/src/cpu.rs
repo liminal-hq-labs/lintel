@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use lintel_scene::image::{Image, NineSlice};
+use lintel_scene::image::{Image, ImageFilter, NineSlice};
 use lintel_scene::{Brush, DisplayList, Insets, Item, Rect, Shape};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use vello_cpu::kurbo::{Affine, Cap, Join, Shape as _, Stroke};
@@ -46,9 +46,10 @@ pub enum CpuMode {
 	Fast,
 }
 
-/// What identifies a prepared image: the address of its bytes, its size and, for a nine-slice, its
-/// insets in whole image pixels.
-type ImageKey = (usize, u32, u32, [u32; 4]);
+/// What identifies a prepared image: the address of its bytes, its size, and then either, for a
+/// nine-slice, its insets in whole image pixels (kind 1), or, for a plain image, the size it was
+/// averaged down to (kind 0).
+type ImageKey = (usize, u32, u32, [u32; 4], u8);
 
 /// An image ready to draw. A nine-slice is cut into its nine cells so that sampling one cell never
 /// reads its neighbour's pixels, which would soften the edge of a border.
@@ -74,6 +75,18 @@ fn key_of(image: &Image, insets: Option<Insets>) -> ImageKey {
 		insets.map_or([0; 4], |i| {
 			[whole(i.x0), whole(i.y0), whole(i.x1), whole(i.y1)]
 		}),
+		1,
+	)
+}
+
+/// The key of a plain image drawn at `shrunk` pixels, which is its own size when it is not shrunk.
+fn key_of_whole(image: &Image, shrunk: (u32, u32)) -> ImageKey {
+	(
+		Arc::as_ptr(&image.pixels).cast::<u8>() as usize,
+		image.width,
+		image.height,
+		[shrunk.0, shrunk.1, 0, 0],
+		0,
 	)
 }
 
@@ -120,13 +133,26 @@ impl CpuBackend {
 		self.drawn.then(|| self.pixmap.data_as_u8_slice())
 	}
 
-	fn prepare(&mut self, image: &Image, insets: Option<Insets>) -> Option<Prepared> {
-		let key = key_of(image, insets);
+	/// Readies an image for drawing: a plain image averaged down to `shrunk` pixels (its own size
+	/// when it is not shrunk), or a nine-slice cut along `insets`.
+	fn prepare(
+		&mut self,
+		image: &Image,
+		insets: Option<Insets>,
+		shrunk: (u32, u32),
+	) -> Option<Prepared> {
+		let key = match insets {
+			Some(_) => key_of(image, insets),
+			None => key_of_whole(image, shrunk),
+		};
 		if let Some(cached) = self.images.get(&key) {
 			return Some(cached.prepared.clone());
 		}
 		let prepared = match insets {
-			None => Prepared::Whole(Arc::new(to_pixmap(image)?)),
+			None if shrunk == (image.width, image.height) => {
+				Prepared::Whole(Arc::new(to_pixmap(image)?))
+			}
+			None => Prepared::Whole(Arc::new(to_pixmap(&image.downscaled(shrunk.0, shrunk.1)?)?)),
 			Some(_) => Prepared::Cells(cut_cells(image, key.3)?),
 		};
 		if self.images.len() >= IMAGE_CACHE_LIMIT {
@@ -194,14 +220,27 @@ impl Backend for CpuBackend {
 
 		// Decode what the list needs first, so drawing does not need the cache.
 		let mut pixmaps = HashMap::new();
+		let scale = f64::from(target.scale);
 		for item in list.items() {
-			let (image, insets) = match item {
-				Item::Image { image, .. } => (image, None),
-				Item::NineSlice { slice, .. } => (&slice.image, Some(slice.insets)),
+			let (image, insets, shrunk) = match item {
+				Item::Image {
+					image,
+					dest,
+					filter,
+				} => (
+					image,
+					None,
+					filter.resample_size(image, dest.width(), dest.height(), scale),
+				),
+				Item::NineSlice { slice, .. } => (&slice.image, Some(slice.insets), (0, 0)),
 				_ => continue,
 			};
-			if let Some(prepared) = self.prepare(image, insets) {
-				pixmaps.insert(key_of(image, insets), prepared);
+			if let Some(prepared) = self.prepare(image, insets, shrunk) {
+				let key = match insets {
+					Some(_) => key_of(image, insets),
+					None => key_of_whole(image, shrunk),
+				};
+				pixmaps.insert(key, prepared);
 			}
 		}
 
@@ -325,15 +364,21 @@ fn draw(
 					.fill_glyphs(glyphs);
 				context.set_transform(base);
 			}
-			Item::Image { image, dest } => {
-				let Some(Prepared::Whole(pixmap)) = pixmaps.get(&key_of(image, None)) else {
+			Item::Image {
+				image,
+				dest,
+				filter,
+			} => {
+				let shrunk = filter.resample_size(image, dest.width(), dest.height(), scale);
+				let Some(Prepared::Whole(pixmap)) = pixmaps.get(&key_of_whole(image, shrunk))
+				else {
 					continue;
 				};
-				let (width, height) = (f64::from(image.width), f64::from(image.height));
+				let (width, height) = (f64::from(pixmap.width()), f64::from(pixmap.height()));
 				if dest.is_zero_area() || width == 0.0 || height == 0.0 {
 					continue;
 				}
-				context.set_paint(image_paint(pixmap));
+				context.set_paint(image_paint(pixmap, *filter));
 				context.set_paint_transform(
 					Affine::translate((dest.x0, dest.y0))
 						* Affine::scale_non_uniform(dest.width() / width, dest.height() / height),
@@ -426,10 +471,14 @@ fn set_brush(context: &mut RenderContext, brush: &Brush) -> bool {
 	true
 }
 
-fn image_paint(pixmap: &Arc<Pixmap>) -> PaintType {
+fn image_paint(pixmap: &Arc<Pixmap>, filter: ImageFilter) -> PaintType {
+	let mut sampler = peniko::ImageSampler::default();
+	if filter == ImageFilter::Nearest {
+		sampler.quality = peniko::ImageQuality::Low;
+	}
 	PaintType::Image(peniko::ImageBrush {
 		image: ImageSource::Pixmap(pixmap.clone()),
-		sampler: peniko::ImageSampler::default(),
+		sampler,
 	})
 }
 
@@ -533,7 +582,7 @@ fn draw_nine_slice(
 			}
 			let source_width = f64::from(columns[column + 1] - columns[column]);
 			let source_height = f64::from(rows[row + 1] - rows[row]);
-			context.set_paint(image_paint(pixmap));
+			context.set_paint(image_paint(pixmap, ImageFilter::Smooth));
 			context.set_paint_transform(
 				Affine::translate((cell.x0, cell.y0))
 					* Affine::scale_non_uniform(

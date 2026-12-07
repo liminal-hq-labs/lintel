@@ -9,6 +9,22 @@
 - A screen reader that connects after another one left is sent the whole tree again (UIK-100).
 - Reduced motion is honoured, and a text-scale factor applies.
 
+## Landmarks and F6
+
+An app marks the big parts of its window with `Element::region(Region::new(name, label).landmark(Landmark::Navigation))`: a sidebar, the content, a status bar. Each region is a landmark in the tree (`Navigation`, `Main`, `ContentInfo`, `Banner`, `Complementary`, `Search` or a plain `Region`) named by its label, so a screen reader can list the window's parts and jump between them. The widget's own node keeps its role and takes the region's label only when it has no name; a widget with no node of its own (a column) gets one that holds its children (UIK-236).
+
+F6 moves the focus to the next region in tree order and Shift+F6 to the previous, wrapping, as Windows and GNOME apps do (UIK-235).
+
+- The focus lands on the widget that last had it in that region, else on the region's first focusable widget. A region with nothing focusable, or that is disabled, is skipped.
+- With the focus outside every region, F6 goes to the first region after the focused widget (Shift+F6 to the last one before it).
+- A modal overlay keeps F6 to its own regions, as Tab; a widget that consumes F6 itself keeps it.
+- `Command::focus_region("content")` from `update` does the same by name, for a shortcut of the app's own (Ctrl+L to the log). An unknown name does nothing. It runs once the view for that update is built, so a region the same update shows can be named.
+- Tests: `crates/lintel-test/tests/regions.rs` walks the keys forward and back, the memory, the skipped region, a modal dialog, the command and the tree (`tests/golden/app/regions.a11y.txt`).
+
+## Pictures
+
+A `Picture` with a label is an `Image` node named by the label; one without is decoration and has no node. Give every picture that carries meaning a label.
+
 ## Bridges
 
 AT-SPI on Linux and UI Automation on Windows, both through accesskit_winit.

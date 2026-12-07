@@ -21,6 +21,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::window::WindowIcon;
 use accesskit::TreeUpdate;
 use lintel_core::app::App;
 use lintel_core::event::Event;
@@ -198,6 +199,8 @@ pub struct ChildSpec {
 	pub modal: bool,
 	/// Whether the child may be resized.
 	pub resizable: bool,
+	/// The child's own icon (see [`WindowIcon`]); `None` shares the main window's.
+	pub icon: Option<WindowIcon>,
 }
 
 impl ChildSpec {
@@ -210,6 +213,7 @@ impl ChildSpec {
 			centre: true,
 			modal: true,
 			resizable: false,
+			icon: None,
 		}
 	}
 }

@@ -11,7 +11,7 @@
 
 use std::fmt::Write as _;
 
-use crate::image::{Image, NineSlice};
+use crate::image::{Image, ImageFilter, NineSlice};
 use crate::layer::Layer;
 use crate::paint::{self, Brush};
 use crate::shape::{Rect, Shape, number, rect_text};
@@ -44,6 +44,8 @@ pub enum Item {
 		image: Image,
 		/// Where to draw them.
 		dest: Rect,
+		/// How they are resampled.
+		filter: ImageFilter,
 	},
 	/// Draws a nine-slice image stretched to a rectangle.
 	NineSlice {
@@ -130,7 +132,16 @@ impl DisplayList {
 
 	/// Draws an image stretched to `dest`.
 	pub fn image(&mut self, image: Image, dest: Rect) {
-		self.items.push(Item::Image { image, dest });
+		self.image_with(image, dest, ImageFilter::default());
+	}
+
+	/// Draws an image stretched to `dest`, resampled with `filter`.
+	pub fn image_with(&mut self, image: Image, dest: Rect, filter: ImageFilter) {
+		self.items.push(Item::Image {
+			image,
+			dest,
+			filter,
+		});
 	}
 
 	/// Draws a nine-slice image stretched to `dest`.
@@ -209,7 +220,11 @@ impl DisplayList {
 					);
 				}
 				Item::Glyphs(run) => out.push_str(&run.describe()),
-				Item::Image { image, dest } => {
+				Item::Image {
+					image,
+					dest,
+					filter,
+				} => {
 					let _ = write!(
 						out,
 						"image {}x{} at {}",
@@ -217,6 +232,9 @@ impl DisplayList {
 						image.height,
 						rect_text(*dest)
 					);
+					if *filter == ImageFilter::Nearest {
+						out.push_str(" nearest");
+					}
 				}
 				Item::NineSlice { slice, dest } => {
 					let _ = write!(

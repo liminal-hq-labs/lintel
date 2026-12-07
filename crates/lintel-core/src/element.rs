@@ -13,6 +13,7 @@ use std::hash::Hash;
 use crate::id::key_of;
 use crate::layout::LayoutStyle;
 use crate::overlay::Overlay;
+use crate::region::Region;
 use crate::widget::Widget;
 
 /// One node of the tree a view returns.
@@ -22,6 +23,7 @@ pub struct Element<Msg> {
 	pub(crate) key: Option<u64>,
 	pub(crate) disabled: bool,
 	pub(crate) overlay: Option<Box<Overlay<Msg>>>,
+	pub(crate) region: Option<Region>,
 	pub(crate) children: Vec<Element<Msg>>,
 }
 
@@ -34,6 +36,7 @@ impl<Msg: 'static> Element<Msg> {
 			key: None,
 			disabled: false,
 			overlay: None,
+			region: None,
 			children: Vec::new(),
 		}
 	}
@@ -57,6 +60,14 @@ impl<Msg: 'static> Element<Msg> {
 	/// and stays the parent's child for identity, events and the accessibility tree.
 	pub fn overlay(mut self, overlay: Overlay<Msg>) -> Self {
 		self.overlay = Some(Box::new(overlay));
+		self
+	}
+
+	/// Makes the element a focus region: a landmark that F6 and Shift+F6 move the focus to and from,
+	/// and that [`Command::FocusRegion`](crate::task::Command::FocusRegion) can name (see
+	/// [`crate::region`]).
+	pub fn region(mut self, region: Region) -> Self {
+		self.region = Some(region);
 		self
 	}
 

@@ -133,6 +133,7 @@ fn with_picture() -> DisplayList {
 	list.push(lintel_scene::Item::Image {
 		image: picture(),
 		dest: Rect::new(4.0, 4.0, 28.0, 28.0),
+		filter: lintel_scene::image::ImageFilter::Smooth,
 	});
 	list
 }

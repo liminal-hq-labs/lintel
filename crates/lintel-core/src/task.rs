@@ -41,6 +41,11 @@ pub enum Command {
 	/// Announces text at the given [`Politeness`]: `Announce(text)` is `AnnounceWith(text,
 	/// Politeness::Polite)`, and an assertive one is an alert region a reader speaks at once.
 	AnnounceWith(UiText, Politeness),
+	/// Moves the keyboard focus to the focus region the app named with
+	/// [`Element::region`](crate::element::Element::region): the widget that had the focus there
+	/// last, else the region's first focusable one. Core takes it itself; nothing happens when no
+	/// such region is on screen or it holds nothing focusable.
+	FocusRegion(String),
 	/// Keeps frames coming until the next one is drawn: for an animation the app's model drives.
 	/// Core takes it itself (see [`AnimCx`](crate::anim::AnimCx)); the shell never sees it.
 	RequestFrame,
@@ -60,6 +65,11 @@ pub struct Task<Msg> {
 }
 
 impl Command {
+	/// A move of the focus to the region called `name`.
+	pub fn focus_region(name: impl Into<String>) -> Command {
+		Command::FocusRegion(name.into())
+	}
+
 	/// A polite announcement.
 	pub fn announce(text: UiText) -> Command {
 		Command::Announce(text)

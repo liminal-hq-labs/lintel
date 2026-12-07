@@ -530,6 +530,15 @@ impl<H: WindowHooks> Shell<H> {
 			);
 			attributes = attributes.with_position(PhysicalPosition::new(at.0, at.1));
 		}
+		// The icon is set before the hooks run, so a platform hook can still replace it.
+		let icon = child
+			.and_then(|child| child.icon.as_ref())
+			.or(config.icon.as_ref())
+			.and_then(|icon| {
+				winit::window::Icon::from_rgba(icon.rgba().to_vec(), icon.width(), icon.height())
+					.ok()
+			});
+		let attributes = attributes.with_window_icon(icon);
 		let attributes = self.hooks.configure(attributes, config, child);
 		// On Windows a dialog is owned by its parent (a no-op elsewhere).
 		let attributes = match child {
@@ -763,7 +772,10 @@ impl<H: WindowHooks> Shell<H> {
 							self.surfaces[index].feed([Event::Paste(text)]);
 						}
 					}
-					Command::Announce(_) | Command::AnnounceWith(..) | Command::RequestFrame => {
+					Command::Announce(_)
+					| Command::AnnounceWith(..)
+					| Command::FocusRegion(_)
+					| Command::RequestFrame => {
 						// Core turns an announcement into a live region in its tree and flags the
 						// tree changed, and keeps a frame request to itself, so neither reaches the
 						// shell as a command; the redraw that follows carries them (UIK-99). Kept so

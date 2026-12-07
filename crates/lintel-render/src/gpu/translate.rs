@@ -12,11 +12,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use lintel_scene::image::{Image, NineSlice};
+use lintel_scene::image::{Image, ImageFilter, NineSlice};
 use lintel_scene::{Brush, DisplayList, Insets, Item, Rect, Shape};
 use vello::kurbo::{Affine, Cap, Join, Shape as _, Stroke};
 use vello::peniko::{
-	BlendMode, Blob, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageSampler,
+	BlendMode, Blob, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality,
+	ImageSampler,
 };
 
 /// How closely curves are flattened, in logical pixels. The CPU backend's value.
@@ -25,9 +26,10 @@ const TOLERANCE: f64 = 0.05;
 /// How many prepared images are kept before the cache starts again.
 const IMAGE_CACHE_LIMIT: usize = 256;
 
-/// What identifies a prepared image: the address of its bytes, its size and, for a nine-slice, its
-/// insets in whole image pixels.
-type ImageKey = (usize, u32, u32, [u32; 4]);
+/// What identifies a prepared image: the address of its bytes, its size, and then either, for a
+/// nine-slice, its insets in whole image pixels (kind 1), or, for a plain image, the size it was
+/// averaged down to (kind 0).
+type ImageKey = (usize, u32, u32, [u32; 4], u8);
 
 #[derive(Clone)]
 enum Prepared {
@@ -50,6 +52,18 @@ fn key_of(image: &Image, insets: Option<Insets>) -> ImageKey {
 		insets.map_or([0; 4], |i| {
 			[whole(i.x0), whole(i.y0), whole(i.x1), whole(i.y1)]
 		}),
+		1,
+	)
+}
+
+/// The key of a plain image drawn at `shrunk` pixels, which is its own size when it is not shrunk.
+fn key_of_whole(image: &Image, shrunk: (u32, u32)) -> ImageKey {
+	(
+		Arc::as_ptr(&image.pixels).cast::<u8>() as usize,
+		image.width,
+		image.height,
+		[shrunk.0, shrunk.1, 0, 0],
+		0,
 	)
 }
 
@@ -116,13 +130,21 @@ impl Translator {
 							}),
 						);
 				}
-				Item::Image { image, dest } => {
-					let Some(Prepared::Whole(brush)) = self.prepare(image, None) else {
+				Item::Image {
+					image,
+					dest,
+					filter,
+				} => {
+					let shrunk = filter.resample_size(image, dest.width(), dest.height(), scale);
+					let Some(Prepared::Whole(mut brush)) = self.prepare(image, None, shrunk) else {
 						continue;
 					};
+					if *filter == ImageFilter::Nearest {
+						brush.sampler.quality = ImageQuality::Low;
+					}
 					patched = true;
 					let (source_width, source_height) =
-						(f64::from(image.width), f64::from(image.height));
+						(f64::from(brush.image.width), f64::from(brush.image.height));
 					if dest.is_zero_area() || source_width == 0.0 || source_height == 0.0 {
 						continue;
 					}
@@ -142,7 +164,7 @@ impl Translator {
 				}
 				Item::NineSlice { slice, dest } => {
 					let Some(Prepared::Cells(cells)) =
-						self.prepare(&slice.image, Some(slice.insets))
+						self.prepare(&slice.image, Some(slice.insets), (0, 0))
 					else {
 						continue;
 					};
@@ -204,13 +226,29 @@ impl Translator {
 		}
 	}
 
-	fn prepare(&mut self, image: &Image, insets: Option<Insets>) -> Option<Prepared> {
-		let key = key_of(image, insets);
+	/// Readies an image for drawing: a plain image averaged down to `shrunk` pixels (its own size
+	/// when it is not shrunk), or a nine-slice cut along `insets`.
+	fn prepare(
+		&mut self,
+		image: &Image,
+		insets: Option<Insets>,
+		shrunk: (u32, u32),
+	) -> Option<Prepared> {
+		let key = match insets {
+			Some(_) => key_of(image, insets),
+			None => key_of_whole(image, shrunk),
+		};
 		if let Some(cached) = self.images.get(&key) {
 			return Some(cached.prepared.clone());
 		}
 		let prepared = match insets {
-			None => Prepared::Whole(brush_of(image.pixels.clone(), image.width, image.height)?),
+			None if shrunk == (image.width, image.height) => {
+				Prepared::Whole(brush_of(image.pixels.clone(), image.width, image.height)?)
+			}
+			None => {
+				let small = image.downscaled(shrunk.0, shrunk.1)?;
+				Prepared::Whole(brush_of(small.pixels, small.width, small.height)?)
+			}
 			Some(_) => Prepared::Cells(cut_cells(image, key.3)?),
 		};
 		if self.images.len() >= IMAGE_CACHE_LIMIT {
