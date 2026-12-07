@@ -74,6 +74,53 @@ pub enum Hit {
 	Outside,
 }
 
+/// A window's icon: straight RGBA8 pixels, row by row.
+///
+/// X11 and Windows show it in the title bar, the task switcher and the taskbar. Wayland has no
+/// per-window icon: the compositor takes the icon from the desktop file that matches the window's
+/// [`app_id`](WindowConfig::app_id), so ship one with `Icon=` set and name the `app_id` after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowIcon {
+	width: u32,
+	height: u32,
+	rgba: std::sync::Arc<[u8]>,
+}
+
+impl WindowIcon {
+	/// An icon from `rgba`, `width * height * 4` bytes of straight (not premultiplied) RGBA8, or
+	/// `None` when the size is zero or the byte count does not match it.
+	pub fn new(
+		width: u32,
+		height: u32,
+		rgba: impl Into<std::sync::Arc<[u8]>>,
+	) -> Option<WindowIcon> {
+		let rgba = rgba.into();
+		let expected = (width as usize)
+			.checked_mul(height as usize)?
+			.checked_mul(4)?;
+		(width > 0 && height > 0 && rgba.len() == expected).then_some(WindowIcon {
+			width,
+			height,
+			rgba,
+		})
+	}
+
+	/// The width in pixels.
+	pub fn width(&self) -> u32 {
+		self.width
+	}
+
+	/// The height in pixels.
+	pub fn height(&self) -> u32 {
+		self.height
+	}
+
+	/// The pixels, `width * height * 4` bytes.
+	pub fn rgba(&self) -> &[u8] {
+		&self.rgba
+	}
+}
+
 /// What the app asks for when it opens a window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowConfig {
@@ -90,6 +137,9 @@ pub struct WindowConfig {
 	pub app_id: String,
 	/// The shadow margin to use on Wayland, logically. Zero turns it off.
 	pub shadow_margin: f64,
+	/// The window's icon on X11 and Windows (nothing on Wayland, see [`WindowIcon`]). Child windows
+	/// share it unless their [`ChildSpec`](crate::child::ChildSpec) has one of its own.
+	pub icon: Option<WindowIcon>,
 }
 
 impl Default for WindowConfig {
@@ -101,6 +151,7 @@ impl Default for WindowConfig {
 			resizable: true,
 			app_id: "lintel".to_string(),
 			shadow_margin: SHADOW_MARGIN,
+			icon: None,
 		}
 	}
 }
@@ -248,6 +299,16 @@ mod tests {
 	use super::*;
 
 	const WINDOW: (f64, f64) = (1008.0, 688.0);
+
+	#[test]
+	fn an_icon_needs_pixels_for_every_cell() {
+		let icon = WindowIcon::new(2, 3, vec![255_u8; 24]).expect("2 by 3 pixels");
+		assert_eq!((icon.width(), icon.height(), icon.rgba().len()), (2, 3, 24));
+		assert!(WindowIcon::new(2, 3, vec![0_u8; 23]).is_none());
+		assert!(WindowIcon::new(0, 3, Vec::<u8>::new()).is_none());
+		assert!(WindowIcon::new(u32::MAX, u32::MAX, vec![0_u8; 4]).is_none());
+		assert_eq!(WindowConfig::default().icon, None);
+	}
 
 	#[test]
 	fn the_margin_exists_only_on_wayland_and_only_while_floating() {

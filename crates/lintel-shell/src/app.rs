@@ -530,6 +530,15 @@ impl<H: WindowHooks> Shell<H> {
 			);
 			attributes = attributes.with_position(PhysicalPosition::new(at.0, at.1));
 		}
+		// The icon is set before the hooks run, so a platform hook can still replace it.
+		let icon = child
+			.and_then(|child| child.icon.as_ref())
+			.or(config.icon.as_ref())
+			.and_then(|icon| {
+				winit::window::Icon::from_rgba(icon.rgba().to_vec(), icon.width(), icon.height())
+					.ok()
+			});
+		let attributes = attributes.with_window_icon(icon);
 		let attributes = self.hooks.configure(attributes, config, child);
 		// On Windows a dialog is owned by its parent (a no-op elsewhere).
 		let attributes = match child {
