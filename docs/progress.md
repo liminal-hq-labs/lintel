@@ -2,6 +2,24 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-06 — Pictures, window icon and focus regions (feat/images-icon-focus)
+
+### Done
+
+- Pictures (UIK-231, UIK-232): `Image::from_rgba8`, `ImageFilter` (smooth with an exact area average when shrunk, or nearest), `Item::Image` carries the filter, `DisplayList::image_with`, `PaintCx::image` and `image_with`, and the `Picture` widget. Both backends share the averaging, so goldens are deterministic and the GPU follows within the parity metric.
+- Gradient fill from a widget (UIK-233): `PaintCx::fill_linear_gradient` and `fill_brush`.
+- Window icon (UIK-234): `WindowConfig::icon`, `WindowIcon` and `ChildSpec::icon`; the app id was already a setting and is documented against the desktop file.
+- Focus regions (UIK-235, UIK-236): `Element::region`, F6 and Shift+F6 in core, `Command::FocusRegion`, landmarks in the accessibility tree.
+- Tests: the scene goldens `scene/pictures`, `crates/lintel-test/tests/picture.rs` and `regions.rs`, unit tests in `lintel-scene` and `lintel-core`; no existing golden changed. The gallery example `pictures` shows all of it on a real window.
+
+### Not verified
+
+- Windows (the icon and the shell build were not run there), Wayland (the icon comes from the desktop file, not tested), a screen reader on the landmarks, and the GPU backend on a real window (the shell still draws on the CPU).
+
+### Next
+
+- A picture slot on `DialogSpec`, a path-aware SVG master parser and stroke caps and joins on `PaintCx::stroke` are in the Remix Builder request and not done here.
+
 ## 2026-12-04 — Ribbon refinement, the About window and the wordmark header (WP-UIK-RIBBON-ABOUT)
 
 ### Done

@@ -53,6 +53,8 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 - **What the shell presents today.** The shell draws every choice on the CPU backend and logs that it did (`the shell does not present GPU frames yet`), because a GPU frame is not read back for the softbuffer surface until `attach_window` is wired in. The GPU path is checked headless instead: every golden is drawn again on the GPU backend and held to the CPU golden.
 - Committed goldens are CPU f32 PNGs, byte for byte the same on Linux and in the pinned Docker image; the Windows tests job compares them too, and has not run on GitHub. GPU output is never committed; it is compared with the CPU goldens by the parity metric (at most 2% of pixels over 2, 0.3% over 16, 0.01% over 64, mean 1.0; `make parity`).
 
+- **Pictures.** A widget draws an RGBA8 bitmap with `PaintCx::image` or `image_with` (or the `Picture` widget): into any rectangle, under the clips and opacity layers around it, with no tint and the same in every theme. `Image::from_rgba8` takes straight pixels. Smooth (the default) is bilinear at the picture's own size or larger and an exact area average when it is drawn smaller, worked out in device pixels so a 2x display gets more detail; nearest keeps hard pixels. The CPU and GPU backends average with the same code and agree within the parity metric; the CPU result is byte for byte the same on every machine (UIK-231, UIK-232). A widget fills a shape with a gradient through `PaintCx::fill_linear_gradient` or `fill_brush` (UIK-233).
+
 ### Linux shell
 
 `lintel_shell::linux::run` opens the app in an undecorated winit window and drives it: pointer, keyboard, wheel, input method, clipboard and accessibility events go to core, and the commands core returns (drag, maximise, minimise, close, always on top, clipboard, quit) are applied to the window. Each frame goes through a `Presenter`.
@@ -64,6 +66,7 @@ An app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Elem
 - **Child windows.** A dialog is a top-level window of the dialog type with its own runtime, centred over its parent where the window system lets a client place a window (X11). A modal child makes the shell drop its parent's pointer, key and input method events. winit 0.30 cannot parent windows on Wayland, so the compositor decides where a dialog goes there.
 - **File dialogs.** `rfd`: the XDG desktop portal on Linux, the Win32 common item dialogs on Windows. `dialog_window::pick_in_background` runs one on a thread of its own and calls back with the path.
 - **Dialog windows.** `dialog_window::open` puts an app in a modal child window and reports one answer, or a dismissal if the window closes with none. On Windows the dialog is owned by its parent and the parent is disabled while it is open. A dialog opens with the focus on its default button. Synthetic key presses (a window gaining the focus while a key is held) are not typed.
+- **Window icon and app id.** `WindowConfig::icon` (straight RGBA8) is the window's icon on X11 and Windows; children share it unless their `ChildSpec` has one. Wayland shows the icon of the desktop file that matches `WindowConfig::app_id`, which is also the X11 class (UIK-234).
 - `LINTEL_SHELL_LOG=1` prints the shell's decisions on standard error.
 
 ### Window chrome
@@ -100,7 +103,7 @@ Every visible string comes from the catalogue (`UiText`; a literal passed to `Ui
 
 ### Accessibility
 
-Every interactive widget exposes an AccessKit role, name, state and actions, and the harness fails a test when a focusable node has no name (`assert_a11y`, which also checks every gallery page's tree against a golden). Everything works without a mouse, and focus is always a visible 2 px accent ring. Orca and Narrator reading the widgets are not verified. See [docs/accessibility.md](docs/accessibility.md).
+Every interactive widget exposes an AccessKit role, name, state and actions, and the harness fails a test when a focusable node has no name (`assert_a11y`, which also checks every gallery page's tree against a golden). Everything works without a mouse, and focus is always a visible 2 px accent ring. An app marks its sidebar, content and status bar as focus regions; F6 and Shift+F6 move between them and `Command::FocusRegion` jumps to one by name, and each is a landmark in the tree (UIK-235, UIK-236). Orca and Narrator reading the widgets are not verified. See [docs/accessibility.md](docs/accessibility.md).
 
 ### The gallery
 
@@ -114,6 +117,7 @@ Eight pages (window chrome, form controls, menus, lists and navigation, progress
 - `Presenter` (in `lintel-shell::window`): puts a display list on a window; the renderer package supplies the real one.
 - `Host` (in `lintel-shell::child`): what a window shows; implemented for core's `Runtime`.
 - `App::width_changed` (in `lintel-core`): the window's logical width changed; return true when the view fits itself to it (the ribbon does), so the view is rebuilt.
+- `PaintCx::image`, `image_with`, `fill_brush` and `fill_linear_gradient`, `Image::from_rgba8`, `ImageFilter` and `lintel_widgets::picture::Picture` (pictures and gradients); `WindowConfig::icon`, `WindowIcon` and `ChildSpec::icon` (window icon); `Element::region`, `lintel_core::region::{Region, Landmark}` and `Command::FocusRegion` (focus regions).
 - `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
 - `cargo xtask check-i18n`, `check-tokens` and `size` (`size --report` prints the sizes and passes): the repository's checks.
 - `lintel-gallery [--page NAME] [--theme ID] [--locale TAG] [--scale PERCENT] [--renderer NAME] [--version] [--help]`.

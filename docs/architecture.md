@@ -36,6 +36,10 @@ One display list (`lintel-scene`, on kurbo and peniko), two backends behind the 
 - **GPU** (`gpu`): vello on wgpu, rendered to a texture and blitted to the window surface. Linux tries Vulkan then GL; Windows tries DX12, Vulkan then GL. vello needs compute shaders, so a GL-only adapter fails set-up and `auto` falls to the CPU.
 - **Shared:** shadows are nine-slice images, blurred once per theme load on the CPU and drawn as images by both backends. Glyph outlines come from the same bundled fonts on both paths.
 
+### Pictures
+
+`DisplayList::image` and `image_with` carry an RGBA8 `Image` (premultiplied, shared by `Arc`) and an `ImageFilter`. A widget reaches them through `PaintCx::image` and `image_with`, or the `Picture` widget. Before drawing, each backend asks `ImageFilter::resample_size` how large the picture will be in device pixels; a smooth picture drawn smaller than itself is averaged down to that size (`Image::downscaled`, integer arithmetic, one implementation in `lintel-scene` that both backends call) and cached by source bytes and size, then drawn 1:1 with bilinear sampling; a nearest picture is sampled as it is. So the CPU goldens are byte for byte stable and the GPU frame follows within the parity metric (UIK-231). Nothing here decodes a file: an app brings decoded pixels (`Image::from_rgba8`).
+
 ### Choosing a backend
 
 `auto` is the default:
@@ -53,6 +57,14 @@ Menus, dropdowns, tooltips and toasts draw inside the window, clipped to it, whe
 ## The shell seam
 
 `lintel-shell` has cross-platform modules (`app`, `window`, `proxy`, `clipboard`, `ime`, `child`) over the `Platform` trait. `src/linux/**` and `src/windows/**` implement it and are compiled only on their own operating system, so two builders can work on them at once.
+
+## Window icon
+
+`WindowConfig::icon` is applied by `Shell::open` for every window, main and child, before the platform hook runs, through winit's `with_window_icon` (X11 and Windows). Wayland has no per-window icon, so the compositor reads the desktop file named by `WindowConfig::app_id` (UIK-234).
+
+## Focus regions
+
+Core, not a widget, handles F6: `Element::region` marks a node, `Runtime` lists the regions in tree order with the widget each would focus, steps through them and remembers the last focus per region name (`crates/lintel-core/src/region.rs`, UIK-235). `Command::FocusRegion` never leaves core.
 
 ## Icons
 

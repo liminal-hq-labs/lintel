@@ -62,6 +62,10 @@ lintel-gallery --page forms --theme afterglow-light --locale ar-XB --scale 200 -
 
 **Windows.** The goldens are made with one platform's chrome (`Gallery::on_platform(ControlsStyle::Gnome, true)`), so the same test binary built for Windows draws the same bytes: the gallery's 19 page tests, cross-built with `cargo xwin test --target x86_64-pc-windows-msvc -p lintel-gallery --no-run` and run under Wine, pass against the Linux goldens byte for byte. The binary itself uses Windows 11 controls on Windows. A run in the Windows 11 VM goes through `scripts/windows/` (`vm.sh`, `launch.ps1`) with the EXE built on the host by `cargo-xwin` and nothing else copied in; it was not made for this package because another agent had the VM running (see the evidence folder's README).
 
+## The pictures example
+
+`cargo run -p lintel-gallery --example pictures` opens a small window that shows what an app with its own artwork needs (UIK-231 to UIK-236): a `Picture` smooth and nearest, a three-stop gradient from `PaintCx::fill_linear_gradient`, a window icon from RGBA pixels (`xprop -id <window> _NET_WM_ICON` shows it on X11) and three focus regions (sidebar, content, status bar) that F6 and Shift+F6 walk, with a button that jumps to the status bar by name. Its goldens are the widget tests `crates/lintel-test/tests/picture.rs` and `regions.rs` and the renderer's `scene/pictures`, not a gallery page, so no existing gallery golden changed.
+
 ## Known gaps
 
 - `ShellText` (`apps/gallery/src/text.rs`) is a copy of the harness's `SharedText`, the one adapter that gives the shell real shaped text (`lintel-text`'s own `Measurer` does not draw glyphs). The harness crate carries the GPU backend and the PNG encoder, which the CPU-only binary must not, so the gallery cannot depend on it; a runtime adapter in `lintel-text` retires both copies (UIK-186).
