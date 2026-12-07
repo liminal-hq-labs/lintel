@@ -24,6 +24,7 @@ pub mod overlay;
 pub mod popup;
 pub mod proxy;
 pub mod reference;
+pub mod region;
 pub mod runtime;
 pub mod state;
 pub mod task;
