@@ -7,10 +7,10 @@
 //! shadows, from lists built by hand, at 1x and 2x. They are in `tests/golden/scene/`.
 
 use lintel_render::{ShadowCache, ShadowSpec};
-use lintel_scene::image::{Image, NineSlice};
+use lintel_scene::image::{Image, ImageFilter, NineSlice};
 use lintel_scene::paint::{Gradient, rgba8};
 use lintel_scene::{BezPath, Brush, Colour, DisplayList, Insets, Rect, Shape, Vec2};
-use lintel_test::assert_list_png;
+use lintel_test::{assert_list_png, render_list};
 
 const NAVY: (u8, u8, u8) = (0x12, 0x17, 0x41);
 
@@ -188,4 +188,110 @@ fn a_nine_slice_stretches_its_middle_only() {
 	list.nine_slice(slice.clone(), Rect::new(80.0, 10.0, 190.0, 90.0));
 	list.nine_slice(slice, Rect::new(10.0, 50.0, 40.0, 90.0));
 	both_scales("scene/nine-slice", &list, 200.0, 100.0);
+}
+
+/// A 64 by 48 test picture: one-pixel black and white columns on the left half, which only an
+/// average can show as grey, and a smooth ramp with a red square on the right.
+fn photo() -> Image {
+	let mut straight = Vec::new();
+	for y in 0..48_u32 {
+		for x in 0..64_u32 {
+			let pixel = if x < 32 {
+				let on = if x % 2 == 0 { 255 } else { 0 };
+				[on, on, on, 255]
+			} else if (40..56).contains(&x) && (12..28).contains(&y) {
+				[0xd8, 0x30, 0x30, 255]
+			} else {
+				[(x * 4) as u8, (y * 5) as u8, 0xa0, 255]
+			};
+			straight.extend_from_slice(&pixel);
+		}
+	}
+	Image::from_rgba8(64, 48, &straight).unwrap()
+}
+
+fn pixel(frame: &lintel_render::Frame, x: u32, y: u32) -> [u8; 4] {
+	let at = ((y * frame.width + x) * 4) as usize;
+	[
+		frame.rgba[at],
+		frame.rgba[at + 1],
+		frame.rgba[at + 2],
+		frame.rgba[at + 3],
+	]
+}
+
+#[test]
+fn pictures() {
+	// The same picture four ways: shrunk smooth (the stripes average to grey), enlarged smooth,
+	// enlarged nearest (hard pixels), and smooth inside a rounded clip under a half opacity layer.
+	let mut list = DisplayList::new();
+	ground(&mut list, 320.0, 140.0);
+	list.image(photo(), Rect::new(8.0, 8.0, 40.0, 32.0));
+	list.image(photo(), Rect::new(52.0, 8.0, 148.0, 80.0));
+	list.image_with(
+		photo(),
+		Rect::new(160.0, 8.0, 224.0, 44.0),
+		ImageFilter::Nearest,
+	);
+	list.push_layer(0.5);
+	list.push_clip(Shape::rounded(Rect::new(236.0, 8.0, 312.0, 64.0), 16.0));
+	list.image(photo(), Rect::new(236.0, 8.0, 312.0, 64.0));
+	list.pop_clip();
+	list.pop_layer();
+	// A picture drawn very small is the average of the whole, not one of its pixels.
+	list.image(photo(), Rect::new(8.0, 100.0, 20.0, 109.0));
+	both_scales("scene/pictures", &list, 320.0, 140.0);
+}
+
+#[test]
+fn a_shrunk_picture_is_an_average_and_a_nearest_one_is_a_sample() {
+	for scale in [1.0, 2.0] {
+		let mut smooth = DisplayList::new();
+		smooth.image(photo(), Rect::new(0.0, 0.0, 16.0, 12.0));
+		let frame = render_list(&smooth, 16.0, 12.0, scale);
+		// The stripes cover the left 8 columns of the 16: black and white pairs average to grey.
+		let grey = pixel(&frame, (2.0 * scale) as u32, (6.0 * scale) as u32);
+		assert!(
+			(120..=136).contains(&grey[0]) && grey[0] == grey[1] && grey[1] == grey[2],
+			"{grey:?} at {scale}x"
+		);
+		assert_eq!(grey[3], 255);
+		// The same bytes and rectangle give the same pixels every time.
+		assert_eq!(frame.rgba, render_list(&smooth, 16.0, 12.0, scale).rgba);
+
+		let mut nearest = DisplayList::new();
+		nearest.image_with(
+			photo(),
+			Rect::new(0.0, 0.0, 64.0, 48.0),
+			ImageFilter::Nearest,
+		);
+		let frame = render_list(&nearest, 64.0, 48.0, scale);
+		let at = |x: f64| pixel(&frame, (x * scale) as u32, (10.0 * scale) as u32);
+		assert_eq!(at(0.5), [255, 255, 255, 255], "{scale}x");
+		assert_eq!(at(1.5), [0, 0, 0, 255], "hard edges, no blend at {scale}x");
+	}
+}
+
+#[test]
+fn a_picture_obeys_clips_and_opacity_and_is_not_tinted() {
+	let red = Image::from_rgba8(1, 1, &[255, 0, 0, 255]).unwrap();
+	let mut list = DisplayList::new();
+	list.fill(Rect::new(0.0, 0.0, 20.0, 10.0), rgba8(0, 0, 0, 255));
+	list.push_clip(Rect::new(0.0, 0.0, 10.0, 10.0));
+	list.image(red.clone(), Rect::new(0.0, 0.0, 20.0, 10.0));
+	list.pop_clip();
+	let frame = render_list(&list, 20.0, 10.0, 1.0);
+	assert_eq!(pixel(&frame, 4, 5), [255, 0, 0, 255], "drawn as given");
+	assert_eq!(pixel(&frame, 15, 5), [0, 0, 0, 255], "clipped");
+	let mut faint = DisplayList::new();
+	faint.fill(Rect::new(0.0, 0.0, 20.0, 10.0), rgba8(0, 0, 0, 255));
+	faint.push_layer(0.5);
+	faint.image(red, Rect::new(0.0, 0.0, 20.0, 10.0));
+	faint.pop_layer();
+	let frame = render_list(&faint, 20.0, 10.0, 1.0);
+	let blended = pixel(&frame, 10, 5);
+	assert!(
+		(126..=130).contains(&blended[0]) && blended[1] == 0,
+		"{blended:?}"
+	);
 }

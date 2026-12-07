@@ -12,6 +12,8 @@
 
 use accesskit::Node;
 use lintel_i18n::Direction;
+use lintel_scene::image::{Image, ImageFilter};
+use lintel_scene::paint::Gradient;
 use lintel_scene::{Brush, Colour, DisplayList, GlyphRun, Shape};
 use lintel_tokens::{Rgba, Theme};
 
@@ -268,6 +270,54 @@ impl PaintCx<'_> {
 	/// Fills a shape with a token colour.
 	pub fn fill(&mut self, shape: impl Into<Shape>, colour: Rgba) {
 		self.list.fill(shape, brush(colour));
+	}
+
+	/// Fills a shape with any brush: a gradient, say. Colours and gradient stops are the brush's
+	/// own, so unlike [`fill`](PaintCx::fill) nothing here comes from the theme.
+	pub fn fill_brush(&mut self, shape: impl Into<Shape>, brush: impl Into<Brush>) {
+		self.list.fill(shape, brush);
+	}
+
+	/// Fills a shape with a linear gradient from `from` to `to` (window coordinates) through
+	/// `stops`, each an offset from 0 to 1 and a token colour. Colour before the first stop and
+	/// after the last is the first's and the last's. One stop is a solid fill and none paints nothing.
+	pub fn fill_linear_gradient(
+		&mut self,
+		shape: impl Into<Shape>,
+		from: Point,
+		to: Point,
+		stops: &[(f32, Rgba)],
+	) {
+		match stops {
+			[] => return,
+			[(_, only)] => return self.fill(shape, *only),
+			_ => {}
+		}
+		let gradient = Gradient::new_linear(from, to).with_stops(
+			stops
+				.iter()
+				.map(|(at, colour)| {
+					(
+						*at,
+						Colour::from_rgba8(colour.r, colour.g, colour.b, colour.a),
+					)
+				})
+				.collect::<Vec<_>>()
+				.as_slice(),
+		);
+		self.list.fill(shape, Brush::Gradient(gradient));
+	}
+
+	/// Draws a picture stretched to `dest`, resampled smoothly (see [`ImageFilter::Smooth`]). The
+	/// picture is drawn as it is, with no tint and whatever the theme, and it obeys the clips and
+	/// opacity layers around it like any other paint.
+	pub fn image(&mut self, image: &Image, dest: Rect) {
+		self.list.image(image.clone(), dest);
+	}
+
+	/// Draws a picture stretched to `dest`, resampled with `filter`.
+	pub fn image_with(&mut self, image: &Image, dest: Rect, filter: ImageFilter) {
+		self.list.image_with(image.clone(), dest, filter);
 	}
 
 	/// Strokes a shape with a token colour.
