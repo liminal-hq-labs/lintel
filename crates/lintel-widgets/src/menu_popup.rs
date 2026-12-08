@@ -29,6 +29,7 @@ use lintel_i18n::{Direction, UiText, msg, t};
 use lintel_scene::Shape;
 use lintel_text::{Face, FontOptions, ShapedText, TextSystem};
 use lintel_tokens::Theme;
+use peniko::kurbo::{Affine, Vec2};
 
 use lintel_core::popup::Placements;
 
@@ -90,6 +91,9 @@ pub(crate) struct Metrics {
 	pub pad_y: f64,
 	pub separator: f64,
 	pub indicator: f64,
+	/// The side of an item's icon, and the space after it.
+	pub icon: f64,
+	pub icon_gap: f64,
 	pub column_gap: f64,
 	pub min_width: f64,
 	pub radius: f64,
@@ -106,6 +110,8 @@ impl Metrics {
 			pad_y: f64::from(spacing.s1),
 			separator: f64::from(spacing.s2),
 			indicator: f64::from(theme.font_size.lg) + f64::from(spacing.s1),
+			icon: 16.0,
+			icon_gap: f64::from(spacing.s2),
 			column_gap: f64::from(spacing.s6),
 			min_width: f64::from(spacing.s14) * 3.0,
 			radius: f64::from(theme.radius.sm),
@@ -184,6 +190,8 @@ pub(crate) struct Panel {
 	pub rows: Vec<Row>,
 	/// A column at the start for ticks and dots.
 	pub indicator: bool,
+	/// A column for items' icons, kept on every row when any entry has one.
+	pub icons: bool,
 	/// The width of the shortcut and chevron column at the end, 0 when there is none.
 	pub trailing: f64,
 }
@@ -213,6 +221,7 @@ fn measure_panel<Msg>(
 			MenuEntry::Item(item) if !matches!(item.kind, ItemKind::Action)
 		)
 	});
+	let icons = entries.iter().any(|entry| entry.icon().is_some());
 	let mut label_width = 0.0_f64;
 	let mut trailing = 0.0_f64;
 	let mut height = metrics.pad_y * 2.0;
@@ -253,12 +262,17 @@ fn measure_panel<Msg>(
 		}
 	}
 	let indicator_width = if indicator { metrics.indicator } else { 0.0 };
+	let icon_width = if icons {
+		metrics.icon + metrics.icon_gap
+	} else {
+		0.0
+	};
 	let gap = if trailing > 0.0 {
 		metrics.column_gap
 	} else {
 		0.0
 	};
-	let width = (metrics.pad_x * 2.0 + indicator_width + label_width + gap + trailing)
+	let width = (metrics.pad_x * 2.0 + indicator_width + icon_width + label_width + gap + trailing)
 		.max(metrics.min_width)
 		.ceil()
 		+ metrics.pad_y * 2.0;
@@ -267,6 +281,7 @@ fn measure_panel<Msg>(
 		rect: Rect::new(0.0, 0.0, width, height),
 		rows: Vec::new(),
 		indicator,
+		icons,
 		trailing,
 	}
 }
@@ -646,15 +661,35 @@ fn paint_row<Msg>(
 			_ => {}
 		}
 	}
+	let icon_width = if panel.icons {
+		metrics.icon + metrics.icon_gap
+	} else {
+		0.0
+	};
+	if let Some(glyph) = entry.icon() {
+		let box_ = from_start(row.rect, metrics.pad_x + indicator_width, metrics.icon, rtl);
+		let top = ((row.rect.y0 + row.rect.y1) / 2.0 - metrics.icon / 2.0).round();
+		let mut path = glyph.path().clone();
+		let mirrored = rtl && glyph.mirrors_in_rtl();
+		let flip = if mirrored {
+			Affine::translate(Vec2::new(box_.x0 + metrics.icon, top))
+				* Affine::scale_non_uniform(-1.0, 1.0)
+		} else {
+			Affine::translate(Vec2::new(box_.x0, top))
+		};
+		path.apply_affine(flip * Affine::scale(metrics.icon / 16.0));
+		cx.stroke(Shape::Path(path), 1.25, colour);
+	}
 	let trailing = if panel.trailing > 0.0 {
 		panel.trailing + metrics.column_gap
 	} else {
 		0.0
 	};
-	let label_width = row.rect.width() - metrics.pad_x - indicator_width - trailing - metrics.pad_y;
+	let label_width =
+		row.rect.width() - metrics.pad_x - indicator_width - icon_width - trailing - metrics.pad_y;
 	let area = from_start(
 		row.rect,
-		metrics.pad_x + indicator_width,
+		metrics.pad_x + indicator_width + icon_width,
 		label_width.max(0.0),
 		rtl,
 	);

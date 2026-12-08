@@ -2,6 +2,17 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-08 — Menu icons
+
+### Done
+
+- Menu items and submenus take an icon (UIK-252): an aligned icon column per panel, the ribbon's glyphs tinted with the label, mirrored where they point (Undo, Redo, Play), nine new glyphs (Build, Check, Preferences, Keyboard, About, Stop, Play, Recent, Commands).
+- Goldens: `menus/file-open-icons`, `edit-open-icons`, `view-open-icons`, `app-open-icons`, `edit-icons-light|dark|classic`, `edit-open-icons-ar` (1x and 2x). Every earlier menu golden is unchanged.
+
+### Not verified
+
+- A real window and the popup-surface path (the goldens draw inside the window); Windows and macOS; a screen reader (the names are unchanged, by test).
+
 ## 2026-12-08 — The MCP server and app-registered actions (WP-UIK-D6, D9)
 
 ### Done

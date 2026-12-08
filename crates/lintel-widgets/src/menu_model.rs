@@ -36,6 +36,7 @@ use crate::app_menu::AppMenuButton;
 use crate::context_menu::ContextMenu;
 use crate::menu_bar::MenuBar;
 use crate::menu_popup::MenuLayer;
+use crate::ribbon::RibbonIcon;
 use crate::shortcuts::{Shortcut, ShortcutHost, Shortcuts};
 
 /// What kind of item an entry is.
@@ -54,6 +55,7 @@ pub enum ItemKind {
 pub struct MenuItem<Msg> {
 	pub(crate) label: UiText,
 	pub(crate) kind: ItemKind,
+	pub(crate) icon: Option<RibbonIcon>,
 	pub(crate) shortcut: Option<Shortcut>,
 	pub(crate) enabled: bool,
 	pub(crate) message: Msg,
@@ -65,6 +67,7 @@ impl<Msg> MenuItem<Msg> {
 		MenuItem {
 			label,
 			kind: ItemKind::Action,
+			icon: None,
 			shortcut: None,
 			enabled: true,
 			message,
@@ -85,6 +88,13 @@ impl<Msg> MenuItem<Msg> {
 			kind: ItemKind::Radio(selected),
 			..MenuItem::new(label, message)
 		}
+	}
+
+	/// A glyph drawn before the label, in the label's colour. Every row of a panel keeps the icon
+	/// column when any entry has an icon, so labels line up.
+	pub fn icon(mut self, icon: RibbonIcon) -> MenuItem<Msg> {
+		self.icon = Some(icon);
+		self
 	}
 
 	/// The shortcut shown beside the item and run by the host's table.
@@ -165,6 +175,14 @@ impl<Msg> MenuEntry<Msg> {
 		}
 	}
 
+	pub(crate) fn icon(&self) -> Option<RibbonIcon> {
+		match self {
+			MenuEntry::Item(item) => item.icon,
+			MenuEntry::Submenu(menu) => menu.icon,
+			_ => None,
+		}
+	}
+
 	pub(crate) fn label(&self) -> Option<&UiText> {
 		match self {
 			MenuEntry::Item(item) => Some(&item.label),
@@ -179,6 +197,7 @@ impl<Msg> MenuEntry<Msg> {
 pub struct Menu<Msg> {
 	pub(crate) label: UiText,
 	pub(crate) entries: Vec<MenuEntry<Msg>>,
+	pub(crate) icon: Option<RibbonIcon>,
 	pub(crate) enabled: bool,
 	pub(crate) strong: bool,
 }
@@ -189,9 +208,17 @@ impl<Msg> Menu<Msg> {
 		Menu {
 			label,
 			entries: entries.into_iter().collect(),
+			icon: None,
 			enabled: true,
 			strong: false,
 		}
+	}
+
+	/// A glyph drawn before the label when this menu is a submenu entry of another. The bar's
+	/// titles do not show it.
+	pub fn icon(mut self, icon: RibbonIcon) -> Menu<Msg> {
+		self.icon = Some(icon);
+		self
 	}
 
 	/// Whether the menu's title in the bar is bold: macOS' application menu, named after the app.

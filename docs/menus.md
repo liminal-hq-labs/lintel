@@ -14,6 +14,10 @@ The letter is underlined only when Alt is pressed or the keyboard opened the men
 
 `Menus::app_entries` takes the app menu's list. Besides items, separators and submenus it can hold `MenuEntry::Heading(text)`, a small title over the group beneath it, and one `MenuEntry::Header(MenuHeader::new(mark, name))` at the head: the app's mark and name, as Folio's and Fizz Level Studio's app menus lead with. Neither can be chosen or reached by the arrows. `AppMark::Icon(master)` fills the paths of an SVG master (`assets/icon.svg`) in the accent colour; `AppMark::Wordmark` is the seam for a drawn wordmark (UIK-207). Menu bar titles are padded 10 px each side, 2 px apart, 8 px from the bar's end (UIK-209).
 
+## Icons
+
+`MenuItem::icon(RibbonIcon)` (and `Menu::icon` for a submenu entry) draws a 16 px glyph before the label, from the ribbon's set in `assets/icons/`. When any entry of a panel has an icon, every row of that panel keeps the column (after the tick or dot column), so labels line up; a panel without icons is unchanged. The glyph takes the label's colour, so it follows the theme, the highlight and the muted colour of a disabled item, and it is placed on whole logical pixels for 1x and 2x. Undo, Redo and Play flip in right-to-left layouts (`RibbonIcon::mirrors_in_rtl`). Icons are decoration: the accessible name, role and state are the label's (UIK-252). A tick and an icon can share a row; an app that wants one or the other omits the icon on check items.
+
 ## Wire it into an app
 
 ```rust

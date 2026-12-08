@@ -131,10 +131,28 @@ pub enum RibbonIcon {
 	Quit,
 	/// Three dots: the rest of the ribbon.
 	More,
+	/// A hammer.
+	Build,
+	/// A tick in a circle.
+	Check,
+	/// Two sliders.
+	Preferences,
+	/// A keyboard.
+	Keyboard,
+	/// An i in a circle.
+	About,
+	/// A stop square in a circle.
+	Stop,
+	/// A play triangle.
+	Play,
+	/// A clock face.
+	Recent,
+	/// A prompt in a box.
+	Commands,
 }
 
 impl RibbonIcon {
-	const ALL: [RibbonIcon; 18] = [
+	const ALL: [RibbonIcon; 27] = [
 		RibbonIcon::Page,
 		RibbonIcon::Open,
 		RibbonIcon::Save,
@@ -153,6 +171,15 @@ impl RibbonIcon {
 		RibbonIcon::Letter,
 		RibbonIcon::Quit,
 		RibbonIcon::More,
+		RibbonIcon::Build,
+		RibbonIcon::Check,
+		RibbonIcon::Preferences,
+		RibbonIcon::Keyboard,
+		RibbonIcon::About,
+		RibbonIcon::Stop,
+		RibbonIcon::Play,
+		RibbonIcon::Recent,
+		RibbonIcon::Commands,
 	];
 
 	const fn master(self) -> &'static str {
@@ -175,7 +202,22 @@ impl RibbonIcon {
 			RibbonIcon::Letter => include_str!("../../../assets/icons/ribbon-letter.svg"),
 			RibbonIcon::Quit => include_str!("../../../assets/icons/ribbon-quit.svg"),
 			RibbonIcon::More => include_str!("../../../assets/icons/ribbon-more.svg"),
+			RibbonIcon::Build => include_str!("../../../assets/icons/ribbon-build.svg"),
+			RibbonIcon::Check => include_str!("../../../assets/icons/ribbon-check.svg"),
+			RibbonIcon::Preferences => include_str!("../../../assets/icons/ribbon-preferences.svg"),
+			RibbonIcon::Keyboard => include_str!("../../../assets/icons/ribbon-keyboard.svg"),
+			RibbonIcon::About => include_str!("../../../assets/icons/ribbon-about.svg"),
+			RibbonIcon::Stop => include_str!("../../../assets/icons/ribbon-stop.svg"),
+			RibbonIcon::Play => include_str!("../../../assets/icons/ribbon-play.svg"),
+			RibbonIcon::Recent => include_str!("../../../assets/icons/ribbon-recent.svg"),
+			RibbonIcon::Commands => include_str!("../../../assets/icons/ribbon-commands.svg"),
 		}
+	}
+
+	/// Whether the glyph points along the reading direction, so a right-to-left layout draws it
+	/// mirrored: back and forward arrows.
+	pub fn mirrors_in_rtl(self) -> bool {
+		matches!(self, RibbonIcon::Undo | RibbonIcon::Redo | RibbonIcon::Play)
 	}
 
 	/// The icon's path on its 16 px grid.
