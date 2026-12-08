@@ -40,6 +40,6 @@ Keys: a grab moves the keyboard focus to the popup. The winit patch registers th
 
 ## Not done
 
-- Dropdown lists and tooltips draw inside the window still; the seam is ready for them (UIK-215).
+- Dropdown lists and tooltips draw inside the window still, on core's overlay layer (the dropdown's list since UIK-242); the seam is ready for them (UIK-215), and `Overlay::surface` to put an overlay on it is not built (UIK-240).
 - A real X11 pointer grab, per-pixel alpha on Windows, and everything on macOS.
 - Nothing here ran on the owner's GNOME session, on KDE or wlroots, on Windows or on a Mac; see `OWNER-CHECK.md` in the evidence folder.

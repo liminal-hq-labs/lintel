@@ -70,7 +70,7 @@ lintel-gallery --page forms --theme afterglow-light --locale ar-XB --scale 200 -
 
 - `ShellText` (`apps/gallery/src/text.rs`) is a copy of the harness's `SharedText`, the one adapter that gives the shell real shaped text (`lintel-text`'s own `Measurer` does not draw glyphs). The harness crate carries the GPU backend and the PNG encoder, which the CPU-only binary must not, so the gallery cannot depend on it; a runtime adapter in `lintel-text` retires both copies (UIK-186).
 - Long text is given a width (`TEXT_WIDTH`), because the layout engine measures a label with no width of its own on one line, and one line wider than the window widens everything above it, the title bar's buttons included. Wrapping at the window's width is core's to do (UIK-189).
-- The dropdown's open list sits in the field's box (UIK-175), so the open dropdown is not on a page.
+- The dropdown's open list floats over the page (UIK-242), so the Forms page shows the dropdown closed and the open one is in `tests/golden/widgets/dropdown-*`.
 
 ## Scrolling, the title and the window menu (UIK-205 to UIK-209)
 
