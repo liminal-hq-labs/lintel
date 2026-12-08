@@ -13,6 +13,12 @@
 //!
 //! `--report` prints the sizes and passes whatever they are, which is how a new measurement is
 //! taken.
+//!
+//! **No drive code in a release build (UIK-244).** Each build is also searched for the drive
+//! interface's strings (`lintel-drive: listening on`, `LINTEL_DRIVE`; a short string such as the protocol's name is built from immediates and may not be in the binary at all); the feature is off in every build here,
+//! so finding one fails the check. `--drive` adds a control: the gallery built with `--features
+//! drive` must contain the strings (so the search can fail), and its size over the default build is
+//! reported, not gated.
 
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
@@ -100,6 +106,18 @@ fn executable_in(line: &str) -> Option<&str> {
 	Some(&line[start..end])
 }
 
+/// The strings only the drive interface writes into a binary.
+const DRIVE_MARKERS: [&[u8]; 2] = [b"lintel-drive: listening on", b"LINTEL_DRIVE"];
+
+/// The drive markers `bytes` holds.
+fn drive_markers_in(bytes: &[u8]) -> Vec<&'static str> {
+	DRIVE_MARKERS
+		.iter()
+		.filter(|marker| bytes.windows(marker.len()).any(|window| window == **marker))
+		.map(|marker| std::str::from_utf8(marker).unwrap_or("?"))
+		.collect()
+}
+
 /// Builds the gallery in release mode with `features` and returns where the binary is.
 fn build(features: &[&str]) -> Result<PathBuf, String> {
 	let mut command = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string()));
@@ -139,16 +157,19 @@ fn mib(bytes: u64) -> String {
 /// Runs the check and reports to the terminal.
 pub fn run(args: &[String]) -> ExitCode {
 	let mut report_only = false;
+	let mut with_drive = false;
 	for arg in args {
 		match arg.as_str() {
 			"--report" => report_only = true,
+			"--drive" => with_drive = true,
 			_ => {
-				eprintln!("usage: cargo xtask size [--report]");
+				eprintln!("usage: cargo xtask size [--report] [--drive]");
 				return ExitCode::from(2);
 			}
 		}
 	}
 	let mut failures = 0;
+	let mut default_size: Option<u64> = None;
 	println!("size: release builds of the gallery against the budget");
 	for budget in &BUDGETS {
 		let path = match build(budget.features) {
@@ -167,6 +188,26 @@ pub fn run(args: &[String]) -> ExitCode {
 				continue;
 			}
 		};
+		match std::fs::read(&path) {
+			Ok(bytes) => {
+				let found = drive_markers_in(&bytes);
+				if !found.is_empty() {
+					eprintln!(
+						"size: {}: the release binary holds drive code ({})",
+						budget.name,
+						found.join(", ")
+					);
+					failures += 1;
+				}
+			}
+			Err(error) => {
+				eprintln!("size: cannot read {}: {error}", path.display());
+				failures += 1;
+			}
+		}
+		if budget.features.is_empty() {
+			default_size = Some(size);
+		}
 		let limit = budget.limit();
 		let verdict = if size <= limit {
 			"ok"
@@ -181,6 +222,39 @@ pub fn run(args: &[String]) -> ExitCode {
 			mib(limit),
 			mib(budget.ceiling),
 		);
+	}
+	if with_drive {
+		match build(&["--features", "drive"]) {
+			Ok(path) => {
+				let bytes = std::fs::read(&path).unwrap_or_default();
+				let found = drive_markers_in(&bytes);
+				if found.len() == DRIVE_MARKERS.len() {
+					let size = bytes.len() as u64;
+					let delta = default_size.map_or_else(
+						|| "no default build to compare".to_string(),
+						|base| {
+							format!(
+								"{:+} bytes over the default build",
+								size as i64 - base as i64
+							)
+						},
+					);
+					println!(
+						"  info  gallery with the drive feature: {} ({size} bytes), {delta}",
+						mib(size)
+					);
+				} else {
+					eprintln!(
+						"size: the control build with the drive feature lacks its strings ({found:?}), so the search proves nothing"
+					);
+					failures += 1;
+				}
+			}
+			Err(error) => {
+				eprintln!("size: gallery with the drive feature: {error}");
+				failures += 1;
+			}
+		}
 	}
 	if failures > 0 && !report_only {
 		eprintln!("size: {failures} build(s) over budget or not built");
@@ -220,6 +294,14 @@ mod tests {
 		let line = r#"{"reason":"compiler-artifact","package_id":"x","target":{"name":"lintel-gallery"},"executable":"/t/release/lintel-gallery","fresh":false}"#;
 		assert_eq!(executable_in(line), Some("/t/release/lintel-gallery"));
 		assert_eq!(executable_in(r#"{"reason":"build-finished"}"#), None);
+	}
+
+	#[test]
+	fn the_drive_strings_are_found_when_present_and_only_then() {
+		assert!(drive_markers_in(b"plain binary bytes").is_empty());
+		let found = drive_markers_in(b"..lintel-drive: listening on x..LINTEL_DRIVE..");
+		assert_eq!(found, ["lintel-drive: listening on", "LINTEL_DRIVE"]);
+		assert_eq!(drive_markers_in(b"LINTEL_DRIVE only"), ["LINTEL_DRIVE"]);
 	}
 
 	#[test]

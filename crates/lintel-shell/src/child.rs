@@ -116,6 +116,47 @@ pub trait Host {
 	fn popup_frames(&mut self) -> Vec<lintel_core::popup::PopupFrame> {
 		Vec::new()
 	}
+
+	/// Nothing is queued and no animation wants a frame. A host that cannot say reports settled.
+	fn is_settled(&mut self) -> bool {
+		true
+	}
+
+	/// How many messages are queued and not yet run.
+	fn pending_len(&mut self) -> usize {
+		0
+	}
+
+	/// An animation asked for another frame.
+	fn wants_frame(&self) -> bool {
+		false
+	}
+
+	/// The widget ids Tab visits, in order.
+	fn focus_order(&mut self) -> Vec<u64> {
+		Vec::new()
+	}
+
+	/// The widget that has the keyboard focus.
+	fn focused_node(&mut self) -> Option<accesskit::NodeId> {
+		None
+	}
+
+	/// The content reads right to left.
+	fn rtl(&self) -> bool {
+		false
+	}
+
+	/// Switches the theme by its id (`afterglow`, `afterglow-dark`, …). `None` when the id is
+	/// not a shipped theme or the host has no theme.
+	fn set_theme(&mut self, _id: &str) -> Option<Outcome> {
+		None
+	}
+
+	/// Sets whether animations collapse to their end state.
+	fn set_reduced_motion(&mut self, _reduced: bool) -> Outcome {
+		self.outcome()
+	}
 }
 
 impl<A: App> Host for Runtime<A> {
@@ -191,6 +232,43 @@ impl<A: App> Host for Runtime<A> {
 
 	fn advance(&mut self, now: std::time::Duration) -> Outcome {
 		Runtime::advance(self, now)
+	}
+
+	fn is_settled(&mut self) -> bool {
+		Runtime::is_settled(self)
+	}
+
+	fn pending_len(&mut self) -> usize {
+		Runtime::pending_len(self)
+	}
+
+	fn wants_frame(&self) -> bool {
+		Runtime::wants_frame(self)
+	}
+
+	fn focus_order(&mut self) -> Vec<u64> {
+		Runtime::focus_order(self)
+			.into_iter()
+			.map(|id| id.get())
+			.collect()
+	}
+
+	fn focused_node(&mut self) -> Option<accesskit::NodeId> {
+		self.focused().map(lintel_core::a11y::node_id)
+	}
+
+	fn rtl(&self) -> bool {
+		self.is_rtl()
+	}
+
+	fn set_theme(&mut self, id: &str) -> Option<Outcome> {
+		let id = lintel_tokens::ThemeId::parse(id).ok()?;
+		let theme = lintel_tokens::Theme::load(id).ok()?;
+		Some(Runtime::set_theme(self, theme))
+	}
+
+	fn set_reduced_motion(&mut self, reduced: bool) -> Outcome {
+		Runtime::set_reduced_motion(self, reduced)
 	}
 }
 

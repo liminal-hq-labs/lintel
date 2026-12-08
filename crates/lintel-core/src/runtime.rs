@@ -206,6 +206,21 @@ impl<A: App> Runtime<A> {
 		self.frame_wanted.get()
 	}
 
+	/// How many messages are queued and not yet run: those from [`dispatch`](Runtime::dispatch)
+	/// that are waiting and those posted through proxies since the last [`pump`](Runtime::pump).
+	/// Taking the proxies' messages in does not run them.
+	pub fn pending_len(&mut self) -> usize {
+		self.pending.extend(self.inbox.drain());
+		self.pending.len()
+	}
+
+	/// Whether the runtime has nothing left to do by itself: no queued message and no animation
+	/// that wants another frame. Work running on another thread is not visible here until it
+	/// posts its result.
+	pub fn is_settled(&mut self) -> bool {
+		self.pending_len() == 0 && !self.frame_wanted.get()
+	}
+
 	/// Sets whether animations collapse to their end state.
 	pub fn set_reduced_motion(&mut self, reduced: bool) -> Outcome {
 		if self.reduced_motion != reduced {
@@ -351,6 +366,16 @@ impl<A: App> Runtime<A> {
 		self.dirty.layout = true;
 		self.dirty.access = true;
 		self.outcome()
+	}
+
+	/// The reading direction.
+	pub fn direction(&self) -> Direction {
+		self.direction
+	}
+
+	/// Whether the content reads right to left.
+	pub fn is_rtl(&self) -> bool {
+		self.direction == Direction::RightToLeft
 	}
 
 	/// Sets the reading direction (it starts as the active locale's) and lays out again.

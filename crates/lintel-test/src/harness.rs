@@ -137,6 +137,7 @@ impl HarnessBuilder {
 			size: self.size,
 			pointer: Point::new(-1.0, -1.0),
 			locale: self.locale,
+			frames: 0,
 			_locale: lock,
 		}
 	}
@@ -149,6 +150,8 @@ pub struct Harness<A: App> {
 	size: Size,
 	pointer: Point,
 	locale: String,
+	/// State changes made through the drive interface, for its frame counter.
+	pub(crate) frames: u64,
 	_locale: LocaleGuard,
 }
 
@@ -432,6 +435,30 @@ impl<A: App> Harness<A> {
 	pub fn display_list(&mut self) -> DisplayList {
 		apply_locale(&self.locale);
 		self.runtime.frame().clone()
+	}
+
+	/// The accessibility tree for the current state, with bounds in physical pixels at scale 1.
+	pub fn accessibility(&mut self) -> accesskit::TreeUpdate {
+		apply_locale(&self.locale);
+		self.runtime.accessibility()
+	}
+
+	/// What the window draws at `scale`: its logical size, the theme's ground colour (RGBA) and the
+	/// display list without the ground. The window goes back to scale 1 afterwards.
+	pub fn drawing(&mut self, scale: f64) -> (Size, [u8; 4], DisplayList) {
+		apply_locale(&self.locale);
+		self.runtime.set_viewport(self.size, scale);
+		let ground = self.runtime.theme().ground();
+		let list = self.runtime.frame().clone();
+		self.runtime.set_viewport(self.size, 1.0);
+		(self.size, [ground.r, ground.g, ground.b, ground.a], list)
+	}
+
+	/// Sets the locale tag for later calls, such as `ar` for a right-to-left run.
+	pub fn set_locale(&mut self, tag: &str) -> &mut Self {
+		self.locale = tag.to_string();
+		apply_locale(&self.locale);
+		self
 	}
 
 	/// The accessibility tree as text, the same format the goldens use.

@@ -45,7 +45,7 @@ use crate::window::{
 
 /// The time of a frame on a monotonic clock that starts when the first frame asks for it, which
 /// is what core's frame clock counts from.
-fn frame_time() -> std::time::Duration {
+pub(crate) fn frame_time() -> std::time::Duration {
 	static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 	EPOCH.get_or_init(std::time::Instant::now).elapsed()
 }
@@ -179,6 +179,8 @@ macro_rules! log {
 		if logging() {
 			eprintln!("shell: {}", format!($($arg)*));
 		}
+		#[cfg(feature = "drive")]
+		lintel_drive::log::push(lintel_drive::protocol::LogLevel::Debug, "shell", format!($($arg)*));
 	};
 }
 
@@ -189,6 +191,9 @@ pub fn run<A: App, H: WindowHooks>(
 	options: ShellOptions,
 	hooks: H,
 ) -> Result<(), ShellError> {
+	if crate::headless::requested() {
+		return crate::headless::run(app, text, options);
+	}
 	let event_loop = EventLoop::<ShellEvent>::with_user_event()
 		.build()
 		.map_err(|error| ShellError::EventLoop(error.to_string()))?;
@@ -216,8 +221,12 @@ pub fn run<A: App, H: WindowHooks>(
 	if let Some(on_ready) = on_ready {
 		on_ready(Arc::clone(&proxy));
 	}
+	#[cfg(feature = "drive")]
+	let drive = crate::drive::start(&proxy, &window.title, &window.app_id, false);
 	let mut shell = Shell {
 		hooks,
+		#[cfg(feature = "drive")]
+		drive,
 		config: window,
 		ground: ground_of(&theme),
 		winit_proxy,
@@ -417,7 +426,28 @@ impl Surface {
 
 	fn redraw(&mut self) {
 		let started = std::time::Instant::now();
+		#[cfg(feature = "drive")]
+		let before = self.host.stats().unwrap_or_default();
 		self.redraw_frame();
+		#[cfg(feature = "drive")]
+		{
+			let after = self.host.stats().unwrap_or_default();
+			let total = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+			let view = after.view_micros.saturating_sub(before.view_micros);
+			let layout = after.layout_micros.saturating_sub(before.layout_micros);
+			let paint = after.paint_micros.saturating_sub(before.paint_micros);
+			lintel_drive::log::record_frame(
+				crate::drive::window_id(self.key),
+				lintel_drive::log::FrameRecord {
+					total_us: total,
+					view_us: view,
+					layout_us: layout,
+					paint_us: paint,
+					present_us: total.saturating_sub(view + layout + paint),
+					..Default::default()
+				},
+			);
+		}
 		if let Some(stats) = self.stats.as_mut() {
 			let renderer = self.presenter.describe();
 			stats.redraw(
@@ -444,6 +474,10 @@ impl Surface {
 		self.host.advance(frame_time());
 		let title = self.host.title();
 		if title != self.last_title {
+			#[cfg(feature = "drive")]
+			self.window
+				.set_title(&crate::drive::shown_title(&title, false));
+			#[cfg(not(feature = "drive"))]
 			self.window.set_title(&title);
 			self.last_title = title;
 		}
@@ -484,6 +518,9 @@ impl Surface {
 
 struct Shell<H: WindowHooks> {
 	hooks: H,
+	/// The drive server, when `LINTEL_DRIVE=1` and the feature is compiled in.
+	#[cfg(feature = "drive")]
+	drive: Option<crate::drive::DriveState>,
 	config: WindowConfig,
 	ground: [u8; 3],
 	winit_proxy: winit::event_loop::EventLoopProxy<ShellEvent>,
@@ -1131,6 +1168,62 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 			ShellEvent::OpenChild(request) => self.open_child(event_loop, *request),
 			ShellEvent::CloseChild(id) => self.close_child(id),
 			ShellEvent::Quit => event_loop.exit(),
+			#[cfg(feature = "drive")]
+			ShellEvent::Drive(job) => self.drive_job(event_loop, *job),
+		}
+	}
+}
+
+#[cfg(feature = "drive")]
+impl<H: WindowHooks> Shell<H> {
+	/// Runs one request from the drive server, here on the UI thread, between frames.
+	fn drive_job(&mut self, event_loop: &ActiveEventLoop, job: lintel_drive::server::Job) {
+		let Some(state) = self.drive.as_ref() else {
+			let _ = job.reply.send(Err(lintel_drive::DriveError::new(
+				lintel_drive::ErrorCode::Quitting,
+				"the drive interface is not running",
+			)));
+			return;
+		};
+		let windows = self
+			.surfaces
+			.iter_mut()
+			.map(|surface| {
+				let margin = surface.margin();
+				let (width, height) = surface.logical_size();
+				let (_, _, frame_width, frame_height) =
+					crate::window::frame_in((width, height), margin);
+				crate::drive::WindowRef {
+					id: crate::drive::window_id(surface.key),
+					key: surface.key,
+					modal: self.modal.blocks(surface.key),
+					focused: surface.focused,
+					scale: surface.scale,
+					width: frame_width,
+					height: frame_height,
+					host: surface.host.as_mut(),
+				}
+			})
+			.collect();
+		let mut target = crate::drive::HostTarget {
+			windows,
+			resizable: false,
+			quit: false,
+			clock: frame_time,
+		};
+		let result = state.driver.handle(&mut target, job.request);
+		let quit = target.quit;
+		drop(target);
+		let _ = job.reply.send(result);
+		for index in 0..self.surfaces.len() {
+			let outcome = self.surfaces[index].host.outcome();
+			self.surfaces[index].note(outcome);
+			// The tree was read for the driver; a reader that is connected gets a fresh one.
+			self.surfaces[index].access_dirty = true;
+			self.finish(event_loop, index);
+		}
+		if quit {
+			event_loop.exit();
 		}
 	}
 }

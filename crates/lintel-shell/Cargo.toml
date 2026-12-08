@@ -18,12 +18,16 @@ workspace = true
 # Passed to `lintel-render`: turn off default features for a CPU-only build.
 default = ["gpu"]
 gpu = ["lintel-render/gpu"]
+# The drive interface (UIK-243): an opt-in, local-only remote control for dev builds. Off by default
+# and absent from release builds; `LINTEL_DRIVE=1` turns it on at run time.
+drive = ["dep:lintel-drive"]
 
 [dependencies]
 lintel-tokens = { path = "../lintel-tokens" }
 lintel-core = { path = "../lintel-core" }
 lintel-render = { path = "../lintel-render", default-features = false }
 lintel-scene = { path = "../lintel-scene" }
+lintel-drive = { path = "../lintel-drive", optional = true }
 # The window and the bridge to assistive technology. Pinned: a minor release must not move behaviour
 # the Xvfb and Wayland checks recorded.
 winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }

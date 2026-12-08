@@ -8,6 +8,7 @@ resolver = "3"
 members = [
 	"apps/gallery",
 	"crates/lintel-core",
+	"crates/lintel-drive",
 	"crates/lintel-i18n",
 	"crates/lintel-render",
 	"crates/lintel-scene",

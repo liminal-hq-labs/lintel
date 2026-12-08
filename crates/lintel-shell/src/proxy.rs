@@ -11,6 +11,7 @@
 //! same handle for the shell's own requests (open or close a child window, quit), which any thread
 //! may send.
 
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use winit::event_loop::EventLoopProxy;
@@ -31,6 +32,9 @@ pub enum ShellEvent {
 	CloseChild(ChildId),
 	/// End the app.
 	Quit,
+	/// A request from the drive interface, for the UI thread to run between frames.
+	#[cfg(feature = "drive")]
+	Drive(Box<lintel_drive::server::Job>),
 }
 
 impl std::fmt::Debug for ShellEvent {
@@ -42,6 +46,8 @@ impl std::fmt::Debug for ShellEvent {
 			ShellEvent::OpenChild(_) => "OpenChild",
 			ShellEvent::CloseChild(_) => "CloseChild",
 			ShellEvent::Quit => "Quit",
+			#[cfg(feature = "drive")]
+			ShellEvent::Drive(_) => "Drive",
 		})
 	}
 }
@@ -54,21 +60,37 @@ impl From<accesskit_winit::Event> for ShellEvent {
 
 /// A cloneable handle for sending [`ShellEvent`]s from any thread.
 pub struct ShellProxy {
-	inner: Mutex<EventLoopProxy<ShellEvent>>,
+	inner: Inner,
+}
+
+/// Where the events go: winit's loop, or the headless runner's channel.
+enum Inner {
+	Winit(Mutex<EventLoopProxy<ShellEvent>>),
+	Channel(Mutex<Sender<ShellEvent>>),
 }
 
 impl ShellProxy {
 	pub(crate) fn new(inner: EventLoopProxy<ShellEvent>) -> Arc<ShellProxy> {
 		Arc::new(ShellProxy {
-			inner: Mutex::new(inner),
+			inner: Inner::Winit(Mutex::new(inner)),
+		})
+	}
+
+	/// A proxy that sends to the headless runner's channel.
+	pub(crate) fn channel(sender: Sender<ShellEvent>) -> Arc<ShellProxy> {
+		Arc::new(ShellProxy {
+			inner: Inner::Channel(Mutex::new(sender)),
 		})
 	}
 
 	/// Sends `event`. Returns `false` when the loop has ended.
 	pub fn send(&self, event: ShellEvent) -> bool {
-		self.inner
-			.lock()
-			.is_ok_and(|proxy| proxy.send_event(event).is_ok())
+		match &self.inner {
+			Inner::Winit(proxy) => proxy
+				.lock()
+				.is_ok_and(|proxy| proxy.send_event(event).is_ok()),
+			Inner::Channel(sender) => sender.lock().is_ok_and(|sender| sender.send(event).is_ok()),
+		}
 	}
 
 	/// Wakes the loop so it drains the app's inbox.

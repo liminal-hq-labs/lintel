@@ -803,6 +803,7 @@ impl<Msg: 'static> Widget<Msg> for List<Msg> {
 		let role = if self.tree { Role::Tree } else { Role::List };
 		let mut node = Node::new(role);
 		node.set_label(self.label.resolve());
+		node.set_clips_children();
 		node.set_orientation(Orientation::Vertical);
 		if self.mode == SelectMode::Multi {
 			node.set_multiselectable();

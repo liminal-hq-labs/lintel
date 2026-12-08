@@ -1,5 +1,6 @@
 Window name="Settings" focused bounds=(0,0 460x330)
   Button name="Main menu" actions=[Click,Focus] bounds=(8,8 97x32)
+  Group bounds=(8,48 444x113)
   Heading name="Account" level=4 bounds=(24,64 412x17)
   Label value="Changes are saved as you type." bounds=(24,93 412x20)
   CheckBox name="Send me updates" toggled=True actions=[Click,Focus] bounds=(24,125 412x20)

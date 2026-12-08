@@ -15,7 +15,10 @@ pub mod app;
 pub mod child;
 pub mod clipboard;
 pub mod dialog_window;
+#[cfg(feature = "drive")]
+pub mod drive;
 pub mod frame_stats;
+pub mod headless;
 pub mod ime;
 pub mod platform;
 pub mod popup;

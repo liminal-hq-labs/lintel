@@ -72,3 +72,19 @@ Windows is not a late port: WP-UIK-15 runs beside the Linux shell. The GPU backe
 - **WP-UIK-14 (gallery, evidence and gates):** every widget on gallery pages in three themes and three locales, `xtask shots`, every gate live and the size budget set from measurement.
 - **WP-UIK-16 (Linux system appearance):** a Rust port of the system-appearance sources (gsettings, kwinrc, xfconf and the portal).
 - **WP-UIK-RIBBON-ABOUT (ribbon refinement, About window, wordmark header):** Folio's ribbon (pill tabs, File, the segmented switch, tooltips, fit to width, the floating folded panel), the toolkit's tooltip and segmented widgets, the `AboutDialog` and the lockup header. Owns `ribbon.rs`, `tooltip.rs`, `segmented.rs`, `lockup.rs`, `about.rs`, the gallery's ribbon, About and header code, and eight lines of `lintel-core` (`App::width_changed`). Decisions UIK-220 to UIK-229.
+
+## The drive interface
+
+Plan: `~/Documents/Liminal HQ/Remix builder/lintel-plans/DRIVE-INTERFACE.md`; how it works: `docs/drive.md`; decisions UIK-243 to UIK-249. Run order in the plan: D1 and D2, then D8 and D4, then D3 and D5, then D9 and D6, then D7.
+
+| Package | Owns | Status |
+| --- | --- | --- |
+| WP-UIK-D1 (protocol and dispatcher) | `crates/lintel-drive/**` | Built |
+| WP-UIK-D2 (core and Host seams) | additions to `crates/lintel-core/src/runtime.rs` and `crates/lintel-shell/src/child.rs` | Built |
+| WP-UIK-D8 (query, assertions, batches) | `crates/lintel-drive/src/{query,assert,batch}.rs`; `clips_children` on `ScrollView` and `List` | Built; the hand-kept schema file `schema/drive-1.json` is not written |
+| WP-UIK-D3 (harness adapter and scripts) | `crates/lintel-test/src/drive.rs`, `crates/lintel-test/tests/{drive,cards}.rs` | The adapter and tests built; recorded scripts (`run_script`, `expect_png`, `expect_a11y`, `tests/drive/*.json`) not built |
+| WP-UIK-D4 (server in the shell) | `crates/lintel-shell/src/drive.rs`, `proxy.rs`, `app.rs` | Built |
+| WP-UIK-D5 (headless runner) | `crates/lintel-shell/src/headless.rs` | Built; popups not supported there |
+| WP-UIK-D9 (app-registered actions) | `crates/lintel-drive/src/{actions,schema}.rs` | Not started |
+| WP-UIK-D6 (MCP server) | `crates/lintel-mcp/**` | Not started |
+| WP-UIK-D7 (CI and the compiled-out gate) | `xtask/src/size.rs`, workflows, `Makefile` | The size check built (`cargo xtask size --drive`); workflows and the Makefile target not written |

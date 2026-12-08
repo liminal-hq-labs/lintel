@@ -2,6 +2,29 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-08 — The drive interface (WP-UIK-D1 to D5, D8)
+
+### Done
+
+- `lintel-drive`: the `lintel-drive/1` protocol, tree snapshot with paths and visibility, selectors, the query language with fourteen checks, typed batches, screenshots drawn from the display list, log and frame rings, the dispatcher and the local server (UIK-243 to UIK-246; how it works is `docs/drive.md`).
+- Seams in core and the `Host` trait (UIK-249); `DriveTarget` for `Harness` and `Harness::drive`; the shell's `drive` feature, `ShellEvent::Drive`, frame timings and the "— driven" title; the headless runner, `LINTEL_HEADLESS=1` (UIK-247).
+- A card's surface is an unnamed accessibility group (UIK-248), so a query checks equal card heights in the existing grid: `crates/lintel-test/tests/cards.rs`.
+- Tests: 54 in `lintel-drive` (protocol round trips, each check passing and failing with its offenders, selectors, bounds at 1x, 1.5x and 2x, paths, reading order in RTL, screenshots, server auth, `busy`, limits and file modes), `crates/lintel-test/tests/drive.rs` (each method against a small app; a screenshot equals the harness frame pixel for pixel at both scales), `crates/lintel-core/tests/settled.rs`, and the live smoke test `apps/gallery/tests/drive_headless.rs` (the gallery headless, no display variables, driven over its socket). `cargo nextest run --workspace --locked` under `xvfb-run`: 869 passed, 2 skipped.
+- `cargo xtask size --drive`: the default and CPU-only release gallery binaries hold no drive strings and are within budget (17,698,832 and 11,647,416 bytes); the control build with the feature holds them and weighs 1,046,248 bytes (about 1.0 MiB) more than the default, over the plan's 450 KiB estimate (reported, not gated).
+- Evidence: `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-D-drive/` (all eight gallery pages, one batch over the socket).
+
+### Not verified
+
+- The winit `ShellEvent::Drive` path against a live window (under `xvfb-run` with mutter, or a real desktop): it compiles and clippy passes with the feature on, but nothing ran it. Only the headless loop answered requests.
+- Windows (loopback TCP; the server's tests run it on Linux only) and macOS (the shell half is a placeholder).
+- Popups in the winit shell, `wait_for` with background work (`is_settled` cannot see a running task), the UI thread blocking during a long `wait_for`, the peer's uid on a Unix socket (not checked).
+- `make validate` in full: the banner check, GPU parity and the Docker goldens were not run; fmt, clippy (with and without the feature), nextest, headers, `check-i18n`, `check-tokens`, `cargo deny`, markdownlint and `xtask size --drive` were.
+
+### Next
+
+- WP-UIK-D6, the MCP server (`lintel-mcp`), then D9 (app-registered actions) and D7 (CI jobs, the `make drive` target); recorded drive scripts for D3 (`run_script`, `expect_png`, `expect_a11y`) and the hand-kept schema file for D8.
+- Remix Builder wiring (`drive` feature, actions, `.mcp.json`) after D6.
+
 ## 2026-12-07 — The floating dropdown (WP-UIK-SELECT)
 
 ### Done
