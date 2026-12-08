@@ -18,7 +18,7 @@ use crate::element::Element;
 use crate::focus;
 use crate::geometry::{Point, Rect, Size};
 use crate::id::{IdMap, WidgetId};
-use crate::layout::{Engine, LayoutNode, LayoutStyle, mirror};
+use crate::layout::{Dim, Engine, LayoutNode, LayoutStyle, MeasureLeaf, OverlayLayout, mirror};
 use crate::overlay::{self, Anchor, Overlay};
 use crate::region::Region;
 use crate::state::{Interaction, ScrollState, StateMap, UiState};
@@ -40,6 +40,8 @@ pub(crate) struct Node<Msg> {
 	/// The part of the window this node may be seen and hit in.
 	pub clip: Rect,
 	pub scroll: Option<ScrollInfo>,
+	/// How far a scroll container has scrolled its content, in logical pixels; zero otherwise.
+	pub scroll_offset: f64,
 	/// Set when the node floats above the content.
 	pub overlay: Option<Box<Overlay<Msg>>>,
 	/// Set when the node is a focus region.
@@ -71,6 +73,11 @@ pub(crate) struct Tree<Msg> {
 	locals: Vec<Rect>,
 	by_id: IdMap<usize>,
 	engine: Engine,
+	/// For each overlay that closes when its target scrolls away, how far the containers above the
+	/// target had scrolled when it was last placed.
+	scroll_marks: IdMap<f64>,
+	/// Overlays (their roots) that asked to be closed by the last placement.
+	dismissals: Vec<usize>,
 }
 
 impl<Msg: 'static> Tree<Msg> {
@@ -81,7 +88,14 @@ impl<Msg: 'static> Tree<Msg> {
 			locals: Vec::new(),
 			by_id: IdMap::default(),
 			engine: Engine::default(),
+			scroll_marks: IdMap::default(),
+			dismissals: Vec::new(),
 		}
+	}
+
+	/// The overlays the last placement asked to close, and forgets them.
+	pub fn take_dismissals(&mut self) -> Vec<usize> {
+		std::mem::take(&mut self.dismissals)
 	}
 
 	/// Replaces the tree with `root`, flattened. Every widget in it is touched in `state`.
@@ -125,6 +139,7 @@ impl<Msg: 'static> Tree<Msg> {
 			rect: Rect::ZERO,
 			clip: Rect::ZERO,
 			scroll: None,
+			scroll_offset: 0.0,
 			overlay,
 			region,
 			flow: None,
@@ -168,6 +183,7 @@ impl<Msg: 'static> Tree<Msg> {
 			locals,
 			engine,
 			overlays,
+			by_id,
 			..
 		} = self;
 		if nodes.is_empty() {
@@ -179,6 +195,36 @@ impl<Msg: 'static> Tree<Msg> {
 			direction: world.direction,
 			appearance: world.appearance,
 		};
+		let specs: Vec<OverlayLayout> = overlays
+			.iter()
+			.map(|root| {
+				let node = &nodes[*root];
+				let overlay = node.overlay.as_ref().expect("an overlay root");
+				let target = match overlay.anchor {
+					Anchor::Parent { .. } => Some(node.parent).filter(|at| *at != NO_PARENT),
+					Anchor::Widget { id, .. } => by_id.get(&id).copied(),
+					_ => None,
+				};
+				let own = match node.style.max_height {
+					Dim::Px(px) => Some(px),
+					_ => None,
+				};
+				let asked = match overlay.max_height {
+					Dim::Auto => None,
+					Dim::Px(px) => Some(px),
+					Dim::Percent(share) => Some(viewport.height as f32 * share / 100.0),
+				};
+				OverlayLayout {
+					index: *root,
+					target,
+					match_width: overlay.match_target_width,
+					max_height: match (own, asked) {
+						(Some(own), Some(asked)) => Some(own.min(asked)),
+						(own, asked) => own.or(asked),
+					},
+				}
+			})
+			.collect();
 		engine.compute(
 			nodes.len(),
 			|index| LayoutNode {
@@ -194,25 +240,8 @@ impl<Msg: 'static> Tree<Msg> {
 			},
 			world.theme,
 			viewport,
-			overlays,
-			|index, known, space| {
-				let max_width = known.width.or(match space.width {
-					taffy::AvailableSpace::Definite(width) => Some(width),
-					_ => None,
-				});
-				let size = nodes[index].widget.measure(
-					&cx,
-					Bounds {
-						known_width: known.width,
-						known_height: known.height,
-						max_width,
-					},
-				);
-				taffy::Size {
-					width: known.width.unwrap_or(size.width as f32),
-					height: known.height.unwrap_or(size.height as f32),
-				}
-			},
+			&specs,
+			measure_leaves(nodes, &cx),
 			locals,
 		);
 	}
@@ -231,30 +260,81 @@ impl<Msg: 'static> Tree<Msg> {
 		}
 		// The overlays go on top, bottom of the stack first, each placed by its anchor against
 		// boxes that are final by now, and then its own subtree inside it.
+		self.dismissals.clear();
+		let mut marked = IdMap::default();
 		for position in 0..self.overlays.len() {
 			let root = self.overlays[position];
-			let (anchor, gap) = {
+			let (anchor, gap, fit, hides) = {
 				let overlay = self.nodes[root].overlay.as_ref().expect("an overlay root");
-				(overlay.anchor, overlay.gap)
+				(
+					overlay.anchor,
+					overlay.gap,
+					overlay.fit_to_room,
+					overlay.close_on_target_hidden,
+				)
 			};
-			let target = match anchor {
-				Anchor::Parent { .. } => Some(self.nodes[self.nodes[root].parent].rect),
-				Anchor::Widget { id, .. } => self.index_of(id).map(|at| self.nodes[at].rect),
+			let target_index = match anchor {
+				Anchor::Parent { .. } => Some(self.nodes[root].parent),
+				Anchor::Widget { id, .. } => self.index_of(id),
 				_ => None,
 			};
+			let target = target_index.map(|at| self.nodes[at].rect);
+			let mut end = root + 1;
+			while end < self.nodes.len() && self.nodes[end].parent >= root {
+				end += 1;
+			}
+			if fit {
+				let room = overlay::room_height(&anchor, gap, window, target);
+				let cx = MeasureCx {
+					text: world.text,
+					theme: world.theme,
+					direction: world.direction,
+					appearance: world.appearance,
+				};
+				self.engine.fit_overlay(
+					root,
+					end,
+					room as f32,
+					viewport,
+					measure_leaves(&self.nodes, &cx),
+					&mut self.locals,
+				);
+			}
 			let local = self.locals[root];
 			let size = Size::new(local.width(), local.height());
 			self.nodes[root].rect =
 				overlay::place(&anchor, gap, size, window, target, world.direction);
 			self.nodes[root].clip = window;
-			let mut end = root + 1;
-			while end < self.nodes.len() && self.nodes[end].parent >= root {
-				end += 1;
+			if hides && let Some(at) = target_index {
+				let scrolled = self.scrolled_above(at);
+				let id = self.nodes[root].id;
+				let moved = self
+					.scroll_marks
+					.get(&id)
+					.is_some_and(|before| (before - scrolled).abs() > f64::EPSILON);
+				let node = &self.nodes[at];
+				let visible = node.rect.intersect(node.clip);
+				if moved || visible.width() <= 0.0 || visible.height() <= 0.0 {
+					self.dismissals.push(root);
+				}
+				marked.insert(id, scrolled);
 			}
 			for index in root..end {
 				self.place_children(index, state, world);
 			}
 		}
+		self.scroll_marks = marked;
+	}
+
+	/// How far the scroll containers above `index` have scrolled their content, added up.
+	fn scrolled_above(&self, index: usize) -> f64 {
+		let mut total = 0.0;
+		let mut at = self.nodes[index].parent;
+		while at != NO_PARENT {
+			total += self.nodes[at].scroll_offset;
+			at = self.nodes[at].parent;
+		}
+		total
 	}
 
 	/// Places the children of `index` that take part in its layout, inside its box.
@@ -278,9 +358,11 @@ impl<Msg: 'static> Tree<Msg> {
 				.map_or(0.0, |scroll| scroll.offset);
 			offset = f64::from(wanted.clamp(0.0, info.max_offset()));
 			self.nodes[index].scroll = Some(info);
+			self.nodes[index].scroll_offset = offset;
 			child_clip = clip.intersect(rect);
 		} else {
 			self.nodes[index].scroll = None;
+			self.nodes[index].scroll_offset = 0.0;
 		}
 		for position in 0..self.nodes[index].flow_children().len() {
 			let child = self.nodes[index].flow_children()[position];
@@ -548,5 +630,32 @@ impl<Msg: 'static> Tree<Msg> {
 			at = node.parent;
 		}
 		changed
+	}
+}
+
+/// The measure function layout gives its leaves: the widget at each index sizes itself.
+fn measure_leaves<'a, Msg: 'static>(
+	nodes: &'a [Node<Msg>],
+	cx: &'a MeasureCx<'a>,
+) -> impl MeasureLeaf + 'a {
+	move |index: usize,
+	      known: taffy::Size<Option<f32>>,
+	      space: taffy::Size<taffy::AvailableSpace>| {
+		let max_width = known.width.or(match space.width {
+			taffy::AvailableSpace::Definite(width) => Some(width),
+			_ => None,
+		});
+		let size = nodes[index].widget.measure(
+			cx,
+			Bounds {
+				known_width: known.width,
+				known_height: known.height,
+				max_width,
+			},
+		);
+		taffy::Size {
+			width: known.width.unwrap_or(size.width as f32),
+			height: known.height.unwrap_or(size.height as f32),
+		}
 	}
 }

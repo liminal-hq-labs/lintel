@@ -559,10 +559,36 @@ pub(crate) struct LayoutNode<'a> {
 	pub fill: bool,
 }
 
+/// What the engine needs to know about one overlay root to lay it out.
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct OverlayLayout {
+	/// The overlay root's node index.
+	pub index: usize,
+	/// The node whose width a `match_target_width` overlay takes as its least width.
+	pub target: Option<usize>,
+	/// The overlay is at least as wide as its target.
+	pub match_width: bool,
+	/// The overlay's own limit on its height, in logical pixels.
+	pub max_height: Option<f32>,
+}
+
+/// The measure function of a leaf: its node index, the size it is already given and the space on
+/// offer, and the size it wants.
+pub(crate) trait MeasureLeaf:
+	FnMut(usize, taffy::Size<Option<f32>>, taffy::Size<AvailableSpace>) -> taffy::Size<f32>
+{
+}
+
+impl<F> MeasureLeaf for F where
+	F: FnMut(usize, taffy::Size<Option<f32>>, taffy::Size<AvailableSpace>) -> taffy::Size<f32>
+{
+}
+
 /// A reusable taffy tree, so a rebuild reuses its allocations.
 pub(crate) struct Engine {
 	taffy: TaffyTree<usize>,
 	handles: Vec<NodeId>,
+	overlays: Vec<OverlayLayout>,
 }
 
 impl Default for Engine {
@@ -573,8 +599,34 @@ impl Default for Engine {
 		Engine {
 			taffy,
 			handles: Vec::new(),
+			overlays: Vec::new(),
 		}
 	}
+}
+
+fn compute_node(
+	taffy: &mut TaffyTree<usize>,
+	handle: NodeId,
+	available: taffy::Size<AvailableSpace>,
+	measure: &mut impl MeasureLeaf,
+) {
+	taffy
+		.compute_layout_with_measure(
+			handle,
+			available,
+			|inputs, _node, context: Option<&mut usize>, style: &taffy::Style| {
+				taffy::compute_leaf_layout(
+					inputs,
+					style,
+					|_, _| 0.0,
+					|known, space| match context {
+						Some(index) => measure(*index, known, space),
+						None => taffy::Size::ZERO,
+					},
+				)
+			},
+		)
+		.expect("taffy lays out the tree");
 }
 
 impl Engine {
@@ -588,17 +640,15 @@ impl Engine {
 		node: impl Fn(usize) -> LayoutNode<'a>,
 		theme: &Theme,
 		viewport: Size,
-		overlays: &[usize],
-		mut measure: impl FnMut(
-			usize,
-			taffy::Size<Option<f32>>,
-			taffy::Size<AvailableSpace>,
-		) -> taffy::Size<f32>,
+		overlays: &[OverlayLayout],
+		mut measure: impl MeasureLeaf,
 		out: &mut Vec<Rect>,
 	) {
 		self.taffy.clear();
 		self.handles.clear();
 		self.handles.resize(count, NodeId::from(0_usize));
+		self.overlays.clear();
+		self.overlays.extend_from_slice(overlays);
 		let mut child_handles: Vec<NodeId> = Vec::new();
 		// Children come after their parents, so building from the back has them ready.
 		for index in (0..count).rev() {
@@ -629,62 +679,106 @@ impl Engine {
 			width: AvailableSpace::Definite(viewport.width as f32),
 			height: AvailableSpace::Definite(viewport.height as f32),
 		};
-		let mut leaf =
-			|inputs: taffy::LayoutInput, context: Option<&mut usize>, style: &taffy::Style| {
-				taffy::compute_leaf_layout(
-					inputs,
-					style,
-					|_, _| 0.0,
-					|known, space| match context {
-						Some(index) => measure(*index, known, space),
-						None => taffy::Size::ZERO,
-					},
-				)
-			};
-		self.taffy
-			.compute_layout_with_measure(
-				self.handles[0],
-				available,
-				|inputs, _node, context, style| leaf(inputs, context, style),
-			)
-			.expect("taffy lays out the tree");
+		compute_node(&mut self.taffy, self.handles[0], available, &mut measure);
 		// Each overlay is laid out as a tree of its own, at its content's size (the whole window
 		// for one that fills it), narrowed to the window when it would be wider.
-		for index in overlays {
-			let handle = self.handles[*index];
-			let fits = taffy::Size {
-				width: AvailableSpace::MaxContent,
-				height: AvailableSpace::MaxContent,
-			};
-			self.taffy
-				.compute_layout_with_measure(handle, fits, |inputs, _node, context, style| {
-					leaf(inputs, context, style)
-				})
-				.expect("taffy lays out the overlay");
-			let size = self.taffy.layout(handle).expect("laid out").size;
-			if size.width > viewport.width as f32 || size.height > viewport.height as f32 {
-				self.taffy
-					.compute_layout_with_measure(
-						handle,
-						available,
-						|inputs, _node, context, style| leaf(inputs, context, style),
-					)
-					.expect("taffy lays out the overlay");
-			}
+		for position in 0..self.overlays.len() {
+			let spec = self.overlays[position];
+			self.limit_overlay(&spec, None);
+			self.lay_out_overlay(spec.index, viewport, &mut measure);
 		}
-		out.clear();
-		out.extend((0..count).map(|index| {
-			let layout = self
+		self.read(count, out);
+	}
+
+	/// Applies an overlay's limits to its root's style: its least width (the target's) and its
+	/// greatest height (its own limit, and `room` when it is given).
+	fn limit_overlay(&mut self, spec: &OverlayLayout, room: Option<f32>) {
+		let handle = self.handles[spec.index];
+		let mut style = self.taffy.style(handle).expect("a style").clone();
+		if spec.match_width
+			&& let Some(target) = spec.target
+			&& style.min_size.width == LengthPercentageAuto::auto()
+		{
+			let width = self
 				.taffy
-				.layout(self.handles[index])
-				.expect("every node has a layout");
-			Rect::new(
-				f64::from(layout.location.x),
-				f64::from(layout.location.y),
-				f64::from(layout.location.x + layout.size.width),
-				f64::from(layout.location.y + layout.size.height),
-			)
-		}));
+				.layout(self.handles[target])
+				.expect("laid out")
+				.size
+				.width;
+			style.min_size.width = LengthPercentageAuto::length(width);
+		}
+		let height = match (spec.max_height, room) {
+			(Some(own), Some(room)) => Some(own.min(room)),
+			(own, room) => own.or(room),
+		};
+		if let Some(height) = height {
+			style.max_size.height = LengthPercentageAuto::length(height);
+		}
+		self.taffy
+			.set_style(handle, style)
+			.expect("taffy accepts the style");
+	}
+
+	fn lay_out_overlay(&mut self, index: usize, viewport: Size, measure: &mut impl MeasureLeaf) {
+		let handle = self.handles[index];
+		let fits = taffy::Size {
+			width: AvailableSpace::MaxContent,
+			height: AvailableSpace::MaxContent,
+		};
+		compute_node(&mut self.taffy, handle, fits, measure);
+		let size = self.taffy.layout(handle).expect("laid out").size;
+		if size.width > viewport.width as f32 || size.height > viewport.height as f32 {
+			let available = taffy::Size {
+				width: AvailableSpace::Definite(viewport.width as f32),
+				height: AvailableSpace::Definite(viewport.height as f32),
+			};
+			compute_node(&mut self.taffy, handle, available, measure);
+		}
+	}
+
+	/// Lays the overlay at node `root` out again, no taller than `room`, and writes the boxes of
+	/// its nodes (`root` up to `end`) into `out`. Called once the overlay's target is placed, when
+	/// the room around it is known.
+	pub(crate) fn fit_overlay(
+		&mut self,
+		root: usize,
+		end: usize,
+		room: f32,
+		viewport: Size,
+		mut measure: impl MeasureLeaf,
+		out: &mut [Rect],
+	) {
+		let Some(spec) = self
+			.overlays
+			.iter()
+			.find(|spec| spec.index == root)
+			.copied()
+		else {
+			return;
+		};
+		self.limit_overlay(&spec, Some(room));
+		self.lay_out_overlay(root, viewport, &mut measure);
+		for (index, rect) in out.iter_mut().enumerate().take(end).skip(root) {
+			*rect = self.rect_of(index);
+		}
+	}
+
+	fn rect_of(&self, index: usize) -> Rect {
+		let layout = self
+			.taffy
+			.layout(self.handles[index])
+			.expect("every node has a layout");
+		Rect::new(
+			f64::from(layout.location.x),
+			f64::from(layout.location.y),
+			f64::from(layout.location.x + layout.size.width),
+			f64::from(layout.location.y + layout.size.height),
+		)
+	}
+
+	fn read(&self, count: usize, out: &mut Vec<Rect>) {
+		out.clear();
+		out.extend((0..count).map(|index| self.rect_of(index)));
 	}
 }
 

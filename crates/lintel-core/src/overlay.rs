@@ -21,11 +21,29 @@
 //! - one that [takes the focus](Overlay::take_focus) moves it to its first focusable widget when
 //!   it appears, and gives it back to what had it when it goes.
 //!
+//! An overlay can also be asked to fit what a pop-up list needs:
+//!
+//! - [`match_target_width`](Overlay::match_target_width): at least as wide as the element it is
+//!   anchored to;
+//! - [`max_height`](Overlay::max_height) and [`fit_to_room`](Overlay::fit_to_room): no taller than
+//!   a limit and no taller than the room on the side it opens on, so that content that scrolls
+//!   (a [`scroll`](crate::layout::scroll)) scrolls instead of running off the window;
+//! - [`close_on_target_hidden`](Overlay::close_on_target_hidden): closed when the page under its
+//!   target scrolls or the target is no longer in view;
+//! - [`close_on_window_inactive`](Overlay::close_on_window_inactive): closed when the window loses
+//!   the focus, is resized or is disturbed (on for any overlay with a dismiss message that is not
+//!   modal).
+//!
+//! A wheel turn over an overlay, and a key from inside one, stop at the overlay's root: what the
+//! overlay does not take does not reach the page beneath it. Clicks and presses still bubble to
+//! the parent, so a widget's own popup works.
+//!
 //! The app owns whether an overlay exists: it is in the view while it is open, and gone from it
 //! when it is not.
 
 use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
+use crate::layout::Dim;
 use lintel_i18n::Direction;
 
 /// Which side of its target an overlay opens on. `Start` and `End` follow the reading direction.
@@ -105,6 +123,11 @@ pub struct Overlay<Msg> {
 	pub(crate) take_focus: bool,
 	pub(crate) opener_toggles: bool,
 	pub(crate) dismiss: Option<Box<dyn Fn() -> Msg>>,
+	pub(crate) match_target_width: bool,
+	pub(crate) max_height: Dim,
+	pub(crate) fit_to_room: bool,
+	pub(crate) close_on_target_hidden: bool,
+	pub(crate) close_on_window_inactive: Option<bool>,
 }
 
 impl<Msg> Overlay<Msg> {
@@ -118,6 +141,11 @@ impl<Msg> Overlay<Msg> {
 			take_focus: false,
 			opener_toggles: false,
 			dismiss: None,
+			match_target_width: false,
+			max_height: Dim::Auto,
+			fit_to_room: false,
+			close_on_target_hidden: false,
+			close_on_window_inactive: None,
 		}
 	}
 
@@ -154,6 +182,79 @@ impl<Msg> Overlay<Msg> {
 	pub fn dismiss(mut self, message: impl Fn() -> Msg + 'static) -> Self {
 		self.dismiss = Some(Box::new(message));
 		self
+	}
+
+	/// Makes the overlay at least as wide as the element it is anchored to (`Parent` and `Widget`
+	/// anchors), so a list is never narrower than its field. An element's own minimum width wins.
+	pub fn match_target_width(mut self, matches: bool) -> Self {
+		self.match_target_width = matches;
+		self
+	}
+
+	/// The tallest the overlay may be: logical pixels, or a share of the window's height. Content
+	/// that scrolls then scrolls. An element's own maximum height wins.
+	pub fn max_height(mut self, height: Dim) -> Self {
+		self.max_height = height;
+		self
+	}
+
+	/// Keeps the overlay no taller than the room on the side it opens on, or the larger room above
+	/// and below its target, so a long list scrolls instead of running off the window. Content that
+	/// does not scroll is squeezed, so ask for this only for an overlay whose content scrolls.
+	pub fn fit_to_room(mut self, fit: bool) -> Self {
+		self.fit_to_room = fit;
+		self
+	}
+
+	/// Asks to be closed (with the [`dismiss`](Overlay::dismiss) message) when the page scrolls
+	/// under the target, or when the target is no longer in view (`Parent` and `Widget` anchors).
+	pub fn close_on_target_hidden(mut self, close: bool) -> Self {
+		self.close_on_target_hidden = close;
+		self
+	}
+
+	/// Whether the overlay asks to be closed when the window loses the focus, is resized or is
+	/// disturbed. By default it does when it has a dismiss message and is not modal.
+	pub fn close_on_window_inactive(mut self, close: bool) -> Self {
+		self.close_on_window_inactive = Some(close);
+		self
+	}
+
+	/// Whether a window that goes inactive, or is resized, asks this overlay to close.
+	pub(crate) fn closes_when_window_inactive(&self) -> bool {
+		self.dismiss.is_some() && self.close_on_window_inactive.unwrap_or(!self.modal)
+	}
+}
+
+/// The height an overlay may take at most, in logical pixels, given the room around it. A
+/// rectangle or widget target on the `Below` or `Above` side gives the larger of the room above
+/// and below it, and a point does the same around the point; any other anchor gets the window's
+/// height (a side-by-side overlay is limited by the window's height, not by its target's).
+pub(crate) fn room_height(anchor: &Anchor, gap: f64, window: Rect, target: Option<Rect>) -> f64 {
+	let around = |top: f64, bottom: f64| {
+		let below = window.y1 - bottom - gap;
+		let above = top - gap - window.y0;
+		below.max(above).max(0.0)
+	};
+	match *anchor {
+		Anchor::Rect {
+			rect,
+			side: Side::Below | Side::Above,
+			..
+		} => around(rect.y0, rect.y1),
+		Anchor::Parent {
+			side: Side::Below | Side::Above,
+			..
+		}
+		| Anchor::Widget {
+			side: Side::Below | Side::Above,
+			..
+		} => {
+			let target = target.unwrap_or(window);
+			around(target.y0, target.y1)
+		}
+		Anchor::Point(point) => around(point.y, point.y),
+		_ => window.height(),
 	}
 }
 
@@ -417,5 +518,64 @@ mod tests {
 		let parent = Rect::new(100.0, 20.0, 200.0, 40.0);
 		let placed = place(&anchor, 0.0, size(60.0, 30.0), WINDOW, Some(parent), LTR);
 		assert_eq!(placed, Rect::new(120.0, 40.0, 180.0, 70.0));
+	}
+
+	#[test]
+	fn the_room_is_the_larger_side_around_a_target() {
+		let below = Anchor::Parent {
+			side: Side::Below,
+			align: Place::Start,
+		};
+		let high = Rect::new(20.0, 20.0, 120.0, 40.0);
+		assert_eq!(room_height(&below, 4.0, WINDOW, Some(high)), 256.0);
+		let low = Rect::new(20.0, 250.0, 120.0, 270.0);
+		assert_eq!(room_height(&below, 0.0, WINDOW, Some(low)), 250.0);
+		let at = Anchor::Point(Point::new(10.0, 100.0));
+		assert_eq!(room_height(&at, 0.0, WINDOW, None), 200.0);
+	}
+
+	#[test]
+	fn a_side_by_side_or_window_anchor_has_the_windows_height() {
+		let beside = Anchor::Rect {
+			rect: Rect::new(20.0, 20.0, 120.0, 40.0),
+			side: Side::End,
+			align: Place::Start,
+		};
+		assert_eq!(room_height(&beside, 0.0, WINDOW, None), 300.0);
+		assert_eq!(room_height(&Anchor::Fill, 0.0, WINDOW, None), 300.0);
+	}
+
+	#[test]
+	fn a_target_outside_the_window_leaves_no_negative_room() {
+		let below = Anchor::Rect {
+			rect: Rect::new(0.0, 500.0, 10.0, 520.0),
+			side: Side::Below,
+			align: Place::Start,
+		};
+		assert_eq!(room_height(&below, 0.0, WINDOW, None), 500.0);
+		let far = Anchor::Rect {
+			rect: Rect::new(0.0, -50.0, 10.0, 350.0),
+			side: Side::Below,
+			align: Place::Start,
+		};
+		assert_eq!(room_height(&far, 0.0, WINDOW, None), 0.0);
+	}
+
+	#[test]
+	fn a_window_that_goes_inactive_closes_a_dismissable_overlay_that_is_not_modal() {
+		let plain: Overlay<()> = Overlay::new(Anchor::Fill);
+		assert!(!plain.closes_when_window_inactive(), "no dismiss message");
+		let closable = Overlay::new(Anchor::Fill).dismiss(|| ());
+		assert!(closable.closes_when_window_inactive());
+		assert!(!closable.modal(true).closes_when_window_inactive());
+		let kept = Overlay::new(Anchor::Fill)
+			.dismiss(|| ())
+			.close_on_window_inactive(false);
+		assert!(!kept.closes_when_window_inactive());
+		let forced = Overlay::new(Anchor::Fill)
+			.modal(true)
+			.dismiss(|| ())
+			.close_on_window_inactive(true);
+		assert!(forced.closes_when_window_inactive());
 	}
 }
