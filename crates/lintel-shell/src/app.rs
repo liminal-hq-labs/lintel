@@ -107,6 +107,12 @@ pub trait WindowHooks: 'static {
 		None
 	}
 
+	/// Declares `window`, a dialog, a child of `parent`, so the window system keeps it stacked above
+	/// it and gives `parent` the focus when it closes (on Linux, `xdg_toplevel.set_parent` and
+	/// `WM_TRANSIENT_FOR`). Called before the dialog is shown. Windows owns the dialog through
+	/// [`own`](crate::dialog_window::own) instead.
+	fn transient(&self, _window: &Window, _parent: &Window) {}
+
 	/// Hooks the platform into a window just after it is made, for what only the platform can do
 	/// (on Windows, the caption subclass). `child` is `Some` for a child window. The returned
 	/// value lives as long as the window.
@@ -571,6 +577,14 @@ impl<H: WindowHooks> Shell<H> {
 				.create_window(attributes)
 				.map_err(|error| ShellError::Window(error.to_string()))?,
 		);
+		if let Some(child) = child
+			&& let Some(parent) = self
+				.surfaces
+				.iter()
+				.find(|surface| surface.key == child.parent)
+		{
+			self.hooks.transient(&window, &parent.window);
+		}
 		let presenter = self
 			.hooks
 			.presenter(Arc::clone(&window), self.ground, child.is_some())

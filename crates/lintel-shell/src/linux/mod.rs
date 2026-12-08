@@ -12,6 +12,7 @@
 pub mod appearance;
 pub mod clipboard;
 pub mod dialog;
+pub mod transient;
 pub mod wayland_popup;
 pub mod wayland_surface;
 
@@ -74,6 +75,10 @@ impl WindowHooks for LinuxPlatform {
 			Some(_) => attributes.with_x11_window_type(vec![WindowType::Dialog]),
 			None => attributes.with_x11_window_type(vec![WindowType::Normal]),
 		}
+	}
+
+	fn transient(&self, window: &Window, parent: &Window) {
+		transient::make_transient(window, parent);
 	}
 
 	fn presenter(

@@ -46,6 +46,8 @@ wayland-client = "=0.31.15"
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 wayland-backend = { version = "=0.3.17", default-features = false, features = ["client_system"] }
 libc = "0.2"
+# A dialog's WM_TRANSIENT_FOR on X11 (already built for winit).
+x11rb = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 lintel-i18n = { path = "../lintel-i18n" }
