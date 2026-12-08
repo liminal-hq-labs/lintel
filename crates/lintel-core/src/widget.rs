@@ -715,6 +715,20 @@ pub trait Widget<Msg>: 'static {
 		false
 	}
 
+	/// Whether the widget is a fallback Tab stop: Tab and a focus region reach it only when nothing
+	/// focusable is inside it, and it draws no focus ring (a scroll view over a page of text, which
+	/// scrolls with the arrow keys). A ring around a whole viewport is a web habit; the control
+	/// inside is what shows the focus.
+	fn focus_fallback(&self) -> bool {
+		false
+	}
+
+	/// Whether the widget shows where its focus is itself, on one of its parts (the highlighted row
+	/// of a list or sidebar), so core draws no ring around the whole widget.
+	fn draws_own_focus(&self) -> bool {
+		false
+	}
+
 	/// Whether the pointer can hit the widget. Decoration returns false so a click falls through
 	/// to what is beneath.
 	fn hit_testable(&self) -> bool {

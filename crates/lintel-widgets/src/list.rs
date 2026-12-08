@@ -847,6 +847,10 @@ impl<Msg: 'static> Widget<Msg> for List<Msg> {
 		true
 	}
 
+	fn draws_own_focus(&self) -> bool {
+		true
+	}
+
 	fn focus_radius(&self, theme: &Theme) -> f32 {
 		theme.radius.md
 	}

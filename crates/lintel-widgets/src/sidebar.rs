@@ -270,6 +270,14 @@ impl<Msg: 'static> Widget<Msg> for Sidebar<Msg> {
 				let wash = cx.theme().surface.hover;
 				cx.fill(Shape::rounded(row, radius), wash);
 			}
+			if chosen && interaction.focus_visible {
+				let ring = cx.theme().chrome.focus_ring;
+				cx.stroke(
+					Shape::rounded(row.inflate(-1.0, -1.0), radius - 1.0),
+					2.0,
+					ring,
+				);
+			}
 			let dim = item.blocked();
 			if dim {
 				cx.push_layer(control::DISABLED_OPACITY);
@@ -399,6 +407,10 @@ impl<Msg: 'static> Widget<Msg> for Sidebar<Msg> {
 	}
 
 	fn focusable(&self) -> bool {
+		true
+	}
+
+	fn draws_own_focus(&self) -> bool {
 		true
 	}
 

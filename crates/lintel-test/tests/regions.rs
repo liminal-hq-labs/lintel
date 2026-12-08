@@ -210,3 +210,99 @@ fn the_regions_are_landmarks_in_the_accessibility_tree() {
 	}
 	ui.assert_a11y("app/regions");
 }
+
+// --- No frame around a region (UIK-237) ---------------------------------------------------------
+
+/// A content region of a scroll view that holds `buttons` or only text.
+struct Page {
+	buttons: bool,
+}
+
+impl App for Page {
+	type Msg = Msg;
+
+	fn update(&mut self, _msg: Msg) -> Task<Msg> {
+		Task::none()
+	}
+
+	fn view(&self) -> Element<Msg> {
+		let inside = if self.buttons {
+			column([button("Reply"), button("Forward")])
+		} else {
+			column([Label::new(text("Only words here")).into()])
+		};
+		column([lintel_widgets::scroll::scroll_view(text("Message"), inside).grow(1.0)])
+			.region(Region::new("content", text("Content")).landmark(Landmark::Main))
+	}
+
+	fn title(&self) -> UiText {
+		text("Page")
+	}
+}
+
+fn page(buttons: bool) -> Harness<Page> {
+	let mut ui = Harness::builder()
+		.size(300.0, 160.0)
+		.build(Page { buttons });
+	ui.describe();
+	ui
+}
+
+fn ring_strokes(ui: &mut Harness<Page>) -> usize {
+	ui.runtime()
+		.frame()
+		.describe()
+		.lines()
+		.filter(|line| line.starts_with("stroke rrect"))
+		.count()
+}
+
+#[test]
+fn f6_lands_on_the_control_and_the_scroll_view_is_not_a_tab_stop() {
+	let mut ui = page(true);
+	ui.press(Key::Function(6));
+	assert_eq!(focused_page(&mut ui), "Reply");
+	ui.tab();
+	assert_eq!(focused_page(&mut ui), "Forward");
+	ui.tab();
+	assert_eq!(
+		focused_page(&mut ui),
+		"Reply",
+		"Tab wraps past the scroll view, which only stands in when nothing inside takes the focus"
+	);
+}
+
+#[test]
+fn a_region_of_words_draws_no_frame_when_it_takes_the_focus() {
+	let mut ui = page(false);
+	let before = ring_strokes(&mut ui);
+	ui.press(Key::Function(6));
+	assert_eq!(
+		focused_page(&mut ui),
+		"Message",
+		"the scroll view takes the focus"
+	);
+	assert_eq!(
+		ring_strokes(&mut ui),
+		before,
+		"and draws no ring around the region"
+	);
+}
+
+#[test]
+fn a_click_in_empty_space_draws_no_frame() {
+	let mut ui = page(true);
+	let before = ring_strokes(&mut ui);
+	ui.click(150.0, 150.0);
+	assert_eq!(ring_strokes(&mut ui), before);
+}
+
+fn focused_page(ui: &mut Harness<Page>) -> String {
+	let tree = ui.a11y_text();
+	let line = tree
+		.lines()
+		.find(|line| line.contains(" focused"))
+		.unwrap_or("")
+		.trim();
+	line.split('"').nth(1).unwrap_or("").to_string()
+}

@@ -176,6 +176,10 @@ impl<Msg: 'static> Widget<Msg> for ScrollView {
 		true
 	}
 
+	fn focus_fallback(&self) -> bool {
+		true
+	}
+
 	fn scrolls(&self) -> bool {
 		true
 	}
