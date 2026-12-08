@@ -2,6 +2,20 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-07 — Wrapping grid and cards with footers (WP-UIK-LAYOUT)
+
+### Done
+
+- `Track::Fill`, `wrap_grid` and `card_footer` / `card_with_footer` (UIK-241); layout tests and the goldens `widgets/card-grid`, `card-grid-narrow`.
+
+### Not verified
+
+- The gallery's Forms page has no card grid section (it would move every Forms golden). Nothing was run on Windows, macOS or a real desktop session.
+
+### Next
+
+- WP-UIK-SELECT; Remix Builder's Start page adopts the grid and footer.
+
 ## 2026-12-07 — Overlays for pop-up lists (WP-UIK-OVL)
 
 ### Done

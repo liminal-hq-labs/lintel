@@ -8,6 +8,11 @@
 //! A card is a `stack` of its own surface (drawn first) and a `column` of its content on top, so
 //! the content lays out and receives events as ordinary children. The surface is the Studio's:
 //! the card colour, the 16 px card radius and the card border.
+//!
+//! A card in a row, or in a [`wrap_grid`](lintel_core::layout::wrap_grid), is as tall as the tallest
+//! card beside it (the default cross-axis alignment, `Align::Stretch`; `Align::Start` on the row
+//! turns that off). [`card_with_footer`] pins a footer, such as the action button, to the card's
+//! bottom edge, so the footers line up across the row whatever the length of the text above.
 
 use lintel_core::element::Element;
 use lintel_core::geometry::Size;
@@ -57,5 +62,32 @@ pub fn card_with<Msg: 'static>(
 	stack([
 		Element::new(Surface),
 		column(children).padding(Padding::all(padding)).gap(gap),
+	])
+}
+
+/// A card with a footer pinned to its bottom edge: `children` are the body, in a column that takes
+/// the card's spare height, and `footer` sits under it. Padded by `space-4` with `space-3` between
+/// the body and the footer.
+///
+/// The footer is as wide as the card. Put a button in a `row` to keep it its own width.
+pub fn card_footer<Msg: 'static>(
+	children: impl IntoIterator<Item = Element<Msg>>,
+	footer: Element<Msg>,
+) -> Element<Msg> {
+	card_with_footer(Space::S4, Space::S3, children, footer)
+}
+
+/// A card with a footer, with its own padding and gap (see [`card_footer`]).
+pub fn card_with_footer<Msg: 'static>(
+	padding: Space,
+	gap: Space,
+	children: impl IntoIterator<Item = Element<Msg>>,
+	footer: Element<Msg>,
+) -> Element<Msg> {
+	stack([
+		Element::new(Surface),
+		column([column(children).gap(gap).grow(1.0), footer])
+			.padding(Padding::all(padding))
+			.gap(gap),
 	])
 }

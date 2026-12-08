@@ -18,7 +18,8 @@ use lintel_tokens::Theme;
 use taffy::style_helpers::{auto, fr, length, line, minmax};
 use taffy::{
 	AlignContent, AlignItems, AvailableSpace, Dimension, Display, FlexDirection,
-	GridTemplateComponent, LengthPercentage, LengthPercentageAuto, NodeId, Overflow, TaffyTree,
+	GridTemplateComponent, GridTemplateRepetition, LengthPercentage, LengthPercentageAuto, NodeId,
+	Overflow, TaffyTree,
 };
 
 use crate::element::Element;
@@ -161,6 +162,13 @@ pub enum Track {
 	Px(f32),
 	/// A share of the free space.
 	Fr(f32),
+	/// As many columns as fit, each at least `min` logical pixels wide, sharing the width equally
+	/// (`repeat(auto-fill, minmax(min, 1fr))`). It stands for several columns, so put it alone;
+	/// see [`wrap_grid`].
+	Fill {
+		/// The narrowest a column may be.
+		min: f32,
+	},
 }
 
 /// What kind of container an element is.
@@ -408,6 +416,20 @@ pub fn grid<Msg: 'static>(
 	element
 }
 
+/// Children in rows that wrap: as many equal columns as fit, each at least `min_width` logical
+/// pixels wide, filled in reading order. The width alone decides the column count, so the
+/// grid reflows as its container grows and shrinks.
+///
+/// Every row is as tall as its tallest child and each child stretches to fill its cell, so a row
+/// of cards is level. A child that sets `align_self(Align::Start)` (or a grid built with
+/// `align(Align::Start)`) opts out and is only as tall as its content.
+pub fn wrap_grid<Msg: 'static>(
+	min_width: f32,
+	children: impl IntoIterator<Item = Element<Msg>>,
+) -> Element<Msg> {
+	grid([Track::Fill { min: min_width }], children)
+}
+
 /// One child in a viewport that scrolls it vertically with the wheel, Page Up, Page Down, Home
 /// and End. The offset is kept in the state map, so it survives rebuilds.
 pub fn scroll<Msg: 'static>(child: Element<Msg>) -> Element<Msg> {
@@ -524,12 +546,15 @@ fn to_taffy(style: &LayoutStyle, parent: Option<Kind>, theme: &Theme) -> taffy::
 			out.grid_template_columns = style
 				.columns
 				.iter()
-				.map(|track| {
-					GridTemplateComponent::Single(match *track {
-						Track::Auto => auto(),
-						Track::Px(px) => length(px),
-						Track::Fr(share) => fr(share),
-					})
+				.map(|track| match *track {
+					Track::Auto => GridTemplateComponent::Single(auto()),
+					Track::Px(px) => GridTemplateComponent::Single(length(px)),
+					Track::Fr(share) => GridTemplateComponent::Single(fr(share)),
+					Track::Fill { min } => GridTemplateComponent::Repeat(GridTemplateRepetition {
+						count: taffy::RepetitionCount::AutoFill,
+						tracks: vec![minmax(length(min), fr(1.0))],
+						line_names: Vec::new(),
+					}),
 				})
 				.collect();
 			out.justify_items = AlignItems::STRETCH;
