@@ -84,6 +84,8 @@ pub struct ServerHandle {
 	stopped: Arc<AtomicBool>,
 	wake: Endpoint,
 	socket: Option<PathBuf>,
+	/// A session folder the caller named: removed when it is empty on stop.
+	own_dir: Option<PathBuf>,
 	thread: Option<JoinHandle<()>>,
 }
 
@@ -104,6 +106,15 @@ impl ServerHandle {
 		let _ = std::fs::remove_file(&self.session_file);
 		if let Some(socket) = &self.socket {
 			let _ = std::fs::remove_file(socket);
+			// A socket in a folder of its own takes the folder with it.
+			if socket.file_name().is_some_and(|name| name == "s.sock")
+				&& let Some(parent) = socket.parent()
+			{
+				let _ = std::fs::remove_dir(parent);
+			}
+		}
+		if let Some(dir) = &self.own_dir {
+			let _ = std::fs::remove_dir(dir);
 		}
 	}
 }
@@ -334,6 +345,7 @@ pub fn start(options: ServerOptions) -> io::Result<ServerHandle> {
 		stopped,
 		wake,
 		socket,
+		own_dir: options.dir.clone(),
 		thread: Some(thread),
 	})
 }
@@ -344,7 +356,16 @@ fn bind(transport: Transport, dir: &Path, pid: u32) -> io::Result<Bound> {
 	#[cfg(unix)]
 	if transport == Transport::Auto {
 		use std::os::unix::fs::PermissionsExt;
-		let path = dir.join(format!("{pid}.sock"));
+		let mut path = dir.join(format!("{pid}.sock"));
+		// A socket path is limited to about 100 bytes. A longer session folder gets its socket in
+		// a private folder of its own under the temporary folder, which the session file names.
+		if path.as_os_str().len() >= 100 {
+			let own = std::env::temp_dir().join(format!("lintel-drive-{pid}"));
+			let _ = std::fs::remove_dir_all(&own);
+			std::fs::create_dir(&own)?;
+			std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o700))?;
+			path = own.join("s.sock");
+		}
 		let _ = std::fs::remove_file(&path);
 		let listener = std::os::unix::net::UnixListener::bind(&path)?;
 		std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;

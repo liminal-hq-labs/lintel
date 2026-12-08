@@ -1302,6 +1302,7 @@ dependencies = [
  "lintel-text",
  "lintel-tokens",
  "lintel-widgets",
+ "serde_json",
 ]
 
 [[package]]
@@ -1341,6 +1342,7 @@ dependencies = [
  "arboard",
  "libc",
  "lintel-core",
+ "lintel-drive",
  "lintel-i18n",
  "lintel-render",
  "lintel-scene",

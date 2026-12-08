@@ -105,6 +105,10 @@ Every visible string comes from the catalogue (`UiText`; a literal passed to `Ui
 
 Every interactive widget exposes an AccessKit role, name, state and actions, and the harness fails a test when a focusable node has no name (`assert_a11y`, which also checks every gallery page's tree against a golden). Everything works without a mouse, and focus is always a visible 2 px accent ring. An app marks its sidebar, content and status bar as focus regions; F6 and Shift+F6 move between them and `Command::FocusRegion` jumps to one by name, and each is a landmark in the tree (UIK-235, UIK-236). Orca and Narrator reading the widgets are not verified. See [docs/accessibility.md](docs/accessibility.md).
 
+### The drive interface
+
+An agent or a test can look at a Lintel app and use it through the drive interface (`lintel-drive`, `docs/drive.md`). It is compiled only with the `drive` feature of `lintel-shell` (never in a default or release build; `cargo xtask size` fails when a release binary holds its strings) and runs only when `LINTEL_DRIVE=1`. A local server (a Unix socket in a per-user 0700 folder; loopback TCP on Windows) answers one client at a time that sends the session token from a 0600 session file first. Requests run on the UI thread between frames. Input goes in at Lintel's event boundary and as AccessKit actions, never to the OS, so driving does not move the owner's pointer or focus. There is no eval: the interface offers the semantic tree (role, name, value, state, a readable path, logical bounds, visibility), a JSON query language with built-in checks (counts, state, equal sizes, alignment, spacing, overlap, containment, text, names, focus order), typed batches with bounded `for_each` and `repeat`, waiting, logs and frame statistics, and screenshots re-rendered from the display list on the CPU backend, byte for byte the goldens' pixels. `Harness` is a drive target too, so a request runs in a test. `LINTEL_HEADLESS=1` runs any app with no display connection (virtual windows, a real clock and tasks, an in-memory clipboard, no popups).
+
 ### The gallery
 
 Eight pages (window chrome, form controls, menus, lists and navigation, progress and log, toasts, dialogs and file picker, and the ribbon) show every widget in its states. The View menu switches the theme (`afterglow`, `afterglow-dark`, `afterglow-light`, `afterglow-classic`), the language (`en-CA`, `en-XA`, `ar-XB`, `ar`), the scale (system, 100%, 150%, 200%; X11) and the renderer (`auto`, `cpu`, `gpu`) by starting the gallery again with the new setting, since the shell owns those for a running window (UIK-188). The command line takes the same switches. See [docs/gallery.md](docs/gallery.md).
@@ -120,8 +124,9 @@ Eight pages (window chrome, form controls, menus, lists and navigation, progress
 - `PaintCx::image`, `image_with`, `fill_brush` and `fill_linear_gradient`, `Image::from_rgba8`, `ImageFilter` and `lintel_widgets::picture::Picture` (pictures and gradients); `WindowConfig::icon`, `WindowIcon` and `ChildSpec::icon` (window icon); `Element::region`, `lintel_core::region::{Region, Landmark}` and `Command::FocusRegion` (focus regions).
 - `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
 - `cargo xtask check-i18n`, `check-tokens` and `size` (`size --report` prints the sizes and passes): the repository's checks.
+- `DriveTarget`, `Driver` and the `lintel-drive/1` protocol (in `lintel-drive`), `Harness::drive` (in `lintel-test`), `Runtime::is_settled` and `pending_len`, and `Host::is_settled`, `pending_len`, `wants_frame`, `focus_order`, `focused_node`, `rtl`, `set_theme` and `set_reduced_motion` (in `lintel-shell::child`).
 - `lintel-gallery [--page NAME] [--theme ID] [--locale TAG] [--scale PERCENT] [--renderer NAME] [--version] [--help]`.
-- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`, `LINTEL_SHELL_SIMULATE_DEVICE_LOSS`, `WINIT_X11_SCALE_FACTOR` (the gallery's scale switch): environment variables.
+- `LINTEL_RENDERER`, `LINTEL_UPDATE_GOLDEN`, `LINTEL_CLIPBOARD`, `LINTEL_SHELL_LOG`, `LINTEL_SHELL_SIMULATE_DEVICE_LOSS`, `WINIT_X11_SCALE_FACTOR` (the gallery's scale switch), `LINTEL_DRIVE`, `LINTEL_HEADLESS`, `LINTEL_HEADLESS_SCALE` and `LINTEL_DRIVE_SHOTS_ROOT`: environment variables.
 
 ## Settings and defaults
 
@@ -136,7 +141,7 @@ Eight pages (window chrome, form controls, menus, lists and navigation, progress
 
 ## Security and privacy
 
-Lintel reads the system's appearance settings and the clipboard on request, opens native file dialogs and talks to no network. It collects nothing.
+Lintel reads the system's appearance settings and the clipboard on request, opens native file dialogs and talks to no network. It collects nothing. The drive interface is a remote control for the app, so it is compiled out by default, off at run time unless `LINTEL_DRIVE=1`, local only (a private Unix socket, or loopback on Windows, never another address), guarded by a per-session token, and has no way to run code.
 
 ## Limits
 

@@ -62,7 +62,7 @@ impl App for Counter {
 	}
 
 	fn title(&self) -> UiText {
-		UiText::data("Counter".to_string())
+		t(msg::COMMON_CLOSE)
 	}
 }
 
@@ -420,14 +420,14 @@ fn wait_for_sees_a_node_appear_and_reports_a_miss() {
 fn tree_windows_stats_and_set_answer_from_the_harness() {
 	let mut ui = lab();
 	let windows = call(&mut ui, "windows", json!({}));
-	assert_eq!(windows[0]["title"], "Counter");
+	assert_eq!(windows[0]["title"], "Close");
 	assert_eq!(windows[0]["width"], 320.0);
 	let text = call(&mut ui, "tree", json!({}));
 	assert!(
 		text["text"]
 			.as_str()
 			.expect("text")
-			.starts_with("Window name=\"Counter\"")
+			.starts_with("Window name=\"Close\"")
 	);
 	let json_tree = call(&mut ui, "tree", json!({"format": "json", "depth": 1}));
 	assert!(json_tree["nodes"].as_array().expect("nodes").len() >= 3);

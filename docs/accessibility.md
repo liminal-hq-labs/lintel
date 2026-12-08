@@ -43,3 +43,7 @@ The tree exposes the window, title bar, the three window buttons, heading, parag
 ## Out of scope for v0
 
 macOS, rich-text accessibility, high-contrast themes, touch, automated screen-reader runs (manual Orca checks instead) and magnifier caret tracking.
+
+## Cards
+
+A card's surface is an unnamed `Group` with the card's box (UIK-248), so the tree has a node whose size and place a query can check. It has no name, so it is not a landmark and is not reachable by Tab, and screen readers skip an unnamed group.

@@ -22,6 +22,8 @@ path = "src/main.rs"
 # The same switch as `lintel-render`: turn off default features for a CPU-only build.
 default = ["gpu"]
 gpu = ["lintel-render/gpu", "lintel-shell/gpu"]
+# The drive interface, for local runs and its smoke test. Off by default and in release builds.
+drive = ["lintel-shell/drive"]
 
 [dependencies]
 lintel-tokens = { path = "../../crates/lintel-tokens" }
@@ -37,3 +39,4 @@ lintel-text = { path = "../../crates/lintel-text" }
 # The headless harness for the page goldens (it carries the GPU backend and the PNG encoder, which
 # the binary must not).
 lintel-test = { path = "../../crates/lintel-test" }
+serde_json = "1"

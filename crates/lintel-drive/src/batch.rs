@@ -555,7 +555,8 @@ impl Run<'_> {
 			Step::Assert { query } => {
 				let value = self.driver.query(self.target, query, None).map_err(bare)?;
 				if value["ok"] == json!(true) {
-					Ok(value)
+					// A passing assertion reports its checks, not every node it looked at.
+					Ok(json!({"ok": true, "count": value["count"], "checks": value["checks"]}))
 				} else {
 					let failed: Vec<String> = value["checks"]
 						.as_array()

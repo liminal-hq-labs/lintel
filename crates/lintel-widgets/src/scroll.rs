@@ -169,6 +169,8 @@ impl<Msg: 'static> Widget<Msg> for ScrollView {
 	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {
 		let mut node = Node::new(Role::ScrollView);
 		node.set_label(self.label.resolve());
+		// What scrolls out of the box is clipped, so it is not visible (the drive interface reads this).
+		node.set_clips_children();
 		Some(Access::new(node))
 	}
 

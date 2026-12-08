@@ -127,6 +127,11 @@ pub trait Host {
 		0
 	}
 
+	/// An animation asked for another frame.
+	fn wants_frame(&self) -> bool {
+		false
+	}
+
 	/// The widget ids Tab visits, in order.
 	fn focus_order(&mut self) -> Vec<u64> {
 		Vec::new()
@@ -235,6 +240,10 @@ impl<A: App> Host for Runtime<A> {
 
 	fn pending_len(&mut self) -> usize {
 		Runtime::pending_len(self)
+	}
+
+	fn wants_frame(&self) -> bool {
+		Runtime::wants_frame(self)
 	}
 
 	fn focus_order(&mut self) -> Vec<u64> {

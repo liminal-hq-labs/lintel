@@ -43,3 +43,7 @@ Every phase leaves screenshots in `~/Documents/Liminal HQ/Rust UI toolkit/<packa
 ## Frame statistics
 
 `LINTEL_FRAME_STATS=1` (or `WindowConfig::frame_stats`) prints one line a second to standard error: redraws a second and, per redraw, the view, layout, paint (display list), render and present times, the counts of rebuilds, layouts and paints, and the slowest redraw. The first line names the renderer and why (UIK-239). Run it on a private X server with `LINTEL_RENDERER=cpu` to see the CPU path; it says nothing about a GPU you are not on.
+
+## Driving an app from a test
+
+`Harness::drive(json)` runs a drive-interface request in the harness, as an agent would over the socket (`docs/drive.md`): `find`, `query` with layout checks, `act`, `keys`, `screenshot` and `batch`. `crates/lintel-test/tests/cards.rs` uses it to check that every card in a row of the grid is as tall as its neighbours and the footers line up; `crates/lintel-test/tests/drive.rs` covers each method. A drive screenshot is the golden frame pixel for pixel. The live check starts the gallery headless: `cargo test -p lintel-gallery --features drive --test drive_headless` (no display needed; `cargo test` on the whole workspace does not compile it, since the feature is off).
