@@ -140,6 +140,8 @@ pub struct WindowConfig {
 	/// The window's icon on X11 and Windows (nothing on Wayland, see [`WindowIcon`]). Child windows
 	/// share it unless their [`ChildSpec`](crate::child::ChildSpec) has one of its own.
 	pub icon: Option<WindowIcon>,
+	/// Print frame statistics to stderr once a second (`LINTEL_FRAME_STATS=1` does the same).
+	pub frame_stats: bool,
 }
 
 impl Default for WindowConfig {
@@ -152,6 +154,7 @@ impl Default for WindowConfig {
 			app_id: "lintel".to_string(),
 			shadow_margin: SHADOW_MARGIN,
 			icon: None,
+			frame_stats: false,
 		}
 	}
 }
@@ -291,6 +294,11 @@ pub trait Presenter {
 	/// Whether this presenter draws on the GPU, so popups do too.
 	fn uses_gpu(&self) -> bool {
 		false
+	}
+
+	/// How long the last `present` spent drawing and showing, for the frame statistics.
+	fn last_times(&self) -> crate::frame_stats::PresentTimes {
+		crate::frame_stats::PresentTimes::default()
 	}
 }
 
