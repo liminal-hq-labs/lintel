@@ -782,3 +782,35 @@ fn a_key_an_overlay_does_not_take_stops_at_its_root() {
 	press(&mut app, Key::ArrowDown);
 	assert_eq!(seen.get(), 0, "the page's widget did not see the key");
 }
+
+#[test]
+fn a_press_on_a_part_of_an_overlay_that_cannot_take_the_focus_leaves_it_where_it_is() {
+	let mut app = runtime(|log| {
+		let mut trigger = opener();
+		if open(log) {
+			trigger = trigger.child(
+				column([block(60.0, 20.0)]).overlay(
+					Overlay::new(Anchor::Parent {
+						side: Side::Below,
+						align: Place::Start,
+					})
+					.opener_toggles(true)
+					.dismiss(|| Msg::Pressed("close")),
+				),
+			);
+		}
+		column([trigger.align_self(Align::Start)])
+	});
+	let trigger = named(&mut app, 0);
+	click(&mut app, centre(trigger));
+	assert_eq!(app.focused(), Some(app.focus_order()[0]));
+	let list = app.overlays()[0];
+	let at = centre(app.rect_of(list).expect("a box"));
+	click(&mut app, at);
+	assert!(app.focused().is_some(), "the opener kept the focus");
+	assert!(!closed(&app.app().log), "and the press was not outside");
+	// A press on the page, outside the overlay, still moves the focus away.
+	click(&mut app, Point::new(380.0, 280.0));
+	assert!(closed(&app.app().log));
+	assert!(app.focused().is_none());
+}

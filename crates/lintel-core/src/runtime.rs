@@ -326,6 +326,7 @@ impl<A: App> Runtime<A> {
 	pub fn set_viewport(&mut self, size: Size, scale: f64) -> Outcome {
 		if size != self.viewport || (scale - self.scale).abs() > f64::EPSILON {
 			let wider = (size.width - self.viewport.width).abs() > f64::EPSILON;
+			let resized = size != self.viewport;
 			self.viewport = size;
 			self.scale = scale;
 			self.dirty.layout = true;
@@ -333,7 +334,9 @@ impl<A: App> Runtime<A> {
 			if wider && self.app.width_changed(size.width as f32) {
 				self.dirty.view = true;
 			}
-			if self.close_overlays_for_inactive_window() {
+			// A new scale on its own (the window moved to another monitor, or a harness rendering
+			// at 2x) leaves the overlays open; a new size closes them.
+			if resized && self.close_overlays_for_inactive_window() {
 				self.flush();
 			}
 		}
@@ -783,7 +786,11 @@ impl<A: App> Runtime<A> {
 		};
 		if button == PointerButton::Primary {
 			let target = self.tree.focusable_from(index);
-			self.set_focus(target, false);
+			// A press on a part of an overlay that cannot take the focus leaves it where it is: a
+			// pop-up list does not take the keyboard from the field that opened it.
+			if target.is_some() || !self.tree.is_in_overlay(index) {
+				self.set_focus(target, false);
+			}
 		}
 		let consumer = self.bubble(index, &WidgetEvent::PointerDown { pos, button });
 		self.ui.pressed = consumer.map(|consumer| self.tree.nodes[consumer].id);

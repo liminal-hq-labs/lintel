@@ -2,6 +2,21 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-07 — The floating dropdown (WP-UIK-SELECT)
+
+### Done
+
+- The dropdown's list is an overlay child of the field (UIK-242): it floats, is at least as wide as the field, is twelve rows tall at most, scrolls, flips above near the bottom, escapes scroll views and closes on a page scroll, a press elsewhere, a resize and the window losing the focus. The combo box now controls a `ListBox` and names its `active_descendant`.
+- Goldens: `widgets/dropdown-open` re-taken (the list floats; the accessibility tree changed), new `dropdown-open-near-bottom`, `dropdown-long`, `dropdown-in-scroll`, `dropdown-rtl`.
+
+### Not verified
+
+- A real window: nothing ran outside the headless harness. Alt+Down, F4, Page Up and Page Down, a type-ahead timeout, press-drag-release and the tick are not built, and the list is not a popup surface, so it cannot leave the window.
+
+### Next
+
+- Remix Builder drops nothing yet: it still owns `open`. Widget-owned `open` needs a core event that reaches an overlay's parent when the overlay is dismissed.
+
 ## 2026-12-07 — Wrapping grid and cards with footers (WP-UIK-LAYOUT)
 
 ### Done

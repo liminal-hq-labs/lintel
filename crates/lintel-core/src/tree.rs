@@ -428,6 +428,18 @@ impl<Msg: 'static> Tree<Msg> {
 		false
 	}
 
+	/// Whether `index` is an overlay's root or inside one.
+	pub fn is_in_overlay(&self, index: usize) -> bool {
+		let mut at = index;
+		while at != NO_PARENT {
+			if self.nodes[at].overlay.is_some() {
+				return true;
+			}
+			at = self.nodes[at].parent;
+		}
+		false
+	}
+
 	/// The first enabled, focusable node of the subtree at `root`, root included.
 	pub fn first_focusable_within(&self, root: usize) -> Option<usize> {
 		(root..self.nodes.len())
