@@ -16,6 +16,7 @@
 //!
 //! Goldens are CPU f32 frames: byte-identical on every machine. A GPU frame is never committed.
 
+pub mod drive;
 pub mod golden;
 pub mod harness;
 pub mod parity;

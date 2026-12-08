@@ -22,9 +22,10 @@ lintel-text = { path = "../lintel-text" }
 lintel-core = { path = "../lintel-core" }
 lintel-render = { path = "../lintel-render" }
 lintel-widgets = { path = "../lintel-widgets" }
+lintel-drive = { path = "../lintel-drive" }
+accesskit = "=0.25.2"
+serde_json = "1"
 # PNG goldens. Pinned: the encoder's output is compared byte for byte.
 png = "=0.17.16"
 
 [dev-dependencies]
-# For the assistive technology's set-value request in the form tests; the version core uses.
-accesskit = "=0.25.2"

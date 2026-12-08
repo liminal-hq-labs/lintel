@@ -14,10 +14,11 @@
 //! turns that off). [`card_with_footer`] pins a footer, such as the action button, to the card's
 //! bottom edge, so the footers line up across the row whatever the length of the text above.
 
+use accesskit::{Node, Role};
 use lintel_core::element::Element;
 use lintel_core::geometry::Size;
 use lintel_core::layout::{Padding, Space, column, stack};
-use lintel_core::widget::{Bounds, MeasureCx, PaintCx, Widget};
+use lintel_core::widget::{Access, AccessCx, Bounds, MeasureCx, PaintCx, Widget};
 use lintel_scene::Shape;
 
 use crate::control::HAIRLINE;
@@ -45,6 +46,12 @@ impl<Msg: 'static> Widget<Msg> for Surface {
 
 	fn hit_testable(&self) -> bool {
 		false
+	}
+
+	/// An unnamed group with the card's box, so the card has a place in the tree: a query can read
+	/// its size and position, as it can any other widget's. Screen readers skip an unnamed group.
+	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {
+		Some(Access::new(Node::new(Role::Group)))
 	}
 }
 

@@ -1,0 +1,27 @@
+# The drive interface: an opt-in, local-only remote control for a Lintel app.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-drive"
+version = "0.0.0"
+description = "The drive interface: protocol, queries, batches and screenshots for driving a Lintel app"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lintel-core = { path = "../lintel-core" }
+lintel-scene = { path = "../lintel-scene" }
+lintel-render = { path = "../lintel-render", default-features = false }
+accesskit = "=0.25.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Screenshots. The same encoder the goldens use.
+png = "=0.17.16"
+# The session token.
+getrandom = "0.4"

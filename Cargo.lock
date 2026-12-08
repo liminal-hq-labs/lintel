@@ -1276,6 +1276,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lintel-drive"
+version = "0.0.0"
+dependencies = [
+ "accesskit",
+ "getrandom",
+ "lintel-core",
+ "lintel-render",
+ "lintel-scene",
+ "png 0.17.16",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lintel-gallery"
 version = "0.0.0"
 dependencies = [
@@ -1349,6 +1363,7 @@ version = "0.0.0"
 dependencies = [
  "accesskit",
  "lintel-core",
+ "lintel-drive",
  "lintel-i18n",
  "lintel-render",
  "lintel-scene",
@@ -1356,6 +1371,7 @@ dependencies = [
  "lintel-tokens",
  "lintel-widgets",
  "png 0.17.16",
+ "serde_json",
 ]
 
 [[package]]
