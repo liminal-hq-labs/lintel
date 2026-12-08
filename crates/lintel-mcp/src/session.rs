@@ -329,7 +329,7 @@ fn connect_when_ready(
 		}
 		if started.elapsed() > ready {
 			return Err(format!(
-				"the app did not start listening within {} ms. Standard error:\n{}",
+				"the app did not start listening within {} ms. If it is still running, it was probably not built with the drive feature (the interface is compiled in only with it), or LINTEL_DRIVE=1 did not reach it. Standard error:\n{}",
 				ready.as_millis(),
 				owned.tail()
 			));
