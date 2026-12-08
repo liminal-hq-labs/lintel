@@ -25,6 +25,7 @@ use lintel_widgets::label::Label;
 use lintel_widgets::menu_model::{
 	Menu, MenuEntry, MenuEvent, MenuItem, MenuModel, MenuState, Menus, MnemonicMode, Source,
 };
+use lintel_widgets::ribbon::RibbonIcon;
 use lintel_widgets::shortcuts::{NamedKey, Shortcut};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,6 +57,7 @@ struct Demo {
 	theme: u8,
 	app_button: bool,
 	branded: bool,
+	icons: bool,
 	context: bool,
 	mnemonics: MnemonicMode,
 	log: Vec<Msg>,
@@ -70,6 +72,7 @@ impl Demo {
 			theme: 1,
 			app_button: false,
 			branded: false,
+			icons: false,
 			context: false,
 			mnemonics: MnemonicMode::default(),
 			log: Vec::new(),
@@ -91,8 +94,36 @@ impl Demo {
 		}
 	}
 
+	fn with_icons() -> Demo {
+		Demo {
+			icons: true,
+			..Demo::new()
+		}
+	}
+
 	fn model(&self) -> MenuModel<Msg> {
-		let item = |label: UiText, message: Msg| MenuItem::new(label, message);
+		let icons = self.icons;
+		let item = move |label: UiText, message: Msg| {
+			// Icons by what each message does; Cut, Copy and Paste have none, to show that rows without a
+			// glyph keep the labels in line.
+			let icon = match &message {
+				// Icons by what each message does; Cut, Copy and Paste have none, to show that rows without a
+				// glyph keep the labels in line.
+				Msg::Open => Some(RibbonIcon::Open),
+				Msg::Save => Some(RibbonIcon::Save),
+				Msg::Undo => Some(RibbonIcon::Undo),
+				Msg::Redo => Some(RibbonIcon::Redo),
+				Msg::Quit => Some(RibbonIcon::Quit),
+				Msg::About => Some(RibbonIcon::About),
+				Msg::New => Some(RibbonIcon::Page),
+				_ => None,
+			};
+			let item = MenuItem::new(label, message);
+			match icon {
+				Some(icon) if icons => item.icon(icon),
+				_ => item,
+			}
+		};
 		let file = Menu::new(
 			t(msg::MENUS_FILE),
 			[
@@ -409,6 +440,67 @@ fn light_and_dark_samples() {
 		ui.hover_named("Dark");
 		both_scales(&mut ui, &format!("view-{suffix}"));
 	}
+}
+
+#[test]
+fn items_can_carry_an_icon_and_rows_without_one_keep_in_line() {
+	let mut ui = shown(Demo::with_icons());
+	ui.click_named("File");
+	ui.hover_named("Save");
+	both_scales(&mut ui, "file-open-icons");
+	ui.press(Key::Escape);
+	ui.click_named("Edit");
+	ui.hover_named("Copy");
+	both_scales(&mut ui, "edit-open-icons");
+}
+
+#[test]
+fn an_icon_sits_beside_a_tick() {
+	let mut app = Demo::with_icons();
+	app.sidebar = true;
+	let mut ui = shown(app);
+	ui.click_named("View");
+	both_scales(&mut ui, "view-open-icons");
+}
+
+#[test]
+fn the_icons_follow_the_text_in_each_theme() {
+	for (suffix, theme) in [
+		("light", ThemeId::AfterglowLight),
+		("dark", ThemeId::AfterglowDark),
+		("classic", ThemeId::AfterglowClassic),
+	] {
+		let mut ui = shown_in(Demo::with_icons(), theme, "en-CA");
+		ui.click_named("Edit");
+		ui.hover_named("Cut");
+		both_scales(&mut ui, &format!("edit-icons-{suffix}"));
+	}
+}
+
+#[test]
+fn the_app_menu_shows_icons() {
+	let mut app = Demo::app_menu();
+	app.icons = true;
+	let mut ui = shown_tall(app);
+	ui.click_named("Main menu");
+	both_scales(&mut ui, "app-open-icons");
+}
+
+#[test]
+fn icons_do_not_change_an_items_accessible_name_or_role() {
+	let mut plain = shown(Demo::new());
+	let mut iconic = shown(Demo::with_icons());
+	for ui in [&mut plain, &mut iconic] {
+		ui.click_named("Edit");
+	}
+	assert_eq!(plain.names(), iconic.names());
+}
+
+#[test]
+fn an_arabic_menu_mirrors_its_icons() {
+	let mut ui = shown_in(Demo::with_icons(), ThemeId::Afterglow, "ar");
+	ui.click_named("تحرير (E)");
+	both_scales(&mut ui, "edit-open-icons-ar");
 }
 
 #[test]
