@@ -638,6 +638,17 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 		Element::new(AppMenuButton::new(self.clone(), label))
 	}
 
+	/// The app menu button as the app's `mark` and `name`, in place of the three lines: the
+	/// convention on GNOME and Windows. It opens the same list; `label` is its accessible name.
+	pub fn app_button_branded(
+		&self,
+		label: UiText,
+		mark: crate::app_menu::AppButtonMark,
+		name: UiText,
+	) -> Element<Msg> {
+		Element::new(AppMenuButton::branded(self.clone(), label, mark, name))
+	}
+
 	/// `content` with the context menu `id` on a right click or Shift+F10.
 	pub fn context(&self, id: usize, content: Element<Msg>) -> Element<Msg> {
 		Element::new(ContextMenu::new(self.clone(), id)).child(content.grow(1.0))

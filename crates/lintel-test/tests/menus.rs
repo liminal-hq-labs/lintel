@@ -55,6 +55,7 @@ struct Demo {
 	sidebar: bool,
 	theme: u8,
 	app_button: bool,
+	branded: bool,
 	context: bool,
 	mnemonics: MnemonicMode,
 	log: Vec<Msg>,
@@ -68,6 +69,7 @@ impl Demo {
 			sidebar: false,
 			theme: 1,
 			app_button: false,
+			branded: false,
 			context: false,
 			mnemonics: MnemonicMode::default(),
 			log: Vec::new(),
@@ -79,6 +81,13 @@ impl Demo {
 			bar: false,
 			app_button: true,
 			..Demo::new()
+		}
+	}
+
+	fn app_menu_branded() -> Demo {
+		Demo {
+			branded: true,
+			..Demo::app_menu()
 		}
 	}
 
@@ -228,7 +237,15 @@ impl App for Demo {
 		};
 		let mut top = Vec::new();
 		if self.app_button {
-			top.push(menus.app_button(t(msg::MENU_APP)));
+			if self.branded {
+				top.push(menus.app_button_branded(
+					t(msg::MENU_APP),
+					lintel_widgets::app_menu::AppButtonMark::Icon(MARK),
+					t(msg::FORMS_TITLE),
+				));
+			} else {
+				top.push(menus.app_button(t(msg::MENU_APP)));
+			}
 		}
 		if self.bar {
 			top.push(menus.bar());
@@ -246,6 +263,9 @@ impl App for Demo {
 }
 
 const SIZE: (f64, f64) = (460.0, 330.0);
+
+/// A ring and a hub on a 32 px grid, standing in for an app's mark.
+const MARK: &str = r#"<svg viewBox="0 0 32 32"><path d="M3 16A13 13 0 1 0 29 16A13 13 0 1 0 3 16ZM6 16A10 10 0 1 1 26 16A10 10 0 1 1 6 16ZM11 16A5 5 0 1 0 21 16A5 5 0 1 0 11 16Z"/></svg>"#;
 
 fn shown(app: Demo) -> Harness<Demo> {
 	let mut ui = Harness::builder().size(SIZE.0, SIZE.1).build(app);
@@ -352,6 +372,18 @@ fn the_app_menu_is_one_flat_list() {
 	ui.assert_a11y("menus/app-open");
 	ui.hover_named("Open recent");
 	both_scales(&mut ui, "app-submenu");
+}
+
+#[test]
+fn the_app_menu_button_can_show_the_apps_mark_and_name() {
+	let mut ui = shown(Demo::app_menu_branded());
+	both_scales(&mut ui, "app-branded");
+	ui.assert_a11y("menus/app-branded");
+	ui.click_named("Main menu");
+	assert_eq!(open(&mut ui), Some((Source::App, vec![None])));
+	ui.press(Key::Escape);
+	ui.press(Key::Function(10));
+	assert_eq!(open(&mut ui), Some((Source::App, vec![Some(0)])));
 }
 
 #[test]
