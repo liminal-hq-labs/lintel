@@ -1294,6 +1294,7 @@ name = "lintel-gallery"
 version = "0.0.0"
 dependencies = [
  "lintel-core",
+ "lintel-drive",
  "lintel-i18n",
  "lintel-render",
  "lintel-scene",
@@ -1311,6 +1312,13 @@ version = "0.0.0"
 dependencies = [
  "icu_locale_core",
  "icu_plurals",
+]
+
+[[package]]
+name = "lintel-mcp"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

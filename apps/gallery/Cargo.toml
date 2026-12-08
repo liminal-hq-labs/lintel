@@ -23,7 +23,7 @@ path = "src/main.rs"
 default = ["gpu"]
 gpu = ["lintel-render/gpu", "lintel-shell/gpu"]
 # The drive interface, for local runs and its smoke test. Off by default and in release builds.
-drive = ["lintel-shell/drive"]
+drive = ["lintel-shell/drive", "dep:lintel-drive", "dep:serde_json"]
 
 [dependencies]
 lintel-tokens = { path = "../../crates/lintel-tokens" }
@@ -34,6 +34,9 @@ lintel-render = { path = "../../crates/lintel-render", default-features = false 
 lintel-shell = { path = "../../crates/lintel-shell", default-features = false }
 lintel-scene = { path = "../../crates/lintel-scene" }
 lintel-text = { path = "../../crates/lintel-text" }
+# Only with the `drive` feature: the actions the gallery registers.
+lintel-drive = { path = "../../crates/lintel-drive", optional = true }
+serde_json = { version = "1", optional = true }
 
 [dev-dependencies]
 # The headless harness for the page goldens (it carries the GPU backend and the PNG encoder, which

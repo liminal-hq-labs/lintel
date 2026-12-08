@@ -15,7 +15,10 @@ use lintel_core::event::Event;
 use lintel_core::runtime::Stats;
 use lintel_scene::DisplayList;
 
-use crate::protocol::{DriveError, SetParams, WindowInfo};
+use serde_json::Value;
+
+use crate::actions::ActionInfo;
+use crate::protocol::{DriveError, ErrorCode, SetParams, WindowInfo};
 
 /// What a window draws, in logical pixels, before it becomes a picture.
 #[derive(Clone, Debug)]
@@ -96,6 +99,24 @@ pub trait DriveTarget {
 	///
 	/// A `bad_request` for a value the target cannot apply.
 	fn set(&mut self, params: &SetParams) -> Result<(), DriveError>;
+
+	/// The actions the app registered, in order. None by default: an app exposes nothing it did
+	/// not choose to.
+	fn actions(&mut self) -> Vec<ActionInfo> {
+		Vec::new()
+	}
+
+	/// Runs an app-registered action with `params`.
+	///
+	/// # Errors
+	///
+	/// `not_found` when there is no such action, `bad_request` for parameters outside its schema.
+	fn call_action(&mut self, name: &str, _params: Value) -> Result<Value, DriveError> {
+		Err(DriveError::new(
+			ErrorCode::NotFound,
+			format!("this app registers no action called {name:?}"),
+		))
+	}
 
 	/// Asks the app to quit.
 	fn quit(&mut self) {}

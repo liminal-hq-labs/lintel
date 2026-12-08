@@ -144,6 +144,10 @@ pub struct ShellOptions {
 	/// Called once on the event loop's thread with the shell's proxy, before the first event, so the
 	/// app can open child windows and quit.
 	pub on_ready: Option<Box<dyn FnOnce(Arc<ShellProxy>)>>,
+	/// The actions the app lets a driver call (feature `drive`): `None` exposes none. Only read
+	/// when `LINTEL_DRIVE=1`.
+	#[cfg(feature = "drive")]
+	pub drive: Option<Box<dyn lintel_drive::ActionRegistry>>,
 }
 
 /// Why the shell stopped with an error.
@@ -217,12 +221,14 @@ pub fn run<A: App, H: WindowHooks>(
 		window,
 		theme,
 		on_ready,
+		#[cfg(feature = "drive")]
+			drive: drive_actions,
 	} = options;
 	if let Some(on_ready) = on_ready {
 		on_ready(Arc::clone(&proxy));
 	}
 	#[cfg(feature = "drive")]
-	let drive = crate::drive::start(&proxy, &window.title, &window.app_id, false);
+	let drive = crate::drive::start(&proxy, &window.title, &window.app_id, false, drive_actions);
 	let mut shell = Shell {
 		hooks,
 		#[cfg(feature = "drive")]
@@ -1210,6 +1216,7 @@ impl<H: WindowHooks> Shell<H> {
 			resizable: false,
 			quit: false,
 			clock: frame_time,
+			actions: state.actions.as_deref(),
 		};
 		let result = state.driver.handle(&mut target, job.request);
 		let quit = target.quit;

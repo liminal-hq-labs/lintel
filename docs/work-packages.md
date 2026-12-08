@@ -75,7 +75,7 @@ Windows is not a late port: WP-UIK-15 runs beside the Linux shell. The GPU backe
 
 ## The drive interface
 
-Plan: `~/Documents/Liminal HQ/Remix builder/lintel-plans/DRIVE-INTERFACE.md`; how it works: `docs/drive.md`; decisions UIK-243 to UIK-249. Run order in the plan: D1 and D2, then D8 and D4, then D3 and D5, then D9 and D6, then D7.
+Plan: `~/Documents/Liminal HQ/Remix builder/lintel-plans/DRIVE-INTERFACE.md`; how it works: `docs/drive.md`; decisions UIK-243 to UIK-251. Run order in the plan: D1 and D2, then D8 and D4, then D3 and D5, then D9 and D6, then D7.
 
 | Package | Owns | Status |
 | --- | --- | --- |
@@ -85,6 +85,6 @@ Plan: `~/Documents/Liminal HQ/Remix builder/lintel-plans/DRIVE-INTERFACE.md`; ho
 | WP-UIK-D3 (harness adapter and scripts) | `crates/lintel-test/src/drive.rs`, `crates/lintel-test/tests/{drive,cards}.rs` | The adapter and tests built; recorded scripts (`run_script`, `expect_png`, `expect_a11y`, `tests/drive/*.json`) not built |
 | WP-UIK-D4 (server in the shell) | `crates/lintel-shell/src/drive.rs`, `proxy.rs`, `app.rs` | Built |
 | WP-UIK-D5 (headless runner) | `crates/lintel-shell/src/headless.rs` | Built; popups not supported there |
-| WP-UIK-D9 (app-registered actions) | `crates/lintel-drive/src/{actions,schema}.rs` | Not started |
-| WP-UIK-D6 (MCP server) | `crates/lintel-mcp/**` | Not started |
+| WP-UIK-D9 (app-registered actions) | `crates/lintel-drive/src/{actions,schema}.rs`, the `ShellOptions::drive` field, `Host::as_any_mut`, `Harness::with_actions`, the gallery's `drive.rs` | Built |
+| WP-UIK-D6 (MCP server) | `crates/lintel-mcp/**`, `docs/drive-mcp.md` | Built; the recorder writes requests, not `expect_png` steps |
 | WP-UIK-D7 (CI and the compiled-out gate) | `xtask/src/size.rs`, workflows, `Makefile` | The size check built (`cargo xtask size --drive`); workflows and the Makefile target not written |

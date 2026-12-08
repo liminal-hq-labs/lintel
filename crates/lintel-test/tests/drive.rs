@@ -565,3 +565,102 @@ fn base64_decode(text: &str) -> Vec<u8> {
 	}
 	out
 }
+
+fn counter_actions() -> lintel_drive::DriveActions<Counter> {
+	use lintel_drive::schema::Schema;
+	let mut actions = lintel_drive::DriveActions::new();
+	actions
+		.query(
+			"counter.state",
+			"The count and the name.",
+			Schema::empty_object(),
+			|app: &Counter, _: Value| Ok(json!({"count": app.count, "name": app.name})),
+		)
+		.command(
+			"counter.name",
+			"Set the name, as typing in the field does.",
+			Schema::parse(
+				r#"{"type":"object","required":["name"],"properties":{"name":{"type":"string","maxLength":8}}}"#,
+			)
+			.expect("a schema"),
+			|params: Value| Ok(Msg::Name(params["name"].as_str().unwrap_or_default().into())),
+		);
+	actions
+}
+
+#[test]
+fn an_app_with_no_actions_lists_none_and_refuses_a_call() {
+	let mut ui = lab();
+	assert_eq!(call(&mut ui, "actions", json!({})), json!([]));
+	let error = fail(&mut ui, "call", json!({"name": "counter.state"}));
+	assert_eq!(error.code, ErrorCode::NotFound);
+}
+
+#[test]
+fn registered_actions_list_query_and_change_the_app_through_update() {
+	let mut ui = lab().with_actions(counter_actions());
+	let list = call(&mut ui, "actions", json!({}));
+	let names: Vec<&str> = list
+		.as_array()
+		.expect("a list")
+		.iter()
+		.map(|action| action["name"].as_str().expect("a name"))
+		.collect();
+	assert_eq!(names, ["counter.state", "counter.name"]);
+	assert_eq!(list[0]["kind"], "query");
+	assert_eq!(list[1]["kind"], "command");
+
+	let reply = call(
+		&mut ui,
+		"call",
+		json!({"name": "counter.name", "params": {"name": "Ada"}}),
+	);
+	assert_eq!(reply["ok"], true);
+	assert_eq!(reply["settled"], true);
+	assert_eq!(ui.app().name, "Ada", "the message went through update");
+	let state = call(&mut ui, "call", json!({"name": "counter.state"}));
+	assert_eq!(
+		state,
+		json!({"count": 0, "name": "Ada", "settled": true, "frame": state["frame"]})
+	);
+}
+
+#[test]
+fn bad_parameters_are_refused_before_the_action_runs() {
+	let mut ui = lab().with_actions(counter_actions());
+	for (params, part) in [
+		(json!({}), "\"name\" is required"),
+		(json!({"name": 3}), "$.name: expected string"),
+		(json!({"name": "far too long"}), "longer than 8"),
+		(json!({"name": "a", "extra": 1}), "unknown property"),
+	] {
+		let error = fail(
+			&mut ui,
+			"call",
+			json!({"name": "counter.name", "params": params}),
+		);
+		assert_eq!(error.code, ErrorCode::BadRequest);
+		assert!(error.message.contains(part), "{}", error.message);
+	}
+	assert_eq!(ui.app().name, "", "nothing reached update");
+	let error = fail(&mut ui, "call", json!({"name": "nope"}));
+	assert_eq!(error.code, ErrorCode::NotFound);
+	assert_eq!(
+		error.data["candidates"],
+		json!(["counter.state", "counter.name"])
+	);
+}
+
+#[test]
+fn a_batch_can_call_an_action_and_assert_on_the_result() {
+	let mut ui = lab().with_actions(counter_actions());
+	let reply = call(
+		&mut ui,
+		"batch",
+		json!({"steps": [
+			{"call": {"name": "counter.name", "params": {"name": "Bo"}, "as": "renamed"}},
+			{"assert": {"query": {"select": {"role": "TextInput"}, "expect": [{"count": {"min": 1}}]}}}]}),
+	);
+	assert_eq!(reply["ok"], true, "{reply}");
+	assert_eq!(ui.app().name, "Bo");
+}

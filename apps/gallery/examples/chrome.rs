@@ -136,6 +136,8 @@ fn main() {
 			..WindowConfig::default()
 		},
 		theme: Theme::load(theme).expect("a shipped theme loads"),
+		#[cfg(feature = "drive")]
+		drive: None,
 		on_ready: None,
 	};
 	if let Err(error) = lintel_shell::run(app, SharedText::new(), options) {

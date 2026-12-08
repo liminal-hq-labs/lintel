@@ -798,6 +798,16 @@ pub enum Request {
 	},
 	/// A list of typed steps.
 	Batch(crate::batch::BatchParams),
+	/// The actions the app registered.
+	Actions {},
+	/// Runs one app-registered action.
+	Call {
+		/// The action's name.
+		name: String,
+		/// Its parameters, checked against its schema.
+		#[serde(default)]
+		params: Value,
+	},
 	/// End the session.
 	Bye {
 		/// Quit the app too.
@@ -898,6 +908,11 @@ mod tests {
 				theme: Some("afterglow-dark".into()),
 				..SetParams::default()
 			}),
+			Request::Actions {},
+			Request::Call {
+				name: "screen.go".into(),
+				params: json!({"screen": "build"}),
+			},
 			Request::Bye { quit: true },
 		] {
 			roundtrip(&request);

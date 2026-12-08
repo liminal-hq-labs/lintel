@@ -122,6 +122,8 @@ impl Driver {
 			Request::Set(params) => self.set(target, &params),
 			Request::Query { query, window } => self.query(target, &query, window),
 			Request::Batch(params) => batch::run(self, target, &params),
+			Request::Actions {} => Ok(json!(target.actions())),
+			Request::Call { name, params } => self.call(target, &name, params),
 			Request::Bye { quit } => {
 				if quit {
 					target.quit();
@@ -129,6 +131,27 @@ impl Driver {
 				Ok(json!({}))
 			}
 		}
+	}
+
+	/// Runs an app-registered action and settles, because a command is a message through
+	/// `update` like a click.
+	///
+	/// # Errors
+	///
+	/// See [`DriveTarget::call_action`].
+	pub fn call(
+		&self,
+		target: &mut dyn DriveTarget,
+		name: &str,
+		params: Value,
+	) -> Result<Value, DriveError> {
+		let mut result = target.call_action(name, params)?;
+		let settled = self.settle(target);
+		if let Some(map) = result.as_object_mut() {
+			map.insert("settled".into(), json!(settled));
+			map.insert("frame".into(), json!(target.frame()));
+		}
+		Ok(result)
 	}
 
 	/// The tree of a window, converted for queries.

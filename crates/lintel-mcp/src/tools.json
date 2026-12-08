@@ -1,0 +1,190 @@
+{
+	"$defs": {
+		"Selector": {
+			"type": "object",
+			"description": "Which nodes to pick. Every field that is set must match; matching is case-sensitive.",
+			"properties": {
+				"id": {"type": "integer", "description": "The node's id in this session."},
+				"path": {"type": "string", "description": "The node's path, such as `sidebar/Button \"Start\"`."},
+				"role": {"type": "string", "description": "An AccessKit role name: Button, Heading, ListItem, Group, TextInput..."},
+				"name": {"type": "string", "description": "The accessible name."},
+				"match": {"enum": ["exact", "contains", "prefix", "suffix", "glob"], "description": "How name, path and value are read. Default exact."},
+				"value": {"type": "string"},
+				"level": {"type": "integer", "description": "A heading level."},
+				"state": {"type": "object", "properties": {"disabled": {"type": "boolean"}, "toggled": {"type": "boolean"}, "focused": {"type": "boolean"}, "expanded": {"type": "boolean"}, "visible": {"type": "boolean"}}},
+				"within": {"$ref": "#/$defs/Selector", "description": "An ancestor that must match."},
+				"landmark": {"type": "string", "description": "content (main), sidebar (navigation), banner, status, aside, search or region."},
+				"nth": {"type": "integer", "description": "Take only the n-th match, from 0, in tree order."},
+				"window": {"type": "integer"}
+			}
+		},
+		"Check": {
+			"type": "object",
+			"description": "One check with its options: {count:{eq|min|max}}, {exists:true}, {absent:true}, {all:{enabled|disabled|visible|focused|toggled:true}}, {any:{...}}, {equal:\"width\"|\"height\"|\"size\", tolerance, per_row}, {aligned:\"top\"|\"bottom\"|\"left\"|\"right\"|\"centre_x\"|\"centre_y\", tolerance, per_row}, {spacing:\"horizontal\"|\"vertical\", gap:{equal,min,max}}, {no_overlap:true}, {inside:Selector}, {min_size:{w,h}}, {text:{field,equals|contains|prefix|matches,match}}, {named:true}, {focus_order:[paths]}."
+		},
+		"Step": {
+			"type": "object",
+			"description": "One batch step, an object with one key: act, keys, wait_for, query (with optional `as`), assert, screenshot {name, target?, region?, scale?, max_width?}, set, call {name, params, as?}, for_each {query, as, do, max?} (binds $as in a target) or repeat {times, do}."
+		}
+	},
+	"tools": [
+		{
+			"name": "lintel_session",
+			"description": "Start, attach to, list, check or stop a driven Lintel app. A started app runs headless (no window) or on a private Xvfb display, with the display variables of this process removed, so it never opens a window on the user's desktop.",
+			"inputSchema": {"type": "object", "required": ["action"], "properties": {
+				"action": {"enum": ["start", "attach", "list", "status", "stop"]},
+				"command": {"type": "string", "description": "start: the binary to launch. Must be under an allowed root (LINTEL_MCP_ROOTS, default ~/source)."},
+				"args": {"type": "array", "items": {"type": "string"}},
+				"env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Extra environment. LINTEL_* drive variables are set by the server and cannot be overridden."},
+				"cwd": {"type": "string"},
+				"headless": {"type": "boolean", "default": true, "description": "false is the same as display xvfb."},
+				"display": {"enum": ["headless", "xvfb"], "default": "headless", "description": "xvfb runs the app's real window shell on a private X server."},
+				"size": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "headless: the window's logical size. xvfb: the screen's size."},
+				"scale": {"type": "number", "enum": [1, 2], "default": 1},
+				"pid": {"type": "integer", "description": "attach: the pid of an app the owner started with LINTEL_DRIVE=1."},
+				"endpoint": {"type": "string", "description": "attach: unix:/path or tcp:127.0.0.1:port, with token."},
+				"token": {"type": "string"},
+				"ready_timeout_ms": {"type": "integer", "default": 20000}
+			}}
+		},
+		{
+			"name": "lintel_screenshot",
+			"description": "Picture of a window, re-rendered on the CPU as the goldens are. Returns an image unless file_path is set.",
+			"inputSchema": {"type": "object", "properties": {
+				"window": {"type": "integer"},
+				"target": {"$ref": "#/$defs/Selector", "description": "Crop to this node."},
+				"region": {"type": "object", "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}}},
+				"scale": {"enum": [1, 2], "default": 1},
+				"max_width": {"type": "integer", "default": 1600},
+				"include_popups": {"type": "boolean", "default": true},
+				"file_path": {"type": "string", "description": "Save the PNG here instead of returning it. Under an allowed write root."}
+			}}
+		},
+		{
+			"name": "lintel_tree",
+			"description": "The accessibility tree: roles, names, values, state, focus, actions and bounds in logical pixels.",
+			"inputSchema": {"type": "object", "properties": {
+				"window": {"type": "integer"},
+				"root": {"$ref": "#/$defs/Selector"},
+				"depth": {"type": "integer"},
+				"format": {"enum": ["text", "json"], "default": "text"},
+				"include_bounds": {"type": "boolean", "default": true, "description": "json only."}
+			}}
+		},
+		{
+			"name": "lintel_find",
+			"description": "Find nodes by role, name, value or state.",
+			"inputSchema": {"type": "object", "required": ["selector"], "properties": {"selector": {"$ref": "#/$defs/Selector"}, "all": {"type": "boolean", "default": false}}}
+		},
+		{
+			"name": "lintel_node_at",
+			"description": "The topmost node at a point, in logical pixels.",
+			"inputSchema": {"type": "object", "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "window": {"type": "integer"}}}
+		},
+		{
+			"name": "lintel_interact",
+			"description": "Pointer and semantic actions on a node or a point. Input goes in at Lintel's event boundary, never to the OS.",
+			"inputSchema": {"type": "object", "required": ["action"], "properties": {
+				"action": {"enum": ["click", "double_click", "right_click", "middle_click", "hover", "leave", "press", "release", "scroll", "drag", "focus", "invoke", "set_value"]},
+				"target": {"$ref": "#/$defs/Selector"},
+				"x": {"type": "number"}, "y": {"type": "number"},
+				"to": {"$ref": "#/$defs/Selector"}, "to_x": {"type": "number"}, "to_y": {"type": "number"},
+				"steps": {"type": "integer", "default": 8},
+				"dx": {"type": "number"}, "dy": {"type": "number"},
+				"value": {"type": "string"},
+				"modifiers": {"type": "array", "items": {"enum": ["ctrl", "shift", "alt", "super"]}},
+				"force": {"type": "boolean", "default": false},
+				"window": {"type": "integer"}
+			}}
+		},
+		{
+			"name": "lintel_keyboard",
+			"description": "Type text, press keys (Enter, Tab, Escape, Space, Backspace, Delete, arrows, Home, End, PageUp, PageDown, F1 to F24, or one character) or commit text as an input method does.",
+			"inputSchema": {"type": "object", "required": ["action"], "properties": {
+				"action": {"enum": ["type", "press", "down", "up", "commit"]},
+				"text": {"type": "string"}, "key": {"type": "string"},
+				"modifiers": {"type": "array", "items": {"enum": ["ctrl", "shift", "alt", "super"]}},
+				"target": {"$ref": "#/$defs/Selector", "description": "Focus this node first."},
+				"repeat": {"type": "integer", "default": 1},
+				"window": {"type": "integer"}
+			}}
+		},
+		{
+			"name": "lintel_wait_for",
+			"description": "Wait, in the app, for a condition. Prefer a node or log condition to settled: work on another thread is not visible to settled.",
+			"inputSchema": {"type": "object", "required": ["condition"], "properties": {
+				"condition": {"type": "object", "description": "{node: Selector, state: present|absent|enabled|focused} | {text, in: tree|live|logs} | {settled: true, quiet_ms} | {frame_after: n} | {log: {contains, level}}"},
+				"timeout_ms": {"type": "integer", "default": 5000, "maximum": 120000}
+			}}
+		},
+		{
+			"name": "lintel_read_logs",
+			"description": "The app's own log ring (source app) and what the launched process wrote to stdout and stderr.",
+			"inputSchema": {"type": "object", "properties": {
+				"source": {"enum": ["app", "stdout", "stderr", "all"], "default": "all"},
+				"since": {"type": "integer"},
+				"level": {"enum": ["debug", "info", "warn", "error"]},
+				"contains": {"type": "string"},
+				"lines": {"type": "integer", "default": 200}
+			}}
+		},
+		{
+			"name": "lintel_stats",
+			"description": "Frame counters and timings, wants_frame and pending messages.",
+			"inputSchema": {"type": "object", "properties": {"window": {"type": "integer"}, "reset": {"type": "boolean"}}}
+		},
+		{
+			"name": "lintel_windows",
+			"description": "The app's windows: id, kind, title, size, scale, focus, modal.",
+			"inputSchema": {"type": "object", "properties": {}}
+		},
+		{
+			"name": "lintel_set",
+			"description": "Window size and scale (headless only), theme, reduced motion, window focus.",
+			"inputSchema": {"type": "object", "properties": {
+				"window": {"type": "integer"},
+				"size": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+				"scale": {"enum": [1, 2]}, "theme": {"type": "string"},
+				"reduced_motion": {"type": "boolean"}, "window_focused": {"type": "boolean"}
+			}}
+		},
+		{
+			"name": "lintel_record",
+			"description": "Start or stop recording this session's input calls (interact, keyboard, wait_for, set, call_action) as a drive script: a JSON array of protocol requests.",
+			"inputSchema": {"type": "object", "required": ["action"], "properties": {"action": {"enum": ["start", "stop"]}, "file_path": {"type": "string", "description": "stop: where to write the script. Under an allowed write root."}}}
+		},
+		{
+			"name": "lintel_query",
+			"description": "Select nodes, project fields and check layout and state assertions (equal sizes, alignment, overlap, names). Read-only.",
+			"inputSchema": {"type": "object", "required": ["select"], "properties": {
+				"select": {"$ref": "#/$defs/Selector"},
+				"fields": {"type": "array", "items": {"enum": ["id", "path", "role", "name", "value", "bounds", "state", "actions", "children"]}},
+				"sort": {"enum": ["tree", "reading"], "default": "tree"},
+				"limit": {"type": "integer", "default": 100, "maximum": 2000},
+				"expect": {"type": "array", "items": {"$ref": "#/$defs/Check"}},
+				"window": {"type": "integer"}
+			}}
+		},
+		{
+			"name": "lintel_batch",
+			"description": "Run typed steps in one call (act, keys, wait_for, query, assert, screenshot, set, call, for_each, repeat). Stops at the first failure and returns every result plus screenshots.",
+			"inputSchema": {"type": "object", "required": ["steps"], "properties": {
+				"steps": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/Step"}},
+				"stop_on_failure": {"type": "boolean", "default": true},
+				"shots": {"enum": ["on_failure", "each", "named", "none"], "default": "named"},
+				"shots_dir": {"type": "string", "description": "Write the PNGs here (under an allowed write root) and return paths instead of images."},
+				"timeout_ms": {"type": "integer", "default": 60000, "maximum": 600000}
+			}}
+		},
+		{
+			"name": "lintel_list_actions",
+			"description": "The named, typed actions this app chose to expose, with their parameter schemas.",
+			"inputSchema": {"type": "object", "properties": {}}
+		},
+		{
+			"name": "lintel_call_action",
+			"description": "Call one app-registered action with parameters matching its schema. A command goes through the app's own update like a click.",
+			"inputSchema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}, "params": {"type": "object"}}}
+		}
+	]
+}

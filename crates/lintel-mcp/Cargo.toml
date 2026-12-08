@@ -1,0 +1,23 @@
+# The stdio MCP server that launches or attaches to a Lintel app and drives it.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+[package]
+name = "lintel-mcp"
+version = "0.0.0"
+description = "A stdio MCP server that launches or attaches to a Lintel app and drives it over the drive protocol"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "lintel-mcp"
+path = "src/main.rs"
+
+# No Lintel crate and no async runtime: the server speaks the drive protocol as JSON lines.
+[dependencies]
+serde_json = "1"
