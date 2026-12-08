@@ -42,3 +42,7 @@ menus.host(page)  // the window root; page holds menus.bar() and menus.app_butto
 ## Tests
 
 `crates/lintel-test/tests/menus.rs`: goldens in `tests/golden/menus/` (PNG at 1x and 2x, accessibility text) and keyboard and pointer tests over every menu. The keyboard rules also have unit tests in `menu_model.rs` and `shortcuts.rs`.
+
+## The app menu button with the app's mark and name
+
+`menus.app_button(label)` is three lines in a square. `menus.app_button_branded(label, AppButtonMark::Picture(image), name)` (or `AppButtonMark::Icon(svg)`) draws the app's mark and name instead, as GNOME and Windows apps do, and opens the same list; `label` stays its accessible name (UIK-238).

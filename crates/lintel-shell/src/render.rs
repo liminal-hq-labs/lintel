@@ -136,6 +136,7 @@ pub struct BackendPresenter {
 	/// real window (`LINTEL_SHELL_SIMULATE_DEVICE_LOSS`).
 	loss_on_frame: Option<u64>,
 	drawn_frames: u64,
+	times: crate::frame_stats::PresentTimes,
 	/// The window's own Wayland surface, for its regions and (on the CPU) its ARGB buffers.
 	#[cfg(all(unix, not(target_os = "macos")))]
 	wayland: Option<WaylandSurface>,
@@ -278,6 +279,7 @@ impl BackendPresenter {
 				.ok()
 				.and_then(|value| value.parse().ok()),
 			drawn_frames: 0,
+			times: Default::default(),
 			#[cfg(all(unix, not(target_os = "macos")))]
 			wayland: None,
 			alpha: false,
@@ -487,6 +489,10 @@ impl Presenter for BackendPresenter {
 		self.description.clone()
 	}
 
+	fn last_times(&self) -> crate::frame_stats::PresentTimes {
+		self.times
+	}
+
 	fn present(&mut self, list: &DisplayList, frame: FrameInfo) -> Result<(), PresentError> {
 		if frame.width == 0 || frame.height == 0 {
 			return Err(PresentError::NoArea);
@@ -508,15 +514,22 @@ impl Presenter for BackendPresenter {
 		// Twice: a GPU that is lost while presenting turns the backend into the CPU, and the same
 		// frame is drawn again on the CPU.
 		for attempt in 0..2 {
+			let started = std::time::Instant::now();
 			self.drawing
 				.backend()
 				.render(&self.composer.scratch, target)
 				.map_err(|error| PresentError::Failed(error.to_string()))?;
+			self.times.render = started.elapsed();
+			let shown = std::time::Instant::now();
 			if self.drawing.gpu().is_none() {
 				self.note_fallback();
-				return self.present_cpu();
+				let result = self.present_cpu();
+				self.times.show = shown.elapsed();
+				return result;
 			}
-			match self.present_gpu() {
+			let result = self.present_gpu();
+			self.times.show = shown.elapsed();
+			match result {
 				Ok(()) => return Ok(()),
 				Err(error) => {
 					let lost = self.drawing.gpu().is_some_and(|gpu| gpu.device_lost());

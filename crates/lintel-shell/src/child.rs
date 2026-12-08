@@ -106,6 +106,12 @@ pub trait Host {
 	fn set_popups(&mut self, _supported: bool) -> Outcome {
 		self.outcome()
 	}
+	/// How much work the host has done, for the frame statistics. A host that does not count says
+	/// nothing.
+	fn stats(&self) -> Option<lintel_core::runtime::Stats> {
+		None
+	}
+
 	/// The popups the current frame asks for. A host with none gives none.
 	fn popup_frames(&mut self) -> Vec<lintel_core::popup::PopupFrame> {
 		Vec::new()
@@ -131,6 +137,10 @@ impl<A: App> Host for Runtime<A> {
 
 	fn frame(&mut self) -> &DisplayList {
 		Runtime::frame(self)
+	}
+
+	fn stats(&self) -> Option<lintel_core::runtime::Stats> {
+		Some(Runtime::stats(self))
 	}
 
 	fn accessibility(&mut self) -> TreeUpdate {

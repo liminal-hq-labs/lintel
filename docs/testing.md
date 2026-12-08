@@ -39,3 +39,7 @@ The gallery's pages are drawn by `apps/gallery/tests/pages.rs`, which `make pari
 ## Evidence
 
 Every phase leaves screenshots in `~/Documents/Liminal HQ/Rust UI toolkit/<package>/`, with a README that says what each shows and what it does not verify.
+
+## Frame statistics
+
+`LINTEL_FRAME_STATS=1` (or `WindowConfig::frame_stats`) prints one line a second to standard error: redraws a second and, per redraw, the view, layout, paint (display list), render and present times, the counts of rebuilds, layouts and paints, and the slowest redraw. The first line names the renderer and why (UIK-239). Run it on a private X server with `LINTEL_RENDERER=cpu` to see the CPU path; it says nothing about a GPU you are not on.

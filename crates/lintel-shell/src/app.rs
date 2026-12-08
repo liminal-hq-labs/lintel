@@ -265,6 +265,7 @@ struct Surface {
 	window: Arc<Window>,
 	host: Box<dyn Host>,
 	presenter: Box<dyn Presenter>,
+	stats: Option<crate::frame_stats::FrameStats>,
 	adapter: accesskit_winit::Adapter,
 	ime: ImeState,
 	session: Session,
@@ -409,6 +410,20 @@ impl Surface {
 	}
 
 	fn redraw(&mut self) {
+		let started = std::time::Instant::now();
+		self.redraw_frame();
+		if let Some(stats) = self.stats.as_mut() {
+			let renderer = self.presenter.describe();
+			stats.redraw(
+				started.elapsed(),
+				self.presenter.last_times(),
+				self.host.stats(),
+				&renderer,
+			);
+		}
+	}
+
+	fn redraw_frame(&mut self) {
 		let physical = self.window.inner_size();
 		if physical.width == 0 || physical.height == 0 {
 			return;
@@ -592,6 +607,8 @@ impl<H: WindowHooks> Shell<H> {
 			key,
 			window,
 			host,
+			stats: (config.frame_stats || crate::frame_stats::from_environment())
+				.then(|| crate::frame_stats::FrameStats::new(None)),
 			presenter,
 			adapter,
 			ime: ImeState::default(),

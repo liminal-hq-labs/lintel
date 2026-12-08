@@ -59,6 +59,12 @@ pub struct Stats {
 	pub paints: u64,
 	/// Times `update` ran.
 	pub updates: u64,
+	/// Microseconds spent in `view` and the tree rebuild.
+	pub view_micros: u64,
+	/// Microseconds spent in layout and placement.
+	pub layout_micros: u64,
+	/// Microseconds spent painting the tree into the display list.
+	pub paint_micros: u64,
 }
 
 #[derive(Default)]
@@ -501,6 +507,7 @@ impl<A: App> Runtime<A> {
 	pub fn frame(&mut self) -> &DisplayList {
 		self.ensure_current();
 		if self.dirty.paint {
+			let started = std::time::Instant::now();
 			let world = World {
 				theme: &self.theme,
 				text: &*self.text,
@@ -523,6 +530,7 @@ impl<A: App> Runtime<A> {
 			);
 			self.dirty.paint = false;
 			self.stats.paints += 1;
+			self.stats.paint_micros += started.elapsed().as_micros() as u64;
 		}
 		&self.list
 	}
@@ -925,11 +933,7 @@ impl<A: App> Runtime<A> {
 					.region_focus
 					.get(name)
 					.and_then(|id| self.tree.index_of(*id))
-					.filter(|at| {
-						self.tree.is_within(*at, index)
-							&& self.tree.nodes[*at].widget.focusable()
-							&& !self.tree.nodes[*at].disabled
-					});
+					.filter(|at| self.tree.is_within(*at, index) && self.tree.is_tab_stop(*at));
 				let landing = remembered.or_else(|| self.tree.first_focusable_within(index))?;
 				Some((index, landing))
 			})
@@ -1195,9 +1199,11 @@ impl<A: App> Runtime<A> {
 	fn ensure_current(&mut self) {
 		let rebuilt = self.dirty.view;
 		if self.dirty.view {
+			let started = std::time::Instant::now();
 			let root = self.app.view();
 			self.tree.rebuild(root, &mut self.state);
 			self.stats.rebuilds += 1;
+			self.stats.view_micros += started.elapsed().as_micros() as u64;
 			self.dirty.view = false;
 			self.dirty.layout = true;
 			self.dirty.access = true;
@@ -1218,6 +1224,8 @@ impl<A: App> Runtime<A> {
 				self.ui.pressed = None;
 			}
 		}
+		let layout_started = std::time::Instant::now();
+		let laid = self.dirty.layout || self.dirty.place;
 		if self.dirty.layout {
 			let world = World {
 				theme: &self.theme,
@@ -1244,6 +1252,9 @@ impl<A: App> Runtime<A> {
 			let hit = self.pointer.and_then(|pos| self.tree.hit(pos));
 			self.ui.hover = hit.map(|index| self.tree.nodes[index].id);
 			self.hover_chain = hit.map_or_else(Vec::new, |index| self.tree.chain(index));
+		}
+		if laid {
+			self.stats.layout_micros += layout_started.elapsed().as_micros() as u64;
 		}
 		if rebuilt {
 			self.settle_overlay_focus();

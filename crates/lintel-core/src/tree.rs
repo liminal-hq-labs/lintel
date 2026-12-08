@@ -350,10 +350,26 @@ impl<Msg: 'static> Tree<Msg> {
 	pub fn first_focusable_within(&self, root: usize) -> Option<usize> {
 		(root..self.nodes.len())
 			.take_while(|index| *index == root || self.nodes[*index].parent >= root)
-			.find(|index| {
-				let node = &self.nodes[*index];
-				node.widget.focusable() && !node.disabled
-			})
+			.find(|index| self.is_tab_stop(*index))
+	}
+
+	/// Whether Tab can reach the node: it is focusable and enabled, and a fallback stop (a scroll
+	/// view) only counts when nothing focusable is inside it.
+	pub fn is_tab_stop(&self, index: usize) -> bool {
+		let node = &self.nodes[index];
+		if !node.widget.focusable() || node.disabled {
+			return false;
+		}
+		if !node.widget.focus_fallback() {
+			return true;
+		}
+		let inner = ((index + 1)..self.nodes.len())
+			.take_while(|at| self.nodes[*at].parent >= index)
+			.any(|at| {
+				let child = &self.nodes[at];
+				child.widget.focusable() && !child.disabled && !child.widget.focus_fallback()
+			});
+		!inner
 	}
 
 	fn hit_node(&self, index: usize, pos: Point) -> Option<usize> {
@@ -392,7 +408,7 @@ impl<Msg: 'static> Tree<Msg> {
 			.iter()
 			.enumerate()
 			.filter(|(index, _)| modal.is_none_or(|root| self.is_within(*index, root)))
-			.filter(|(_, node)| node.widget.focusable() && !node.disabled)
+			.filter(|(index, _)| self.is_tab_stop(*index))
 			.map(|(index, _)| index)
 			.collect()
 	}
@@ -402,7 +418,7 @@ impl<Msg: 'static> Tree<Msg> {
 		let mut at = index;
 		while at != NO_PARENT {
 			let node = &self.nodes[at];
-			if node.widget.focusable() && !node.disabled {
+			if self.is_tab_stop(at) {
 				return Some(at);
 			}
 			// An overlay's own widgets are its own: do not reach for its parent's focus.
@@ -485,7 +501,10 @@ impl<Msg: 'static> Tree<Msg> {
 		if scrolls {
 			list.pop_clip();
 		}
-		if interaction.focus_visible {
+		if interaction.focus_visible
+			&& !node.widget.focus_fallback()
+			&& !node.widget.draws_own_focus()
+		{
 			focus::paint_ring(
 				list,
 				node.rect,

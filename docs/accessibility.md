@@ -3,7 +3,7 @@
 ## v0 goals
 
 - Every interactive widget exposes an AccessKit role, a name (always from `t()`), its state (checked, selected, expanded, disabled) and its actions.
-- Everything works without a mouse. Tab order is the visual order. Focus is always a visible 2 px accent ring. Arrows move within composites (lists, menus, radio groups, tabs).
+- Everything works without a mouse. Tab order is the visual order. Focus is a visible 2 px accent ring on the focused control after a key moved it, and never around a region (UIK-237). Arrows move within composites (lists, menus, radio groups, tabs).
 - Text fields expose their value, caret and selection as a text run with per-character lengths.
 - Toasts and log errors are polite live regions: `Command::Announce` (or `Runtime::announce`) writes one of two live-region nodes in the window (UIK-99).
 - A screen reader that connects after another one left is sent the whole tree again (UIK-100).
@@ -17,6 +17,7 @@ F6 moves the focus to the next region in tree order and Shift+F6 to the previous
 
 - The focus lands on the widget that last had it in that region, else on the region's first focusable widget. A region with nothing focusable, or that is disabled, is skipped.
 - With the focus outside every region, F6 goes to the first region after the focused widget (Shift+F6 to the last one before it).
+- A region never draws a frame of its own (UIK-237). The ring is drawn around the focused control only, after a key moved the focus. A scroll view is a fallback stop: Tab and F6 reach it only when nothing focusable is inside, and it draws no ring; a list or sidebar rings its highlighted row, not the whole widget. A click focuses without any ring.
 - A modal overlay keeps F6 to its own regions, as Tab; a widget that consumes F6 itself keeps it.
 - `Command::focus_region("content")` from `update` does the same by name, for a shortcut of the app's own (Ctrl+L to the log). An unknown name does nothing. It runs once the view for that update is built, so a region the same update shows can be named.
 - Tests: `crates/lintel-test/tests/regions.rs` walks the keys forward and back, the memory, the skipped region, a modal dialog, the command and the tree (`tests/golden/app/regions.a11y.txt`).
