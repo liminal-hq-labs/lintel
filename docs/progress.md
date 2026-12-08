@@ -2,6 +2,21 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-07 — Overlays for pop-up lists (WP-UIK-OVL)
+
+### Done
+
+- Overlay options (UIK-240): `match_target_width`, `max_height`, `fit_to_room`, `close_on_target_hidden` and `close_on_window_inactive`; a wheel or key that an overlay does not take no longer bubbles to the page beneath it.
+- Tests: `crates/lintel-core/tests/overlay.rs` and unit tests in `overlay.rs`; no golden changed.
+
+### Not verified
+
+- `Overlay::surface` (an overlay shown as a popup surface) is not built. Nothing was run on Windows, macOS or a real desktop session.
+
+### Next
+
+- WP-UIK-LAYOUT, then WP-UIK-SELECT moves the dropdown onto these options.
+
 ## 2026-12-06 — Pictures, window icon and focus regions (feat/images-icon-focus)
 
 ### Done

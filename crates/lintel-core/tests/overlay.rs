@@ -14,11 +14,12 @@ use common::{Msg, Probe, centre, click, press, runtime};
 use lintel_core::a11y;
 use lintel_core::element::Element;
 use lintel_core::event::{Event, Key, PointerButton, WidgetEvent};
-use lintel_core::geometry::{Point, Rect, Size};
-use lintel_core::layout::{Align, Dim, column, row};
+use lintel_core::geometry::{Point, Rect, Size, Vec2};
+use lintel_core::layout::{Align, Dim, column, row, scroll};
 use lintel_core::overlay::{Anchor, Overlay, Place, Side};
 use lintel_core::reference::Button;
 use lintel_core::runtime::Runtime;
+use lintel_core::state::ScrollState;
 use lintel_core::widget::{EventCx, FocusRequest, Widget};
 use lintel_i18n::{Direction, msg, t};
 use lintel_scene::Item;
@@ -515,4 +516,269 @@ fn nested_overlays_stack_in_tree_order() {
 	let inner = named(&mut app, 2);
 	assert_eq!((outer.x0, outer.y0), (0.0, 0.0));
 	assert_eq!((inner.x1, inner.y1), (400.0, 300.0));
+}
+
+// --- What a pop-up list needs: width, room, wheel, scrolling away and an inactive window ------
+
+/// A widget with nothing to draw: a box of a size.
+struct Block;
+impl Widget<Msg> for Block {}
+
+fn block(width: f32, height: f32) -> Element<Msg> {
+	Element::new(Block)
+		.width(Dim::Px(width))
+		.height(Dim::Px(height))
+}
+
+fn closed(log: &[Msg]) -> bool {
+	log.contains(&Msg::Pressed("close"))
+}
+
+fn wheel<A: lintel_core::app::App>(app: &mut Runtime<A>, at: Point, dy: f64) {
+	app.handle_event(Event::Wheel {
+		pos: at,
+		delta: Vec2::new(0.0, dy),
+	});
+}
+
+/// A window whose content is a scroll view: a field, then padding, with a list floating under the
+/// field. `configure` sets the overlay up; `rows` is how many 20 px rows the list has.
+fn page_with_list(
+	rows: usize,
+	spacer: f32,
+	configure: impl Fn(Overlay<Msg>) -> Overlay<Msg> + 'static,
+) -> Runtime<Probe<impl Fn(&[Msg]) -> Element<Msg>>> {
+	runtime(move |log| {
+		let list = scroll(column((0..rows).map(|_| block(60.0, 20.0)))).overlay(configure(
+			Overlay::new(Anchor::Parent {
+				side: Side::Below,
+				align: Place::Start,
+			})
+			.dismiss(|| Msg::Pressed("close")),
+		));
+		let field = block(200.0, 24.0).child(list);
+		let field = if closed(log) {
+			block(200.0, 24.0)
+		} else {
+			field
+		};
+		scroll(column([
+			field.align_self(Align::Start),
+			block(10.0, spacer),
+		]))
+	})
+}
+
+fn overlay_rect<A: lintel_core::app::App>(app: &mut Runtime<A>) -> Rect {
+	let id = app.overlays()[0];
+	app.rect_of(id).expect("the overlay has a box")
+}
+
+#[test]
+fn an_overlay_can_be_at_least_as_wide_as_its_target() {
+	let mut app = page_with_list(3, 100.0, |overlay| overlay.match_target_width(true));
+	let width = overlay_rect(&mut app).width();
+	assert_eq!(width, 200.0, "the list takes the field's width");
+	let mut plain = page_with_list(3, 100.0, |overlay| overlay);
+	assert_eq!(overlay_rect(&mut plain).width(), 60.0, "else its content's");
+	// A list wider than the field keeps its own width.
+	let mut wide = runtime(|_| {
+		column([block(40.0, 24.0)
+			.child(
+				column([block(90.0, 20.0)]).overlay(
+					Overlay::new(Anchor::Parent {
+						side: Side::Below,
+						align: Place::Start,
+					})
+					.match_target_width(true),
+				),
+			)
+			.align_self(Align::Start)])
+	});
+	let id = wide.overlays()[0];
+	assert_eq!(wide.rect_of(id).expect("a box").width(), 90.0);
+}
+
+#[test]
+fn an_overlay_is_no_taller_than_its_limit_and_then_scrolls() {
+	let mut app = page_with_list(30, 100.0, |overlay| overlay.max_height(Dim::Px(100.0)));
+	let list = overlay_rect(&mut app);
+	assert_eq!(list.height(), 100.0, "the limit");
+	let id = app.overlays()[0];
+	let at = centre(list);
+	wheel(&mut app, at, 40.0);
+	let offset = app.state().get::<ScrollState>(id).expect("scroll").offset;
+	assert_eq!(offset, 40.0, "the list scrolled, not the page");
+}
+
+#[test]
+fn an_overlay_fits_the_room_below_its_target_and_scrolls_inside_it() {
+	// 30 rows of 20 px would be 600 px in a 300 px window.
+	let mut app = page_with_list(30, 100.0, |overlay| overlay.fit_to_room(true));
+	let list = overlay_rect(&mut app);
+	assert!(list.y1 <= 300.0, "inside the window: {list:?}");
+	assert_eq!(list.y0, 24.0, "under the field");
+	assert_eq!(list.y1, 300.0, "all the room there is");
+	// Without it the whole list is laid out and clamped to the window's top.
+	let mut plain = page_with_list(30, 100.0, |overlay| overlay);
+	assert!(overlay_rect(&mut plain).height() > 300.0);
+}
+
+#[test]
+fn an_overlay_fits_the_room_above_when_that_is_the_larger() {
+	let mut app = runtime(|_| {
+		column([
+			column([]).grow(1.0),
+			block(200.0, 24.0)
+				.child(
+					scroll(column((0..30).map(|_| block(60.0, 20.0)))).overlay(
+						Overlay::new(Anchor::Parent {
+							side: Side::Below,
+							align: Place::Start,
+						})
+						.fit_to_room(true),
+					),
+				)
+				.align_self(Align::Start),
+		])
+	});
+	let field = id_rect_of(&mut app, 2);
+	let list = overlay_rect(&mut app);
+	assert_eq!(list.y1, field.y0, "it opens over the field");
+	assert_eq!(list.y0, 0.0, "and takes the room there is");
+}
+
+fn id_rect_of<A: lintel_core::app::App>(app: &mut Runtime<A>, n: usize) -> Rect {
+	let id = app.ids()[n];
+	app.rect_of(id).expect("a box")
+}
+
+#[test]
+fn a_wheel_over_an_overlay_does_not_scroll_the_page_under_it() {
+	// A short list that has nothing to scroll: the wheel it cannot use stops at the overlay.
+	let mut app = runtime(|_| {
+		scroll(column([
+			block(200.0, 24.0)
+				.child(
+					column([block(60.0, 20.0)]).overlay(Overlay::new(Anchor::Parent {
+						side: Side::Below,
+						align: Place::Start,
+					})),
+				)
+				.align_self(Align::Start),
+			block(10.0, 600.0),
+		]))
+	});
+	let list = overlay_rect(&mut app);
+	let page = app.ids()[0];
+	wheel(&mut app, centre(list), 50.0);
+	assert_eq!(
+		app.state()
+			.get::<ScrollState>(page)
+			.map_or(0.0, |s| s.offset),
+		0.0,
+		"the page stayed"
+	);
+	wheel(&mut app, Point::new(300.0, 250.0), 50.0);
+	assert_eq!(
+		app.state().get::<ScrollState>(page).expect("scroll").offset,
+		50.0,
+		"a wheel over the page still scrolls it"
+	);
+}
+
+#[test]
+fn an_overlay_asks_to_close_when_the_page_scrolls_under_its_target() {
+	let mut app = page_with_list(3, 600.0, |overlay| overlay.close_on_target_hidden(true));
+	assert!(!closed(&app.app().log));
+	wheel(&mut app, Point::new(300.0, 250.0), 30.0);
+	assert!(closed(&app.app().log), "the page scrolled under the list");
+	let mut stays = page_with_list(3, 600.0, |overlay| overlay);
+	wheel(&mut stays, Point::new(300.0, 250.0), 30.0);
+	assert!(!closed(&stays.app().log), "not unless it asked");
+}
+
+#[test]
+fn an_overlay_does_not_ask_to_close_before_the_page_moves() {
+	let mut app = page_with_list(3, 600.0, |overlay| overlay.close_on_target_hidden(true));
+	app.handle_event(Event::PointerMoved {
+		pos: Point::new(300.0, 250.0),
+	});
+	app.rebuild();
+	assert!(!closed(&app.app().log));
+}
+
+#[test]
+fn a_window_that_loses_the_focus_or_is_resized_closes_a_dismissable_overlay() {
+	for how in ["blur", "resize", "disturb"] {
+		let mut app = page_with_list(3, 100.0, |overlay| overlay);
+		app.frame();
+		assert!(!closed(&app.app().log));
+		match how {
+			"blur" => {
+				app.handle_event(Event::WindowFocused(true));
+				app.handle_event(Event::WindowFocused(false));
+			}
+			"resize" => {
+				app.set_viewport(Size::new(320.0, 300.0), 1.0);
+			}
+			_ => {
+				app.handle_event(Event::WindowDisturbed);
+			}
+		}
+		assert!(closed(&app.app().log), "{how} asks it to close");
+	}
+}
+
+#[test]
+fn a_modal_overlay_or_one_that_opts_out_stays_when_the_window_loses_the_focus() {
+	for configure in [
+		(|overlay: Overlay<Msg>| overlay.modal(true)) as fn(Overlay<Msg>) -> Overlay<Msg>,
+		|overlay| overlay.close_on_window_inactive(false),
+	] {
+		let mut app = page_with_list(3, 100.0, configure);
+		app.handle_event(Event::WindowFocused(true));
+		app.handle_event(Event::WindowFocused(false));
+		assert!(!closed(&app.app().log));
+	}
+}
+
+#[test]
+fn a_key_an_overlay_does_not_take_stops_at_its_root() {
+	use std::cell::Cell;
+	use std::rc::Rc;
+	struct Listens(Rc<Cell<u32>>);
+	impl Widget<Msg> for Listens {
+		fn event(&self, _cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+			if matches!(event, WidgetEvent::Key(_)) {
+				self.0.set(self.0.get() + 1);
+			}
+		}
+	}
+	struct Focusable;
+	impl Widget<Msg> for Focusable {
+		fn focusable(&self) -> bool {
+			true
+		}
+	}
+	let seen = Rc::new(Cell::new(0));
+	let probe = seen.clone();
+	let mut app = runtime(move |_| {
+		column([Element::new(Listens(probe.clone())).child(
+			column([Element::new(Focusable)
+				.width(Dim::Px(40.0))
+				.height(Dim::Px(20.0))])
+			.overlay(
+				Overlay::new(Anchor::Window {
+					horizontal: Place::Center,
+					vertical: Place::Center,
+				})
+				.take_focus(true),
+			),
+		)])
+	});
+	app.frame();
+	assert!(app.focused().is_some(), "the overlay took the focus");
+	press(&mut app, Key::ArrowDown);
+	assert_eq!(seen.get(), 0, "the page's widget did not see the key");
 }

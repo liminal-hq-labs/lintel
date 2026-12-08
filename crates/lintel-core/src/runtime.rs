@@ -333,6 +333,9 @@ impl<A: App> Runtime<A> {
 			if wider && self.app.width_changed(size.width as f32) {
 				self.dirty.view = true;
 			}
+			if self.close_overlays_for_inactive_window() {
+				self.flush();
+			}
 		}
 		self.outcome()
 	}
@@ -633,6 +636,7 @@ impl<A: App> Runtime<A> {
 					self.ui.window.focused = focused;
 					if !focused {
 						self.ui.pressed = None;
+						self.close_overlays_for_inactive_window();
 					}
 					self.dirty.paint = true;
 					self.dirty.access = true;
@@ -668,6 +672,7 @@ impl<A: App> Runtime<A> {
 				self.dirty.access = true;
 			}
 			Event::WindowDisturbed => {
+				self.close_overlays_for_inactive_window();
 				let mut owners: Vec<WidgetId> = self
 					.popup_frames
 					.borrow()
@@ -811,6 +816,28 @@ impl<A: App> Runtime<A> {
 		}
 		self.dismiss(closer);
 		modal
+	}
+
+	/// The window lost the focus, was resized or was disturbed: asks every overlay that closes
+	/// then (by default, one with a dismiss message that is not modal) to close. Returns whether
+	/// any was asked.
+	fn close_overlays_for_inactive_window(&mut self) -> bool {
+		let closing: Vec<usize> = self
+			.tree
+			.overlays
+			.iter()
+			.copied()
+			.filter(|root| {
+				self.tree.nodes[*root]
+					.overlay
+					.as_ref()
+					.is_some_and(|overlay| overlay.closes_when_window_inactive())
+			})
+			.collect();
+		for root in &closing {
+			self.dismiss(*root);
+		}
+		!closing.is_empty()
 	}
 
 	/// Sends the dismiss message of the overlay at `root`, if it has one.
@@ -1047,9 +1074,16 @@ impl<A: App> Runtime<A> {
 	/// Returns the node that consumed it.
 	fn bubble(&mut self, start: usize, event: &WidgetEvent) -> Option<usize> {
 		let mut at = start;
+		// A wheel turn or a key that an overlay does not take stops at its root: it must not scroll
+		// or act on the page beneath. Presses and clicks go on to the parent, which may own the
+		// overlay (a dropdown's list).
+		let stops = matches!(event, WidgetEvent::Wheel { .. } | WidgetEvent::Key(_));
 		loop {
 			if self.deliver(at, event) {
 				return Some(at);
+			}
+			if stops && self.tree.nodes[at].overlay.is_some() {
+				return None;
 			}
 			at = self.tree.nodes[at].parent;
 			if at == crate::tree::NO_PARENT {
@@ -1247,6 +1281,10 @@ impl<A: App> Runtime<A> {
 			};
 			self.tree.place(&self.state, &world, self.viewport);
 			self.dirty.place = false;
+			// An overlay whose target scrolled away asks to be closed.
+			for root in self.tree.take_dismissals() {
+				self.dismiss(root);
+			}
 			self.dirty.paint = true;
 			// What is under the pointer may have moved with the layout.
 			let hit = self.pointer.and_then(|pos| self.tree.hit(pos));
