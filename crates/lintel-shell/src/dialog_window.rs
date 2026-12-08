@@ -20,6 +20,11 @@
 //! destroyed, or the system would activate another program's window instead of the parent. On
 //! other systems both calls do nothing.
 //!
+//! **Transient on Linux.** The dialog is also declared a child of its parent to the window system
+//! ([`WindowHooks::transient`](crate::app::WindowHooks::transient)): `xdg_toplevel.set_parent` on
+//! Wayland and `WM_TRANSIENT_FOR` on X11, so the compositor or window manager keeps it above the
+//! parent and gives the parent the focus when it closes.
+//!
 //! **File dialogs (UIK-20, UIK-134).** [`FileDialogRequest`] describes an open, save or folder
 //! dialog. [`pick`] opens it and waits; [`pick_in_background`] runs it on its own thread and calls
 //! back when the person answers, which is what an app wants (post the path through its `Proxy`).
@@ -261,6 +266,21 @@ pub struct FileDialogRequest {
 	pub file_name: Option<String>,
 }
 
+/// The extensions of a filter as the chooser should match them. The portal matches globs and the
+/// desktop's choosers are case sensitive, so `png` alone hides `PHOTO.PNG`: each extension is
+/// offered in lower and upper case, and `*` (any file) is left alone.
+fn with_case_variants(extensions: &[String]) -> Vec<String> {
+	let mut all: Vec<String> = Vec::new();
+	for extension in extensions {
+		for variant in [extension.to_lowercase(), extension.to_uppercase()] {
+			if !all.contains(&variant) {
+				all.push(variant);
+			}
+		}
+	}
+	all
+}
+
 fn build(request: &FileDialogRequest, parent: Option<&Window>) -> rfd::FileDialog {
 	let mut dialog = rfd::FileDialog::new().set_title(&request.title);
 	if let Some(directory) = &request.directory {
@@ -271,7 +291,7 @@ fn build(request: &FileDialogRequest, parent: Option<&Window>) -> rfd::FileDialo
 	}
 	if request.kind != FileKind::Folder {
 		for filter in &request.filters {
-			dialog = dialog.add_filter(&filter.name, &filter.extensions);
+			dialog = dialog.add_filter(&filter.name, &with_case_variants(&filter.extensions));
 		}
 	}
 	match parent {
@@ -352,6 +372,15 @@ mod tests {
 			};
 			let _dialog = build(&request, None);
 		}
+	}
+
+	#[test]
+	fn a_filter_matches_either_case_of_an_extension() {
+		let given = ["png".to_string(), "Jpg".to_string(), "*".to_string()];
+		assert_eq!(
+			with_case_variants(&given),
+			["png", "PNG", "jpg", "JPG", "*"]
+		);
 	}
 
 	#[test]
