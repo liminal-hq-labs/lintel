@@ -131,7 +131,7 @@ State exactly what was and was not run when reporting results.
 README.md SPEC.md AGENTS.md CLAUDE.md LICENSE-APACHE LICENSE-MIT Makefile
 .editorconfig .markdownlint.jsonc .gitignore rustfmt.toml rust-toolchain.toml deny.toml
 crates/        lintel-tokens, lintel-i18n, lintel-scene, lintel-text, lintel-core, lintel-render,
-               lintel-widgets, lintel-shell, lintel-test
+               lintel-widgets, lintel-shell, lintel-test, lintel-drive, lintel-mcp
 apps/gallery/  the demo gallery and the source of evidence shots
 themes/        tokens.json (vendored, with PROVENANCE.md) and afterglow-classic.json
 messages/      en-CA.toml and the other source catalogues

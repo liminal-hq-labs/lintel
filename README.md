@@ -31,6 +31,8 @@ A Rust UI toolkit for Liminal HQ apps: a retained widget tree, the Afterglow loo
 | `lintel-widgets` | Widgets and window chrome, one module per widget |
 | `lintel-shell` | Windows, input, clipboard and system appearance, for Linux and Windows |
 | `lintel-test` | Headless harness: scripted input, PNG and accessibility goldens, GPU parity |
+| `lintel-drive` | An opt-in, local-only remote control: tree, queries, batches, screenshots and app-registered actions |
+| `lintel-mcp` | A stdio MCP server that launches or attaches to an app and drives it |
 | `apps/gallery` | Every widget in every theme and locale |
 
 ## Build and run

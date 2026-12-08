@@ -123,14 +123,18 @@ pub(crate) fn run<A: App>(
 		move || wake()
 	});
 	let ShellOptions {
-		window, on_ready, ..
+		window,
+		on_ready,
+		#[cfg(feature = "drive")]
+			drive: drive_actions,
+		..
 	} = options;
 	if let Some(on_ready) = on_ready {
 		on_ready(Arc::clone(&proxy));
 	}
 	let scale = scale_from_env();
 	#[cfg(feature = "drive")]
-	let drive = crate::drive::start(&proxy, &window.title, &window.app_id, true);
+	let drive = crate::drive::start(&proxy, &window.title, &window.app_id, true, drive_actions);
 	let mut state = Loop {
 		surfaces: Vec::new(),
 		modal: ModalStack::default(),
@@ -351,6 +355,7 @@ impl Loop {
 			resizable: true,
 			quit: false,
 			clock: frame_time,
+			actions: state.actions.as_deref(),
 		};
 		let result = state.driver.handle(&mut target, job.request);
 		let crate::drive::HostTarget {

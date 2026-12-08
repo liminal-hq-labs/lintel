@@ -157,9 +157,21 @@ pub trait Host {
 	fn set_reduced_motion(&mut self, _reduced: bool) -> Outcome {
 		self.outcome()
 	}
+
+	/// This host as `Any`, so an app's registered drive actions can reach its runtime. `None`
+	/// for a host that is not a plain [`Runtime`].
+	#[cfg(feature = "drive")]
+	fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+		None
+	}
 }
 
 impl<A: App> Host for Runtime<A> {
+	#[cfg(feature = "drive")]
+	fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+		Some(self)
+	}
+
 	fn set_viewport(&mut self, size: Size, scale: f64) -> Outcome {
 		Runtime::set_viewport(self, size, scale)
 	}

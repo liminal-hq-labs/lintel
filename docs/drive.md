@@ -1,6 +1,6 @@
 # The drive interface
 
-A way for an agent or a test to look at a Lintel app and use it: a widget tree, a query language with built-in checks, typed batches, screenshots, input, waiting and logs. It runs inside the app, only when asked for, only on this machine, and can run with no window at all. The plan it follows is `~/Documents/Liminal HQ/Remix builder/lintel-plans/DRIVE-INTERFACE.md`; decisions are UIK-243 to UIK-249.
+A way for an agent or a test to look at a Lintel app and use it: a widget tree, a query language with built-in checks, typed batches, screenshots, input, waiting and logs. It runs inside the app, only when asked for, only on this machine, and can run with no window at all. The plan it follows is `~/Documents/Liminal HQ/Remix builder/lintel-plans/DRIVE-INTERFACE.md`; decisions are UIK-243 to UIK-251. The agent-facing server is `lintel-mcp` (`docs/drive-mcp.md`).
 
 There is **no eval**. A native app has no script engine to borrow, and running arbitrary code inside it breaks its encapsulation. An agent gets four things instead: a semantic tree, a declarative query with assertions, a batch of typed steps, and (later, WP-UIK-D9) actions an app chooses to register.
 
@@ -13,7 +13,9 @@ There is **no eval**. A native app has no script engine to borrow, and running a
 | `DriveTarget` for `Harness`, `Harness::drive` | `crates/lintel-test/src/drive.rs` | Built (the adapter half of WP-UIK-D3; no recorded scripts yet) |
 | In-process server in the shell | `crates/lintel-shell/src/drive.rs` and `app.rs`, feature `drive` | Built (WP-UIK-D4) |
 | Headless runner | `crates/lintel-shell/src/headless.rs` | Built (WP-UIK-D5) |
-| The MCP binary, app-registered actions, CI jobs | | Not built (WP-UIK-D6, D9, D7) |
+| App-registered actions (`DriveActions`, `Schema`, `actions` and `call`, `ShellOptions::drive`, `Harness::with_actions`) | `crates/lintel-drive/src/{actions,schema}.rs` | Built (WP-UIK-D9) |
+| The MCP server `lintel-mcp` | `crates/lintel-mcp`, `docs/drive-mcp.md` | Built (WP-UIK-D6) |
+| CI jobs | | Not built (WP-UIK-D7) |
 
 ## Turning it on
 
@@ -34,7 +36,7 @@ It does not draw anything except on request (a screenshot, or the frame an anima
 
 ## Driving a real window
 
-If an app is already running on a display the owner started, with `LINTEL_DRIVE=1`, it can be driven. Input goes in at Lintel's event boundary (`Host::handle_event` in logical pixels, and AccessKit actions), never to X11, Wayland or Win32, so it does not move the owner's pointer or focus. Never start a window on the owner's desktop to drive it: use `LINTEL_HEADLESS=1`, or `xvfb-run` with `WAYLAND_DISPLAY` unset and `XDG_SESSION_TYPE=x11`. A real window's size and scale are the window manager's, so `set` refuses them there.
+The winit path is exercised under `xvfb-run` by `crates/lintel-mcp/tests/gallery.rs` (a real window on a private X server with no window manager). If an app is already running on a display the owner started, with `LINTEL_DRIVE=1`, it can be driven. Input goes in at Lintel's event boundary (`Host::handle_event` in logical pixels, and AccessKit actions), never to X11, Wayland or Win32, so it does not move the owner's pointer or focus. Never start a window on the owner's desktop to drive it: use `LINTEL_HEADLESS=1`, or `xvfb-run` with `WAYLAND_DISPLAY` unset and `XDG_SESSION_TYPE=x11`. A real window's size and scale are the window manager's, so `set` refuses them there.
 
 ## Where it listens
 
@@ -67,6 +69,8 @@ Every request runs on the UI thread between frames; the server thread only parse
 | `set` | Size, scale (headless only), theme, reduced motion, window focus. |
 | `query` `{query}` | Select, project, check (below). |
 | `batch` `{steps, …}` | Typed steps (below). |
+| `actions` | The actions the app registered: `[{name, kind, about, schema}]`. |
+| `call` `{name, params}` | Runs one; returns its result with `settled` and `frame`. |
 | `bye` `{quit?}` | Ends the session, and the app with `quit`. |
 
 ### Selectors and the tree
@@ -118,7 +122,7 @@ Tolerance is in logical pixels and 0.5 unless set. For example, every card in ea
 
 ### Batches
 
-`batch` takes `steps` and runs them in order on the UI thread, settling after each mutating step, and stops at the first failure (unless `stop_on_failure` is false). A step is one of `act`, `keys`, `wait_for`, `query` (with an optional `as` name), `assert` (a query that fails unless every check passes), `screenshot` (`name`, optional `target` node or `region`, `scale`, `max_width`), `set`, `for_each` and `repeat`.
+`batch` takes `steps` and runs them in order on the UI thread, settling after each mutating step, and stops at the first failure (unless `stop_on_failure` is false). A step is one of `act`, `keys`, `call` (an app action, with an optional `as`), `wait_for`, `query` (with an optional `as` name), `assert` (a query that fails unless every check passes), `screenshot` (`name`, optional `target` node or `region`, `scale`, `max_width`), `set`, `for_each` and `repeat`.
 
 `for_each` runs `do` once for each match of its `query`, binding the match to `$as` in any `target` or `to`; `repeat` runs `do` `times` times. They are the only control flow and bounded: no variables beyond the current item, no arithmetic. A screenshot name may use `{index}` (the iteration), `{name}` (the current item's name) and `{step}`.
 
@@ -140,6 +144,27 @@ A screenshot is the window's display list (with the theme's ground and, if asked
 
 `wait_for` conditions: `{"node": Selector, "state": "present"|"absent"|"enabled"|"focused"}`, `{"text": "…", "in": "tree"|"live"|"logs"}`, `{"settled": true, "quiet_ms": 200}`, `{"frame_after": n}`, `{"log": {"contains", "level"}}`. The server holds the reply and pumps the app while it waits (at most 120 s); the UI does not draw during that time. A `text` condition in `logs` and a `log` condition only see lines written after the wait began.
 
+## App-registered actions
+
+The equivalent of Tauri commands, and the only way to reach app state that is not on screen. The app opts in per action; Lintel exposes nothing by default, and an app that registers none lists none.
+
+```rust
+let mut actions = DriveActions::new();
+actions
+	.query("model.summary", "What the model holds.", Schema::empty_object(),
+		|app: &MyApp, _: Value| Ok(json!({"screen": app.screen().word()})))       // sees &A only
+	.command("screen.go", "Show a screen.", Schema::parse(SCREEN_SCHEMA)?,
+		|params: Value| Screen::from_word(&params["screen"]).map(Msg::Go).ok_or("…")); // becomes one Msg
+// behind `#[cfg(feature = "drive")]`
+ShellOptions { drive: Some(Box::new(actions)), .. }
+```
+
+- A **query** gets `&A` and returns JSON: read-only by the type system.
+- A **command** only turns typed parameters into one of the app's own messages, which then go through `update` like a click and settle. It cannot reach past the app's message set, so the app's own rules still hold.
+- Parameters are described by a hand-written JSON Schema in a small subset (`type`, `enum`, `required`, `properties`, `items`, `minimum`, `maximum`, `maxLength`, and the notes `description`, `title`, `default`). `Schema::parse` refuses any other keyword at registration, and arguments are checked before the function runs: a bad call fails with the path of the mismatch (`$.page: "x" is not one of …`) and never reaches the app. An object that lists `properties` accepts no others.
+- Actions run against the main window's runtime (`Host::as_any_mut`, which only a plain `Runtime` answers).
+- In a test: `Harness::with_actions(registry)` makes `actions` and `call` work in-process.
+
 ## From a test
 
 `impl DriveTarget for Harness` means the same JSON runs in a test, on the frozen clock, with no socket and no thread:
@@ -160,8 +185,6 @@ assert_eq!(result["ok"], true);
 
 ## Not here yet
 
-- The MCP server (`lintel-mcp`), which launches an app and maps tools onto these methods.
-- App-registered actions (`DriveActions`, `actions` and `call`), the equivalent of Tauri commands.
 - Recorded drive scripts with `expect_png` and `expect_a11y`, and the CI jobs (live smoke test, xvfb, macOS, Windows).
 - A task count in core, so `settled` could include background work.
 - A real window's own frame as a screenshot source (`source: "presented"`).

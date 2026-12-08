@@ -12,6 +12,8 @@
 
 pub mod about;
 pub mod app;
+#[cfg(feature = "drive")]
+pub mod drive;
 pub mod pages;
 pub mod settings;
 mod text;

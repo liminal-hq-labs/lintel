@@ -138,6 +138,7 @@ impl HarnessBuilder {
 			pointer: Point::new(-1.0, -1.0),
 			locale: self.locale,
 			frames: 0,
+			actions: None,
 			_locale: lock,
 		}
 	}
@@ -152,6 +153,8 @@ pub struct Harness<A: App> {
 	locale: String,
 	/// State changes made through the drive interface, for its frame counter.
 	pub(crate) frames: u64,
+	/// The actions the app registers for the drive interface, if any.
+	pub(crate) actions: Option<Box<dyn lintel_drive::ActionRegistry>>,
 	_locale: LocaleGuard,
 }
 
@@ -194,6 +197,13 @@ impl<A: App> Harness<A> {
 	/// The runtime, for queries the harness does not wrap.
 	pub fn runtime(&mut self) -> &mut Runtime<A> {
 		&mut self.runtime
+	}
+
+	/// Registers the actions the app lets a driver call, so `actions` and `call` work in this
+	/// harness as they do in the running app.
+	pub fn with_actions(mut self, actions: impl lintel_drive::ActionRegistry + 'static) -> Self {
+		self.actions = Some(Box::new(actions));
+		self
 	}
 
 	/// The app, to check what its updates did.

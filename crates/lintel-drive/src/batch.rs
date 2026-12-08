@@ -115,6 +115,17 @@ pub enum Step {
 	Act(Box<Act>),
 	/// A keyboard action.
 	Keys(Box<Keys>),
+	/// An app-registered action; the result is kept under `as` when given.
+	Call {
+		/// The action's name.
+		name: String,
+		/// Its parameters.
+		#[serde(default)]
+		params: Value,
+		/// A name for the result in the batch's output.
+		#[serde(rename = "as", default)]
+		name_as: Option<String>,
+	},
 	/// Wait for a condition.
 	WaitFor {
 		/// What to wait for.
@@ -174,6 +185,7 @@ impl Step {
 			Step::Assert { .. } => "assert",
 			Step::Screenshot(_) => "screenshot",
 			Step::Set(_) => "set",
+			Step::Call { .. } => "call",
 			Step::ForEach { .. } => "for_each",
 			Step::Repeat { .. } => "repeat",
 		}
@@ -619,6 +631,16 @@ impl Run<'_> {
 				Ok(json!({"name": stored, "width": width, "height": height}))
 			}
 			Step::Set(set) => self.driver.set(self.target, set).map_err(bare),
+			Step::Call {
+				name: action,
+				params,
+				name_as,
+			} => {
+				*name = name_as.clone();
+				self.driver
+					.call(self.target, action, params.clone())
+					.map_err(bare)
+			}
 			Step::ForEach { .. } | Step::Repeat { .. } => Ok(Value::Null),
 		}
 	}

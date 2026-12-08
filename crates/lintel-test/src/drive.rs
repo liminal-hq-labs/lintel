@@ -165,6 +165,25 @@ impl<A: App> DriveTarget for Harness<A> {
 		}
 		Ok(())
 	}
+
+	fn actions(&mut self) -> Vec<lintel_drive::ActionInfo> {
+		self.actions
+			.as_ref()
+			.map_or_else(Vec::new, |actions| actions.list())
+	}
+
+	fn call_action(&mut self, name: &str, params: Value) -> Result<Value, DriveError> {
+		let Some(actions) = self.actions.take() else {
+			return Err(DriveError::new(
+				lintel_drive::ErrorCode::NotFound,
+				format!("this app registers no action called {name:?}"),
+			));
+		};
+		let result = actions.call(self.runtime(), name, params);
+		self.actions = Some(actions);
+		self.frames += 1;
+		result
+	}
 }
 
 impl<A: App> Harness<A> {

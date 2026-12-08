@@ -10,6 +10,7 @@ members = [
 	"crates/lintel-core",
 	"crates/lintel-drive",
 	"crates/lintel-i18n",
+	"crates/lintel-mcp",
 	"crates/lintel-render",
 	"crates/lintel-scene",
 	"crates/lintel-shell",

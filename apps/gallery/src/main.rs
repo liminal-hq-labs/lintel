@@ -100,6 +100,8 @@ fn run(options: Options) -> ExitCode {
 		on_ready: Some(Box::new(move |proxy| {
 			let _ = slot.set(proxy);
 		})),
+		#[cfg(feature = "drive")]
+		drive: Some(Box::new(lintel_gallery::drive::actions())),
 	};
 	match lintel_shell::run(app, ShellText::new(), shell_options) {
 		Ok(()) => ExitCode::SUCCESS,

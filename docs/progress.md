@@ -2,6 +2,25 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-08 — The MCP server and app-registered actions (WP-UIK-D6, D9)
+
+### Done
+
+- `lintel-mcp` (`docs/drive-mcp.md`): the stdio MCP server with seventeen tools, `start` (headless or on a private Xvfb display, display variables removed, private runtime folder, own process group), `attach` through the session file, `stop`, output rings, allowed roots and a recorder.
+- App-registered actions (UIK-251): `DriveActions`, `Schema`, the `actions` and `call` methods and batch step, `ShellOptions::drive`, `Harness::with_actions`; the gallery registers `gallery.page` and `gallery.show`.
+- `lintel-mcp` in release is 754,032 bytes (the plan's ceiling is 2.5 MiB); `cargo xtask size --drive` passes: the default and CPU-only gallery hold no drive strings.
+- Tests: `crates/lintel-mcp/tests/protocol.rs` (handshake, tool names, roots, environment), `crates/lintel-mcp/tests/gallery.rs` (the gallery driven through `tools/call`: headless, on a private Xvfb display, attached, and ended when the server's input closes), actions and schema in `crates/lintel-test/tests/drive.rs` and `schema.rs`.
+- **The winit `ShellEvent::Drive` path now ran against a real window** (a private Xvfb display, no window manager): the same tool calls pass there as headless, and the shell drew frames.
+
+### Not verified
+
+- Windows and macOS (the launcher's group kill uses `kill` on Unix); a window manager's decorations, shadow and popups on Xvfb (there was none); the GPU renderer under Xvfb (the run used what `LINTEL_RENDERER=auto` chose).
+- The CI jobs (WP-UIK-D7): written nowhere, since Lintel has no remote.
+
+### Next
+
+- WP-UIK-D7 (workflows, a `make drive` target), recorded drive scripts with `expect_png` and `expect_a11y`, the hand-kept `schema/drive-1.json`.
+
 ## 2026-12-08 — The drive interface (WP-UIK-D1 to D5, D8)
 
 ### Done

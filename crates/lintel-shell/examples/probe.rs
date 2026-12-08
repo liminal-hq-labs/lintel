@@ -385,6 +385,8 @@ fn main() {
 			..WindowConfig::default()
 		},
 		theme,
+		#[cfg(feature = "drive")]
+		drive: None,
 		on_ready: Some(Box::new(move |proxy| {
 			let _ = shell.set(proxy);
 		})),

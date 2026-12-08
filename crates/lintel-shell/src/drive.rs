@@ -23,7 +23,9 @@ use lintel_core::event::Event;
 use lintel_core::geometry::Size;
 use lintel_drive::protocol::{DriveError, ErrorCode, SetParams, WindowInfo, WindowKind};
 use lintel_drive::server::{Forward, Job, ServerHandle, ServerOptions, Transport};
-use lintel_drive::{Counters, Drawing, DriveTarget, Driver, SessionInfo};
+use lintel_drive::{
+	ActionInfo, ActionRegistry, Counters, Drawing, DriveTarget, Driver, SessionInfo,
+};
 
 use crate::child::{Host, WindowKey};
 use crate::proxy::{ShellEvent, ShellProxy};
@@ -52,6 +54,8 @@ pub(crate) fn shown_title(title: &str, headless: bool) -> String {
 /// The running server and the dispatcher that answers it.
 pub(crate) struct DriveState {
 	pub driver: Driver,
+	/// The actions the app registered, if any.
+	pub actions: Option<Box<dyn ActionRegistry>>,
 	_server: ServerHandle,
 }
 
@@ -61,6 +65,7 @@ pub(crate) fn start(
 	title: &str,
 	app_id: &str,
 	headless: bool,
+	actions: Option<Box<dyn ActionRegistry>>,
 ) -> Option<DriveState> {
 	if std::env::var_os("LINTEL_DRIVE").is_none_or(|value| value != "1") {
 		return None;
@@ -85,6 +90,7 @@ pub(crate) fn start(
 			ACTIVE.store(true, Ordering::Relaxed);
 			Some(DriveState {
 				driver: Driver::new(info),
+				actions,
 				_server: server,
 			})
 		}
@@ -124,6 +130,8 @@ pub(crate) struct HostTarget<'a> {
 	pub quit: bool,
 	/// The shell's frame clock.
 	pub clock: fn() -> Duration,
+	/// The app's registered actions; they run against the main window's runtime.
+	pub actions: Option<&'a dyn ActionRegistry>,
 }
 
 impl<'a> HostTarget<'a> {
@@ -287,6 +295,33 @@ impl DriveTarget for HostTarget<'_> {
 			window.host.set_viewport(size, window.scale);
 		}
 		Ok(())
+	}
+
+	fn actions(&mut self) -> Vec<ActionInfo> {
+		self.actions.map_or_else(Vec::new, |actions| actions.list())
+	}
+
+	fn call_action(
+		&mut self,
+		name: &str,
+		params: lintel_drive::Value,
+	) -> Result<lintel_drive::Value, DriveError> {
+		let Some(actions) = self.actions else {
+			return Err(DriveError::new(
+				ErrorCode::NotFound,
+				format!("this app registers no action called {name:?}"),
+			));
+		};
+		let main = self
+			.windows
+			.iter_mut()
+			.find(|window| window.key == WindowKey::Main)
+			.ok_or_else(|| DriveError::new(ErrorCode::NoWindow, "there is no main window"))?;
+		let host = main
+			.host
+			.as_any_mut()
+			.ok_or_else(|| DriveError::bad("the main window does not take actions"))?;
+		actions.call(host, name, params)
 	}
 
 	fn quit(&mut self) {
