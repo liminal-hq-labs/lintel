@@ -2,6 +2,12 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-09 — Narrow windows and named buttons
+
+### Done
+
+- `Button::accessible_name` (UIK-259) and radio options that wrap in a narrow column (UIK-260). Test: `crates/lintel-test/tests/narrow.rs`.
+
 ## 2026-12-08 — Error tone for labels
 
 ### Done

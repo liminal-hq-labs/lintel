@@ -17,7 +17,7 @@ use accesskit::{Action, Node, Role, Toggled};
 use lintel_core::element::Element;
 use lintel_core::event::{Key, PointerButton, WidgetEvent};
 use lintel_core::geometry::{Rect, Size};
-use lintel_core::layout::{Space, column, row};
+use lintel_core::layout::{Dim, Space, column, row};
 use lintel_core::widget::{
 	Access, AccessCx, Bounds, EventCx, FocusRequest, MeasureCx, PaintCx, TextAlign, Widget,
 };
@@ -123,6 +123,8 @@ impl<Msg: 'static> From<RadioGroup<Msg>> for Element<Msg> {
 					invalid: group.invalid,
 					on_select: group.on_select.clone(),
 				})
+				// A label wraps in a narrow window, so an option may be squeezed to what its row or column has.
+				.min_width(Dim::Px(0.0))
 				.disabled(option.disabled)
 			})
 			.collect();
@@ -130,7 +132,8 @@ impl<Msg: 'static> From<RadioGroup<Msg>> for Element<Msg> {
 			row(radios).gap(Space::S4)
 		} else {
 			column(radios).gap(Space::S2)
-		};
+		}
+		.min_width(Dim::Px(0.0));
 		let arrows = Arrows {
 			label: group.label,
 			selected: group.selected,
