@@ -31,6 +31,8 @@ pub enum LabelTone {
 	Muted,
 	/// The brightest text: headings.
 	Bright,
+	/// Error text: the theme's error status colour, which reads at 4.5:1 on every surface text sits on.
+	Error,
 }
 
 /// Static text.
@@ -81,6 +83,7 @@ impl Label {
 			LabelTone::Secondary => theme.text.secondary,
 			LabelTone::Muted => theme.text.muted,
 			LabelTone::Bright => theme.text.bright,
+			LabelTone::Error => theme.status.error,
 		}
 	}
 }
@@ -295,5 +298,25 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 
 	fn focus_radius(&self, theme: &Theme) -> f32 {
 		theme.radius.md
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use lintel_tokens::{ThemeId, contrast};
+
+	use super::*;
+
+	#[test]
+	fn the_error_tone_is_the_error_status_and_reads_on_the_panel_in_every_theme() {
+		for id in ThemeId::ALL {
+			let theme = Theme::load(id).expect("a shipped theme");
+			let label =
+				Label::new(lintel_i18n::t(lintel_i18n::msg::COMMON_OK)).tone(LabelTone::Error);
+			let colour = label.colour(&theme);
+			assert_eq!(colour, theme.status.error);
+			let ratio = contrast(theme.flatten(colour), theme.flatten(theme.surface.panel));
+			assert!(ratio >= 4.5, "{}: {ratio:.2}", id.as_str());
+		}
 	}
 }
