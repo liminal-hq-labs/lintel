@@ -102,7 +102,7 @@ impl App for Lab {
 			});
 			dialog = dialog.content(lintel_widgets::scroll::scroll_view(
 				t(msg::DIALOGS_FORM_TITLE),
-				column(rows).gap(Space::S3).into(),
+				column(rows).gap(Space::S3),
 			));
 		}
 		dialog.into()
