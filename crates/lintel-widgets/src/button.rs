@@ -104,6 +104,16 @@ struct Look {
 	outline: Option<Rgba>,
 }
 
+/// A filled button's fill under `text`: lifted as [`control::lift`] does, except that a press moves away from the
+/// text's own side, so dark text on a light fill is not pressed into a darker fill that it no longer reads on.
+fn lift_under(base: Rgba, text: Rgba, interaction: lintel_core::state::Interaction) -> Rgba {
+	if interaction.pressed && interaction.hovered && text.luminance() < base.luminance() {
+		base.mix(88.0, Rgba::rgb(255, 255, 255))
+	} else {
+		control::lift(base, interaction)
+	}
+}
+
 impl<Msg> Button<Msg> {
 	fn look(&self, theme: &Theme, hovered: bool, pressed: bool, disabled: bool) -> Look {
 		let interaction = lintel_core::state::Interaction {
@@ -113,12 +123,20 @@ impl<Msg> Button<Msg> {
 		};
 		let mut look = match self.variant {
 			ButtonVariant::Primary => Look {
-				fill: Some(control::lift(theme.chrome.accent, interaction)),
+				fill: Some(lift_under(
+					theme.chrome.accent,
+					theme.chrome.accent_contrast,
+					interaction,
+				)),
 				text: theme.chrome.accent_contrast,
 				outline: None,
 			},
 			ButtonVariant::Danger => Look {
-				fill: Some(control::lift(theme.chrome.danger, interaction)),
+				fill: Some(lift_under(
+					theme.chrome.danger,
+					theme.chrome.danger_fg,
+					interaction,
+				)),
 				text: theme.chrome.danger_fg,
 				outline: None,
 			},
@@ -145,6 +163,15 @@ impl<Msg> Button<Msg> {
 				outline: None,
 			},
 		};
+		if disabled {
+			// A neutral look rather than a faded one: a faded accent fill with faded white text reads as a
+			// washed-out colour, and a disabled button should read as plainly unavailable.
+			look.text = theme.text.muted;
+			if matches!(self.variant, ButtonVariant::Primary | ButtonVariant::Danger) {
+				look.fill = Some(theme.surface.hover);
+				look.outline = None;
+			}
+		}
 		if self.invalid {
 			look.outline = Some(theme.status.error);
 		}
@@ -168,7 +195,6 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 	}
 
 	fn paint(&self, cx: &mut PaintCx<'_>) {
-		let opened = control::begin(cx);
 		let rect = cx.rect();
 		let interaction = cx.interaction();
 		let look = self.look(
@@ -201,7 +227,6 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 			look.text,
 			TextAlign::Center,
 		);
-		control::end(cx, opened);
 	}
 
 	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
@@ -252,5 +277,63 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 
 	fn focus_radius(&self, theme: &Theme) -> f32 {
 		theme.radius.md
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use lintel_tokens::{Theme, ThemeId, contrast};
+
+	use super::*;
+
+	/// The least contrast a disabled button's label keeps against its own ground. WCAG exempts disabled controls
+	/// from 4.5:1, but a label under 3:1 cannot be read at all.
+	const DISABLED_FLOOR: f64 = 3.0;
+	/// WCAG 2 AA for text.
+	const TEXT: f64 = 4.5;
+
+	fn button(variant: ButtonVariant) -> Button<()> {
+		Button::new(lintel_i18n::t(lintel_i18n::msg::COMMON_OK)).variant(variant)
+	}
+
+	#[test]
+	fn every_button_label_reads_on_its_ground_in_every_theme_and_state() {
+		let mut misses = Vec::new();
+		for id in ThemeId::ALL {
+			let theme = Theme::load(id).expect("theme loads");
+			for variant in [
+				ButtonVariant::Primary,
+				ButtonVariant::Secondary,
+				ButtonVariant::Ghost,
+				ButtonVariant::Danger,
+			] {
+				for (hovered, pressed, disabled) in [
+					(false, false, false),
+					(true, false, false),
+					(true, true, false),
+					(false, false, true),
+				] {
+					let look = button(variant).look(&theme, hovered, pressed, disabled);
+					let ground = theme.flatten(look.fill.unwrap_or(theme.surface.panel));
+					let ratio = contrast(theme.flatten(look.text), ground);
+					let floor = if disabled { DISABLED_FLOOR } else { TEXT };
+					if ratio < floor {
+						misses.push(format!(
+							"{} {variant:?} hovered={hovered} pressed={pressed} disabled={disabled}: {ratio:.2} < {floor}",
+							id.as_str()
+						));
+					}
+				}
+			}
+		}
+		assert!(misses.is_empty(), "{}", misses.join("\n"));
+	}
+
+	#[test]
+	fn a_disabled_button_is_neutral_not_a_faded_accent() {
+		let theme = Theme::load(ThemeId::AfterglowLight).expect("theme loads");
+		let primary = button(ButtonVariant::Primary).look(&theme, false, false, true);
+		assert_eq!(primary.fill, Some(theme.surface.hover));
+		assert_eq!(primary.text, theme.text.muted);
 	}
 }

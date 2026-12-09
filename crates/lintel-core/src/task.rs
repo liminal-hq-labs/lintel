@@ -11,6 +11,7 @@
 //! thread.
 
 use lintel_i18n::UiText;
+use lintel_tokens::ThemeId;
 
 use crate::proxy::Proxy;
 use crate::window_controls::WindowAction;
@@ -24,6 +25,16 @@ pub enum Politeness {
 	/// Spoken at once, interrupting what is being read: the `assertive` setting, for an error the
 	/// user must not miss.
 	Assertive,
+}
+
+/// Which theme [`Command::SetTheme`] asks for.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ThemeRequest {
+	/// Follow the desktop's light or dark setting from now on: the default theme while it is dark or
+	/// unknown, the light one while it is light, switching as the desktop does.
+	System,
+	/// Draw with this theme and stop following the desktop.
+	Fixed(ThemeId),
 }
 
 /// Something an update asks the shell to do.
@@ -46,6 +57,8 @@ pub enum Command {
 	/// last, else the region's first focusable one. Core takes it itself; nothing happens when no
 	/// such region is on screen or it holds nothing focusable.
 	FocusRegion(String),
+	/// Changes the theme the window draws with, now. Core takes it itself: the shell never sees it.
+	SetTheme(ThemeRequest),
 	/// Keeps frames coming until the next one is drawn: for an animation the app's model drives.
 	/// Core takes it itself (see [`AnimCx`](crate::anim::AnimCx)); the shell never sees it.
 	RequestFrame,
@@ -65,6 +78,11 @@ pub struct Task<Msg> {
 }
 
 impl Command {
+	/// A change of theme, taking effect at once.
+	pub fn set_theme(request: ThemeRequest) -> Command {
+		Command::SetTheme(request)
+	}
+
 	/// A move of the focus to the region called `name`.
 	pub fn focus_region(name: impl Into<String>) -> Command {
 		Command::FocusRegion(name.into())

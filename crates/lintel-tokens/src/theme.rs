@@ -377,6 +377,16 @@ impl Theme {
 		self.surface.app
 	}
 
+	/// The colour of an unselected navigation item. The dark themes keep the design system's own
+	/// `text-nav`, which reads 2.2:1 on the light theme's sidebar, so the light theme takes the
+	/// secondary text role instead.
+	pub fn nav_text(&self) -> Rgba {
+		match self.scheme {
+			Scheme::Dark => self.text.nav,
+			Scheme::Light => self.text.secondary,
+		}
+	}
+
 	/// A surface as it looks on screen: painted over the app ground when translucent.
 	pub fn flatten(&self, colour: Rgba) -> Rgba {
 		colour.over(self.ground())

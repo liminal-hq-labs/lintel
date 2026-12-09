@@ -855,6 +855,7 @@ impl<H: WindowHooks> Shell<H> {
 					Command::Announce(_)
 					| Command::AnnounceWith(..)
 					| Command::FocusRegion(_)
+					| Command::SetTheme(_)
 					| Command::RequestFrame => {
 						// Core turns an announcement into a live region in its tree and flags the
 						// tree changed, and keeps a frame request to itself, so neither reaches the

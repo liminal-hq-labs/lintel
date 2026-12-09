@@ -327,6 +327,7 @@ impl Loop {
 			Command::Announce(_)
 			| Command::AnnounceWith(..)
 			| Command::FocusRegion(_)
+			| Command::SetTheme(_)
 			| Command::RequestFrame => {}
 		}
 	}
