@@ -15,6 +15,10 @@ use lintel_test::Harness;
 use lintel_widgets::button::Button;
 use lintel_widgets::text_field::TextField;
 
+fn words(text: &str) -> UiText {
+	UiText::data(text.to_string())
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum Msg {
 	Text(String),
@@ -46,18 +50,16 @@ impl App for Lab {
 
 	fn view(&self) -> Element<Msg> {
 		column([
-			TextField::new(UiText::data("Name"), self.text.clone())
+			TextField::new(words("Name"), self.text.clone())
 				.on_change(Msg::Text)
 				.on_blur(Msg::Blur)
 				.into(),
-			Button::new(UiText::data("Other"))
-				.on_press(Msg::Other)
-				.into(),
+			Button::new(words("Other")).on_press(Msg::Other).into(),
 		])
 	}
 
 	fn title(&self) -> UiText {
-		UiText::data("Lab")
+		words("Lab")
 	}
 
 	fn close_requested(&mut self) -> Option<Msg> {
