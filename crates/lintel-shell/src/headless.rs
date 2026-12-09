@@ -307,7 +307,11 @@ impl Loop {
 				}
 				if close {
 					match surface.key {
-						WindowKey::Main => self.quit = true,
+						WindowKey::Main => {
+							if surface.host.close_allowed() {
+								self.quit = true;
+							}
+						}
 						WindowKey::Child(id) => {
 							self.proxy.close_child(id);
 						}

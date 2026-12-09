@@ -826,7 +826,13 @@ impl<H: WindowHooks> Shell<H> {
 						};
 						action.apply(&mut controls);
 						if controls.close_requested {
-							quit |= self.surfaces[index].key == WindowKey::Main;
+							if self.surfaces[index].key == WindowKey::Main {
+								if self.surfaces[index].host.close_allowed() {
+									quit = true;
+								} else {
+									self.surfaces[index].window.request_redraw();
+								}
+							}
 							if let WindowKey::Child(id) = self.surfaces[index].key {
 								self.proxy.close_child(id);
 							}
@@ -877,7 +883,13 @@ impl<H: WindowHooks> Shell<H> {
 		let blocked = self.modal.blocks(key);
 		match event {
 			WindowEvent::CloseRequested => match key {
-				WindowKey::Main => event_loop.exit(),
+				WindowKey::Main => {
+					if self.surfaces[index].host.close_allowed() {
+						event_loop.exit();
+					} else {
+						self.surfaces[index].window.request_redraw();
+					}
+				}
 				WindowKey::Child(id) => self.close_child(id),
 			},
 			WindowEvent::RedrawRequested => {

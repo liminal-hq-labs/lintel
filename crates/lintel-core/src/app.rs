@@ -45,4 +45,12 @@ pub trait App: 'static {
 	fn width_changed(&mut self, _width: f32) -> bool {
 		false
 	}
+
+	/// The person asked to close the main window (its close button, or the platform's own way).
+	/// Return `None` to let it close. Return a message to keep the window open and run that
+	/// message instead, as an app does to ask "Save changes?" first; the app quits itself with
+	/// [`Command::Quit`](crate::task::Command::Quit) when it is ready. Does nothing by default.
+	fn close_requested(&mut self) -> Option<Self::Msg> {
+		None
+	}
 }
