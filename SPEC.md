@@ -132,7 +132,7 @@ Eight pages (window chrome, form controls, menus, lists and navigation, progress
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Theme | `afterglow`, following the system's light or dark setting to `afterglow-light` | Other themes: `afterglow-dark`, `afterglow-classic` |
+| Theme | `afterglow`, following the system's light or dark setting to `afterglow-light` | Other themes: `afterglow-dark`, `afterglow-classic`. An app changes it at run time with `Command::SetTheme` (UIK-255) |
 | Base font size | 13 px | Inter body, Space Grotesk headings, JetBrains Mono code |
 | Renderer | `auto` | `LINTEL_RENDERER` or `--renderer` |
 | Window controls style | `gnome` on Linux (or the desktop's own layout), `win11` on Windows | |

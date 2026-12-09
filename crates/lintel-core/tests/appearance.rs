@@ -23,7 +23,7 @@ use lintel_core::geometry::Size;
 use lintel_core::layout::column;
 use lintel_core::reference::Label;
 use lintel_core::runtime::Runtime;
-use lintel_core::task::Task;
+use lintel_core::task::{Command, Task, ThemeRequest};
 use lintel_core::testing::FakeMeasure;
 use lintel_core::widget::{Bounds, MeasureCx, PaintCx, Widget};
 use lintel_i18n::{UiText, msg, t};
@@ -199,4 +199,52 @@ fn the_app_hears_of_each_change_with_the_button_layout() {
 	assert_eq!(heard[0].button_layout, Some(layout));
 	assert!(heard[1].reduced_motion);
 	app.advance(Duration::from_millis(16));
+}
+
+/// An app that asks for a theme when it is sent one.
+struct Switcher;
+
+impl App for Switcher {
+	type Msg = ThemeRequest;
+
+	fn update(&mut self, request: ThemeRequest) -> Task<ThemeRequest> {
+		Task::command(Command::set_theme(request))
+	}
+
+	fn view(&self) -> Element<ThemeRequest> {
+		column([Label::new(t(msg::COMMON_OK)).into()])
+	}
+
+	fn title(&self) -> UiText {
+		t(msg::COMMON_OK)
+	}
+}
+
+#[test]
+fn an_app_can_change_the_theme_and_ask_to_follow_the_system() {
+	let theme = Theme::load(ThemeId::Afterglow).expect("the default theme loads");
+	let mut app = Runtime::new(Switcher, theme, FakeMeasure);
+	app.set_viewport(Size::new(400.0, 300.0), 1.0);
+	let dark = app.theme().ground();
+	let light = Theme::load(ThemeId::AfterglowLight)
+		.expect("loads")
+		.ground();
+	assert_ne!(dark, light);
+
+	app.dispatch(ThemeRequest::Fixed(ThemeId::AfterglowLight));
+	assert_eq!(app.theme().ground(), light);
+	app.handle_event(appearance(|a| a.scheme = Some(Scheme::Dark)));
+	assert_eq!(
+		app.theme().ground(),
+		light,
+		"a named theme does not follow the desktop"
+	);
+
+	app.dispatch(ThemeRequest::System);
+	assert_eq!(app.theme().ground(), dark, "the desktop said dark");
+	app.handle_event(appearance(|a| a.scheme = Some(Scheme::Light)));
+	assert_eq!(app.theme().ground(), light, "and now follows it");
+
+	app.dispatch(ThemeRequest::Fixed(ThemeId::Afterglow));
+	assert_eq!(app.theme().ground(), dark);
 }

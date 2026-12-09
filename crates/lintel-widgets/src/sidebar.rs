@@ -301,7 +301,7 @@ impl<Msg: 'static> Widget<Msg> for Sidebar<Msg> {
 			let colour = if chosen {
 				cx.theme().text.bright
 			} else {
-				cx.theme().text.nav
+				cx.theme().nav_text()
 			};
 			let style = cx.text_style("ui-base");
 			cx.push_clip(Rect::new(x0, row.y0, x1, row.y1));

@@ -126,6 +126,22 @@ fn pairs(theme: &Theme) -> Vec<Pair> {
 		);
 	}
 
+	// The sidebar: an unselected item on the rail, under the pointer, and the chosen item's text on its
+	// accent wash, each drawn over the rail (`chrome.bg_settings_nav`).
+	let rail = flat(theme.chrome.bg_settings_nav);
+	let over_rail = |colour: Rgba| colour.over(rail);
+	add(("nav text", theme.nav_text()), ("sidebar rail", rail), TEXT);
+	add(
+		("nav text", theme.nav_text()),
+		("sidebar hover", over_rail(theme.surface.hover)),
+		TEXT,
+	);
+	add(
+		("text.bright", t.bright),
+		("sidebar chosen", over_rail(theme.chrome.accent_soft)),
+		TEXT,
+	);
+
 	// The chrome.
 	let c = &theme.chrome;
 	for surface in [

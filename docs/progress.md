@@ -2,6 +2,17 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-08 — Theme at run time and light-theme contrast
+
+### Done
+
+- `Command::SetTheme(ThemeRequest)` (UIK-255): an app applies Light, Dark or Follow the system without a restart. Test: `crates/lintel-core/tests/appearance.rs`.
+- Light-theme legibility (UIK-256): `Theme::nav_text()` for unselected sidebar items, a neutral disabled button, and contrast tests over the sidebar's states and every button variant and state in all four themes. The sidebar, button and gallery goldens that show them are re-recorded.
+
+### Not verified
+
+- A real desktop's light or dark change while the app runs (the scheme is injected in the test); Windows and macOS.
+
 ## 2026-12-08 — Blur message and held close
 
 ### Done

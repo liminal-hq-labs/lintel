@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use accesskit::{Action, NodeId, TreeUpdate};
 use lintel_i18n::Direction;
 use lintel_scene::DisplayList;
-use lintel_tokens::Theme;
+use lintel_tokens::{Theme, ThemeId};
 
 use std::cell::Cell;
 use std::time::Duration;
@@ -34,7 +34,7 @@ use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
 use crate::proxy::{Inbox, Proxy};
 use crate::state::{Interaction, StateMap, UiState};
-use crate::task::{Action as TaskAction, Command, Politeness, Task};
+use crate::task::{Action as TaskAction, Command, Politeness, Task, ThemeRequest};
 use crate::text_measure::TextMeasure;
 use crate::tree::{Tree, World};
 use crate::widget::{Effects, EventCx, FocusRequest, centre};
@@ -435,7 +435,28 @@ impl<A: App> Runtime<A> {
 			}
 			Command::RequestFrame => self.frame_wanted.set(true),
 			Command::FocusRegion(name) => self.region_request = Some(name),
+			Command::SetTheme(request) => self.take_theme_request(request),
 			other => self.commands.push(other),
+		}
+	}
+
+	/// Takes an app's [`Command::SetTheme`]: a named theme is kept; the system's follows the
+	/// desktop's scheme, which is the default theme until the desktop has said.
+	fn take_theme_request(&mut self, request: ThemeRequest) {
+		let id = match request {
+			ThemeRequest::Fixed(id) => {
+				self.follow_system_theme = false;
+				id
+			}
+			ThemeRequest::System => {
+				self.follow_system_theme = true;
+				self.appearance
+					.scheme
+					.map_or(ThemeId::Afterglow, ThemeId::for_system)
+			}
+		};
+		if let Ok(theme) = Theme::load(id) {
+			self.set_theme(theme);
 		}
 	}
 
