@@ -163,6 +163,7 @@ pub struct TextField<Msg> {
 	read_only: bool,
 	on_change: Option<Rc<dyn Fn(String) -> Msg>>,
 	on_submit: Option<Msg>,
+	on_blur: Option<Msg>,
 }
 
 impl<Msg: Clone + 'static> TextField<Msg> {
@@ -177,6 +178,7 @@ impl<Msg: Clone + 'static> TextField<Msg> {
 			read_only: false,
 			on_change: None,
 			on_submit: None,
+			on_blur: None,
 		}
 	}
 
@@ -214,6 +216,13 @@ impl<Msg: Clone + 'static> TextField<Msg> {
 	/// What the app receives when Enter is pressed.
 	pub fn on_submit(mut self, message: Msg) -> TextField<Msg> {
 		self.on_submit = Some(message);
+		self
+	}
+
+	/// What the field sends when it loses the keyboard focus (Tab away, or a click elsewhere), so an
+	/// app can keep what was typed without waiting for Enter.
+	pub fn on_blur(mut self, message: Msg) -> TextField<Msg> {
+		self.on_blur = Some(message);
 		self
 	}
 }
@@ -655,6 +664,9 @@ impl<Msg: Clone + 'static> Widget<Msg> for TextField<Msg> {
 			}
 			WidgetEvent::FocusLost => {
 				cx.state_mut::<FieldState>().preedit = None;
+				if let Some(message) = &self.on_blur {
+					cx.emit(message.clone());
+				}
 				cx.request_repaint();
 			}
 			WidgetEvent::Key(key) if key.pressed => self.key(cx, key),

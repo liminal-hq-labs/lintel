@@ -132,6 +132,12 @@ pub trait Host {
 		false
 	}
 
+	/// The person asked to close this window. `true` lets it close; `false` keeps it open because
+	/// the app answered with a message of its own (see `App::close_requested`), which has been run.
+	fn close_allowed(&mut self) -> bool {
+		true
+	}
+
 	/// The widget ids Tab visits, in order.
 	fn focus_order(&mut self) -> Vec<u64> {
 		Vec::new()
@@ -256,6 +262,10 @@ impl<A: App> Host for Runtime<A> {
 
 	fn wants_frame(&self) -> bool {
 		Runtime::wants_frame(self)
+	}
+
+	fn close_allowed(&mut self) -> bool {
+		Runtime::close_allowed(self)
 	}
 
 	fn focus_order(&mut self) -> Vec<u64> {

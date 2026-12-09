@@ -2,6 +2,16 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-08 — Blur message and held close
+
+### Done
+
+- `TextField::on_blur` (UIK-253) and `App::close_requested` with `Host::close_allowed` (UIK-254), for Remix Builder's autosave and its "Save changes?" question. Tests: `crates/lintel-test/tests/blur_and_close.rs`.
+
+### Not verified
+
+- A real window's close button on Wayland and X11 beyond the Remix Builder run under Xvfb; Windows and macOS.
+
 ## 2026-12-08 — Menu icons
 
 ### Done

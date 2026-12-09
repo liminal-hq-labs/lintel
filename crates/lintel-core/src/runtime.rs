@@ -403,6 +403,18 @@ impl<A: App> Runtime<A> {
 		self.outcome()
 	}
 
+	/// Asks the app whether the window may close. `true` when it may; otherwise the message the app
+	/// answered with has been run, and the window stays open.
+	pub fn close_allowed(&mut self) -> bool {
+		match self.app.close_requested() {
+			Some(message) => {
+				self.dispatch(message);
+				false
+			}
+			None => true,
+		}
+	}
+
 	/// Runs the messages posted through proxies since the last call.
 	pub fn pump(&mut self) -> Outcome {
 		self.ensure_current();
