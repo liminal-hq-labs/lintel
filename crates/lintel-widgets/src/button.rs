@@ -55,6 +55,7 @@ impl From<ButtonKind> for ButtonVariant {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Button<Msg> {
 	label: UiText,
+	name: Option<UiText>,
 	variant: ButtonVariant,
 	invalid: bool,
 	on_press: Option<Msg>,
@@ -65,10 +66,19 @@ impl<Msg: Clone> Button<Msg> {
 	pub fn new(label: UiText) -> Button<Msg> {
 		Button {
 			label,
+			name: None,
 			variant: ButtonVariant::Secondary,
 			invalid: false,
 			on_press: None,
 		}
+	}
+
+	/// The name assistive technology and the drive interface read, when it says more than the label: a row of buttons that
+	/// all read "Remove" is named "Remove Notepad", "Remove Paint". Start it with the label so a person who speaks the
+	/// visible label finds the button.
+	pub fn accessible_name(mut self, name: UiText) -> Button<Msg> {
+		self.name = Some(name);
+		self
 	}
 
 	/// The button's look.
@@ -263,7 +273,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 
 	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {
 		let mut node = Node::new(Role::Button);
-		node.set_label(self.label.resolve());
+		node.set_label(self.name.as_ref().unwrap_or(&self.label).resolve());
 		node.add_action(Action::Click);
 		if self.invalid {
 			node.set_invalid(accesskit::Invalid::True);
