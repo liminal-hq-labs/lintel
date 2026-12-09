@@ -347,12 +347,16 @@ impl<Msg: Clone + 'static> From<Dialog<Msg>> for Element<Msg> {
 		Element::new(root).child(
 			column([
 				bar.into(),
+				// A flex item never shrinks below its content unless it says it may, so the body says it may:
+				// content that scrolls (a `scroll_view`) can then give way to the buttons under it.
 				column(body)
 					.padding(Padding::all(Space::S5))
 					.gap(Space::S3)
-					.grow(1.0),
+					.grow(1.0)
+					.min_height(Dim::Px(0.0)),
 			])
 			.grow(1.0)
+			.min_height(Dim::Px(0.0))
 			.height(Dim::Percent(100.0)),
 		)
 	}

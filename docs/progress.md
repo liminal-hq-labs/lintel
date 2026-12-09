@@ -2,6 +2,12 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-08 — Dialog buttons stay in view
+
+### Done
+
+- A dialog's body and outer column may shrink (UIK-257), so a scrolling form leaves the buttons on screen. Test: `crates/lintel-test/tests/dialogs.rs`.
+
 ## 2026-12-08 — Theme at run time and light-theme contrast
 
 ### Done
