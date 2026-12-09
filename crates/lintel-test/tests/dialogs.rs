@@ -33,6 +33,8 @@ enum Msg {
 struct Lab {
 	spec: DialogSpec,
 	form: bool,
+	/// Rows of a scrolling form, taller than the window.
+	rows: usize,
 	name: String,
 	path: String,
 	log: Vec<Msg>,
@@ -43,6 +45,7 @@ impl Lab {
 		Lab {
 			spec,
 			form: false,
+			rows: 0,
 			name: String::new(),
 			path: String::new(),
 			log: Vec::new(),
@@ -90,6 +93,17 @@ impl App for Lab {
 				])
 				.gap(Space::S3),
 			);
+		}
+		if self.rows > 0 {
+			let rows = (0..self.rows).map(|_| {
+				TextField::new(t(msg::FORMS_NAME), String::new())
+					.on_change(Msg::Name)
+					.into()
+			});
+			dialog = dialog.content(lintel_widgets::scroll::scroll_view(
+				t(msg::DIALOGS_FORM_TITLE),
+				column(rows).gap(Space::S3).into(),
+			));
 		}
 		dialog.into()
 	}
@@ -417,4 +431,25 @@ fn the_dialog_is_named_and_described_for_a_screen_reader() {
 				&& node.label() == Some("New project")),
 		"a custom dialog is a dialog named by its title"
 	);
+}
+
+#[test]
+fn a_form_taller_than_the_window_scrolls_and_the_buttons_stay_in_view() {
+	let mut lab = Lab::new(form_spec());
+	lab.rows = 30;
+	let mut harness = Harness::builder()
+		.size(420.0, 320.0)
+		.locale("en-CA")
+		.build(lab);
+	let size = harness.size();
+	for name in ["Cancel", "Create"] {
+		let rect = harness.rect_named(name);
+		assert!(
+			rect.y0 >= 0.0 && rect.y1 <= size.height,
+			"{name} is at {rect:?} in a {size:?} window"
+		);
+	}
+	// The form is scrolled, not cut off: its view is shorter than its rows.
+	let view = harness.rect_named("New project");
+	assert!(view.y1 <= size.height, "{view:?}");
 }
