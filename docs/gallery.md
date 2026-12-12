@@ -16,7 +16,7 @@ The sidebar lists eleven pages. Each shows its widgets in their states: at rest,
 | Toasts | A button for each tone; toasts float over the window, go by themselves (errors stay) and are announced |
 | Dialogs and file picker | Buttons that open the four message dialogs as modal windows, a dialog drawn inside the page, the last answer, and the folder picker with its Browse button |
 | Canvas and toolbars | The image viewer (WP-UIK-20): a test target drawn in code, three selection rectangles (one turned, one locked), the dim switch, zoom buttons and a readout of the pointer and the active rectangle; the toolbar and the tile grid are empty until WP-UIK-22 and 28 fill them |
-| Number and slider inputs | Empty until WP-UIK-23 and 25 fill it: the number field and the slider |
+| Number and slider inputs | The number field section (a resolution in dpi, a width in millimetres with a hint, a height with an error, a disabled depth); the slider is empty until WP-UIK-25 fills it |
 | Sections, splits and scrolling | Empty until WP-UIK-24 and 26 fill it: collapsible sections, split panes and two-axis scrolling |
 
 The Canvas, Inputs and Layout pages are the ninth to eleventh rows. Each has one section file per planned widget (`view/canvas/{toolbar,image_view,tile_grid}.rs`, `view/inputs/{number_field,slider}.rs`, `view/layout/{section_split,scroll}.rs`) that is a heading and nothing else until its package fills it in; each section holds its own `State` and `Event`, and `Gallery` forwards the matching `Msg` variant to it (UIK-270).

@@ -2,6 +2,23 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — WP-UIK-23: text field hints and errors, and the number field
+
+### Done
+
+- `TextField::{hint, error, suffix, on_commit, draft, spin}` and `SpinValue` (UIK-310 to UIK-313): notes under the box, a unit inside it, a draft kept in the widget, commit on Enter and blur, and the `SpinButton` node. A field without them paints and measures as before: every existing text field golden is byte-identical.
+- `lintel_widgets::number_field::NumberField` (UIK-314 to UIK-317): keys, Shift and Page big steps, Home and End to the range, the focused-only wheel, two 16 px steppers named from `number_field.*`, parse, clamp, snap, round, commit, `SetValue` from assistive technology.
+- The Inputs page's number field section (UIK-319); `make number-field-budget` in `make validate` (UIK-318).
+- `crates/lintel-test/tests/number_field.rs` (32 tests: keys and steps, parse cases, commit on blur, drafts, steppers, the spin node, right to left, goldens `widgets/number_field-*`, `text_field-hint-*`, `text_field-error-*`, the budget) and 6 unit tests in `number_field.rs`. The gallery's Inputs goldens were re-recorded.
+
+### Next
+
+- WP-UIK-25 builds the slider with a field beside it on this widget. A core `Increment` and `Decrement` action would let assistive technology press the steppers (UIK-315).
+
+### Not verified
+
+- No real screen reader or Windows run; the dump is the harness's. The wheel and a stepper press were driven by the harness, not a mouse.
+
 ## 2026-12-12 — WP-UIK-21: live images
 
 ### Done

@@ -334,7 +334,7 @@ impl Gallery {
 			toolbar: toolbar::State,
 			image_view: image_view::State::default(),
 			tile_grid: tile_grid::State,
-			number_field: number_field::State,
+			number_field: number_field::State::default(),
 			slider: slider::State,
 			section_split: section_split::State,
 			scroll: scroll::State,

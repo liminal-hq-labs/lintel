@@ -1,0 +1,4 @@
+Window name="Number field" bounds=(0,0 244x84)
+  SpinButton name="Resolution" value="300 dpi" now=300 min=50 max=1200 focused actions=[Focus,SetValue] bounds=(8,8 220x60)
+    Button name="[Îñçŕéàšé Resolution ···]" bounds=(211,9 16x18)
+    Button name="[Ďéçŕéàšé Resolution ···]" bounds=(211,27 16x18)

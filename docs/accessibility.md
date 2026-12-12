@@ -30,6 +30,10 @@ A `Picture` with a label is an `Image` node named by the label; one without is d
 
 An `ImageView` is a focusable `Group` named by the app, and one Tab stop. Its picture is an `Image` node when the app gives `picture_label` (no node otherwise). Its marquees are a `ListBox` named "Selections" (or the app's `marquee_label`) beside which sit one `ListBoxOption` for each marquee, in the order given: the marquee's name and description, its place in the set and the set's size, `selected` for the selection, `toggled` for a tick, and `Focus` and `Click` actions. The group's active descendant is the active marquee. Core nests only a widget's own parts one level, so the options are siblings of the list box, and assistive `Click` and `Focus` on an option are not routed yet (UIK-302). Announcing a keyboard move is the app's. Arrow keys move content in content space in every locale; Tab and Shift+Tab walk the marquees and then leave.
 
+## Number fields
+
+A `TextField` with `spin` (and so every `NumberField`) is a `SpinButton` named by its label, with a numeric value, minimum, maximum and step, and the unit after the number in its value text ("300 dpi"). Its `hint` or `error` is its description, and an error marks it invalid. `SetValue` commits through the same path as Enter, so a screen reader sets a number that is clamped, snapped and rounded like a typed one. The two steppers are `Button` parts named "Increase {label}" and "Decrease {label}" with their bounds; core has no action for them, so assistive technology changes the number with `SetValue` (UIK-315).
+
 ## Bridges
 
 AT-SPI on Linux and UI Automation on Windows, both through accesskit_winit.

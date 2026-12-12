@@ -1,0 +1,2 @@
+Window name="Number field" bounds=(0,0 244x84)
+  TextInput name="Name" value="Ada" focused actions=[Focus,SetValue] bounds=(8,8 220x60)
