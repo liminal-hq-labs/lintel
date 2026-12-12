@@ -9,7 +9,9 @@
 //! theme. Goldens are in `tests/golden/widgets/image_view-*`.
 
 use lintel_core::app::App;
+use lintel_core::cursor::CursorShape;
 use lintel_core::element::Element;
+use lintel_core::event::{Event, Modifiers, PointerButton};
 use lintel_core::geometry::{Point, Rect, Size};
 use lintel_core::layout::{Dim, Padding, Space, column};
 use lintel_core::task::Task;
@@ -17,8 +19,12 @@ use lintel_i18n::UiText;
 use lintel_scene::image::Image;
 use lintel_test::Harness;
 use lintel_tokens::ThemeId;
-use lintel_widgets::image_view::{ImageView, RegionOverlay, View, Zoom};
-use lintel_widgets::marquee::{Marquee, MarqueeId, MarqueeRect, MarqueeRules, Quarter};
+use lintel_widgets::image_view::{
+	ImageView, MarqueeEvent, RegionOverlay, View, ViewGeometry, Zoom,
+};
+use lintel_widgets::marquee::{
+	self, Handle, Marquee, MarqueeId, MarqueeRect, MarqueeRules, Quarter,
+};
 
 /// The viewer's size in logical pixels.
 const VIEWER: (f64, f64) = (360.0, 240.0);
@@ -106,8 +112,18 @@ fn three() -> Vec<Marquee> {
 	vec![left, turned, locked]
 }
 
+/// What the viewer tells the app.
+#[derive(Clone, Debug, PartialEq)]
+enum Msg {
+	View(View),
+	Marquee(MarqueeEvent),
+	Pointer(Option<Point>),
+	Context(Option<MarqueeId>, Point, Point),
+}
+
 #[derive(Clone)]
 struct Lab {
+	log: Vec<Msg>,
 	picture: bool,
 	view: View,
 	ready: Option<u32>,
@@ -123,6 +139,7 @@ struct Lab {
 impl Lab {
 	fn new() -> Lab {
 		Lab {
+			log: Vec::new(),
 			picture: true,
 			view: View::FIT,
 			ready: None,
@@ -136,7 +153,7 @@ impl Lab {
 		}
 	}
 
-	fn viewer(&self) -> ImageView<()> {
+	fn viewer(&self) -> ImageView<Msg> {
 		let mut viewer = ImageView::new(Size::new(CONTENT.0, CONTENT.1))
 			.pixels_per_unit(2.0)
 			.view(self.view)
@@ -148,7 +165,11 @@ impl Lab {
 			.rules(self.rules)
 			.dim_outside(self.dim)
 			.overlays(self.overlays.clone())
-			.empty_text(text("No preview yet"));
+			.empty_text(text("No preview yet"))
+			.on_view(Msg::View)
+			.on_marquee(Msg::Marquee)
+			.on_context(Msg::Context)
+			.on_pointer(Msg::Pointer);
 		if self.picture {
 			viewer = viewer.picture(chart(), Rect::new(0.0, 0.0, CONTENT.0, CONTENT.1));
 		}
@@ -156,14 +177,58 @@ impl Lab {
 	}
 }
 
-impl App for Lab {
-	type Msg = ();
+impl Lab {
+	/// What an app does with each message: keeps what the viewer commits.
+	fn apply(&mut self, message: &Msg) {
+		match message {
+			Msg::View(view) => self.view = *view,
+			Msg::Marquee(event) => match event {
+				MarqueeEvent::Changed(changes) => {
+					for (id, rect) in changes {
+						if let Some(marquee) = self.marquees.iter_mut().find(|m| m.id == *id) {
+							marquee.rect = *rect;
+						}
+					}
+				}
+				MarqueeEvent::Create(rect) => {
+					let id = self.marquees.iter().map(|m| m.id.0).max().unwrap_or(0) + 1;
+					self.marquees.push(marquee(id, (0.0, 0.0), (1.0, 1.0), 0.0));
+					self.marquees.last_mut().expect("just pushed").rect = *rect;
+					self.active = Some(MarqueeId(id));
+					self.selected = vec![MarqueeId(id)];
+				}
+				MarqueeEvent::Activate(id) => {
+					self.active = *id;
+					self.selected = id.iter().copied().collect();
+				}
+				MarqueeEvent::Select(ids) => self.selected = ids.clone(),
+				MarqueeEvent::Remove(ids) => {
+					self.marquees.retain(|m| !ids.contains(&m.id));
+					self.active = self.active.filter(|id| !ids.contains(id));
+					self.selected.retain(|id| !ids.contains(id));
+				}
+				MarqueeEvent::Toggle(id) => {
+					if let Some(marquee) = self.marquees.iter_mut().find(|m| m.id == *id) {
+						marquee.checked = marquee.checked.map(|checked| !checked);
+					}
+				}
+				MarqueeEvent::Changing(_) | MarqueeEvent::Cancelled | MarqueeEvent::Open(_) => {}
+			},
+			Msg::Pointer(_) | Msg::Context(..) => {}
+		}
+	}
+}
 
-	fn update(&mut self, _message: ()) -> Task<()> {
+impl App for Lab {
+	type Msg = Msg;
+
+	fn update(&mut self, message: Msg) -> Task<Msg> {
+		self.apply(&message);
+		self.log.push(message);
 		Task::none()
 	}
 
-	fn view(&self) -> Element<()> {
+	fn view(&self) -> Element<Msg> {
 		column([Element::from(self.viewer())
 			.width(Dim::Px(VIEWER.0 as f32))
 			.height(Dim::Px(VIEWER.1 as f32))])
@@ -368,13 +433,13 @@ fn marquees_are_left_out_while_they_are_hidden() {
 struct Hidden(Lab);
 
 impl App for Hidden {
-	type Msg = ();
+	type Msg = Msg;
 
-	fn update(&mut self, _message: ()) -> Task<()> {
+	fn update(&mut self, _message: Msg) -> Task<Msg> {
 		Task::none()
 	}
 
-	fn view(&self) -> Element<()> {
+	fn view(&self) -> Element<Msg> {
 		column([Element::from(self.0.viewer().show_marquees(false))
 			.width(Dim::Px(VIEWER.0 as f32))
 			.height(Dim::Px(VIEWER.1 as f32))])
@@ -384,4 +449,409 @@ impl App for Hidden {
 	fn title(&self) -> UiText {
 		text("Image viewer")
 	}
+}
+
+// --- Input ---------------------------------------------------------------------------------
+
+/// The viewer's top left corner in the window.
+const ORIGIN: (f64, f64) = (16.0, 16.0);
+
+fn geometry() -> ViewGeometry {
+	ViewGeometry::new(
+		Size::new(VIEWER.0, VIEWER.1),
+		Size::new(CONTENT.0, CONTENT.1),
+	)
+	.pixels_per_unit(2.0)
+}
+
+/// Where the app's view puts the content point `(x, y)` in the window.
+fn win(lab: &Lab, x: f64, y: f64) -> Point {
+	let at = lab.view.resolve(&geometry()).to_screen(Point::new(x, y));
+	Point::new(at.x + ORIGIN.0, at.y + ORIGIN.1)
+}
+
+fn scale(lab: &Lab) -> f64 {
+	lab.view.resolve(&geometry()).scale()
+}
+
+fn events(ui: &Harness<Lab>) -> Vec<MarqueeEvent> {
+	ui.app()
+		.log
+		.iter()
+		.filter_map(|message| match message {
+			Msg::Marquee(event) => Some(event.clone()),
+			_ => None,
+		})
+		.collect()
+}
+
+fn count(events: &[MarqueeEvent], is: impl Fn(&MarqueeEvent) -> bool) -> usize {
+	events.iter().filter(|event| is(event)).count()
+}
+
+fn near(a: f64, b: f64) -> bool {
+	(a - b).abs() < 0.05
+}
+
+/// One marquee at (50, 60), 60 by 50 units.
+fn one() -> Lab {
+	let mut lab = Lab::new();
+	lab.marquees = vec![marquee(1, (50.0, 60.0), (60.0, 50.0), 0.0)];
+	lab
+}
+
+fn modifiers(ui: &mut Harness<Lab>, held: Modifiers) {
+	ui.event(Event::ModifiersChanged(held));
+}
+
+#[test]
+fn dragging_a_body_moves_it_with_changing_during_and_one_changed_after() {
+	let mut ui = harness(one());
+	let from = win(ui.app(), 50.0, 60.0);
+	let to = Point::new(from.x + 40.0, from.y + 15.0);
+	ui.drag(from, to, 8);
+	let events = events(&ui);
+	assert_eq!(events[0], MarqueeEvent::Activate(Some(MarqueeId(1))));
+	assert!(count(&events, |e| matches!(e, MarqueeEvent::Changing(_))) >= 3);
+	assert_eq!(count(&events, |e| matches!(e, MarqueeEvent::Changed(_))), 1);
+	let k = scale(ui.app());
+	let moved = ui.app().marquees[0].rect;
+	assert!(near(moved.centre.x, 50.0 + 40.0 / k), "{moved:?}");
+	assert!(near(moved.centre.y, 60.0 + 15.0 / k), "{moved:?}");
+	assert!(near(moved.size.width, 60.0) && near(moved.angle, 0.0));
+}
+
+#[test]
+fn a_click_without_movement_changes_nothing_but_the_active_marquee() {
+	let mut ui = harness(one());
+	let at = win(ui.app(), 50.0, 60.0);
+	ui.click(at.x, at.y);
+	assert_eq!(
+		events(&ui),
+		vec![MarqueeEvent::Activate(Some(MarqueeId(1)))]
+	);
+}
+
+#[test]
+fn dragging_a_handle_resizes() {
+	let mut lab = one();
+	lab.active = Some(MarqueeId(1));
+	let mut ui = harness(lab);
+	let corner = win(ui.app(), 80.0, 85.0);
+	ui.drag(corner, Point::new(corner.x + 30.0, corner.y + 30.0), 6);
+	let k = scale(ui.app());
+	let size = ui.app().marquees[0].rect.size;
+	assert!(near(size.width, 60.0 + 30.0 / k), "{size:?}");
+	assert!(near(size.height, 50.0 + 30.0 / k), "{size:?}");
+}
+
+#[test]
+fn a_turned_rectangles_handle_resizes_along_its_own_side() {
+	let mut lab = one();
+	lab.marquees[0].rect.angle = 30.0;
+	lab.active = Some(MarqueeId(1));
+	let mut ui = harness(lab);
+	let k = scale(ui.app());
+	let rect = ui.app().marquees[0].rect;
+	let east = marquee::handle_position(&rect, Handle::E, 12.0 / k);
+	let from = win(ui.app(), east.x, east.y);
+	let (c, s) = (30.0_f64.to_radians().cos(), 30.0_f64.to_radians().sin());
+	ui.drag(from, Point::new(from.x + 20.0 * c, from.y + 20.0 * s), 6);
+	let size = ui.app().marquees[0].rect.size;
+	assert!(near(size.width, 60.0 + 20.0 / k), "{size:?}");
+	assert!(near(size.height, 50.0), "{size:?}");
+}
+
+#[test]
+fn the_rotate_handle_turns_and_shift_catches_a_quarter() {
+	let mut lab = one();
+	lab.active = Some(MarqueeId(1));
+	lab.rules.rotatable = true;
+	let mut ui = harness(lab);
+	let k = scale(ui.app());
+	let rect = ui.app().marquees[0].rect;
+	let knob = marquee::handle_position(&rect, Handle::Rotate, 12.0 / k);
+	let from = win(ui.app(), knob.x, knob.y);
+	let centre = win(ui.app(), 50.0, 60.0);
+	let radius = centre.y - from.y;
+	modifiers(&mut ui, Modifiers::SHIFT);
+	ui.drag(from, Point::new(centre.x + radius, centre.y + 3.0), 6);
+	modifiers(&mut ui, Modifiers::NONE);
+	let turned = ui.app().marquees[0].rect;
+	assert!(near(turned.angle, 90.0), "{turned:?}");
+	assert!(near(turned.centre.x, 50.0) && near(turned.size.width, 60.0));
+}
+
+#[test]
+fn drawing_on_empty_content_creates_a_rectangle() {
+	let mut ui = harness(Lab::new());
+	let from = win(ui.app(), 20.0, 20.0);
+	ui.drag(from, Point::new(from.x + 60.0, from.y + 45.0), 6);
+	let events = events(&ui);
+	let k = scale(ui.app());
+	let created: Vec<_> = events
+		.iter()
+		.filter_map(|e| match e {
+			MarqueeEvent::Create(rect) => Some(*rect),
+			_ => None,
+		})
+		.collect();
+	assert_eq!(created.len(), 1, "{events:?}");
+	assert!(near(created[0].size.width, 60.0 / k) && near(created[0].size.height, 45.0 / k));
+	assert_eq!(ui.app().marquees.len(), 1, "the app added it");
+}
+
+#[test]
+fn ctrl_click_changes_the_selection() {
+	let mut lab = one();
+	lab.marquees
+		.push(marquee(2, (140.0, 100.0), (40.0, 30.0), 0.0));
+	lab.active = Some(MarqueeId(1));
+	let mut ui = harness(lab);
+	let at = win(ui.app(), 140.0, 100.0);
+	ui.click_with(at.x, at.y, Modifiers::CTRL);
+	assert_eq!(
+		events(&ui),
+		vec![MarqueeEvent::Select(vec![MarqueeId(1), MarqueeId(2)])]
+	);
+	ui.advance(600);
+	let again = win(ui.app(), 140.0, 100.0);
+	ui.click_with(again.x, again.y, Modifiers::CTRL);
+	assert_eq!(
+		events(&ui).last(),
+		Some(&MarqueeEvent::Select(vec![MarqueeId(1)]))
+	);
+}
+
+#[test]
+fn a_double_click_opens_the_marquee_or_the_empty_content() {
+	let mut ui = harness(one());
+	let body = win(ui.app(), 50.0, 60.0);
+	ui.double_click(body.x, body.y);
+	assert!(events(&ui).contains(&MarqueeEvent::Open(Some(MarqueeId(1)))));
+	let empty = win(ui.app(), 170.0, 30.0);
+	ui.double_click(empty.x, empty.y);
+	assert_eq!(events(&ui).last(), Some(&MarqueeEvent::Open(None)));
+}
+
+#[test]
+fn a_press_on_the_ticks_box_toggles_it() {
+	let mut lab = one();
+	lab.marquees[0].checked = Some(false);
+	let mut ui = harness(lab);
+	let k = scale(ui.app());
+	let rect = ui.app().marquees[0].rect;
+	let tick = marquee::tick_position(&rect, 12.0 / k);
+	let at = win(ui.app(), tick.x, tick.y);
+	ui.click(at.x, at.y);
+	assert_eq!(events(&ui), vec![MarqueeEvent::Toggle(MarqueeId(1))]);
+	assert_eq!(ui.app().marquees[0].checked, Some(true));
+}
+
+#[test]
+fn the_cursor_follows_what_is_under_the_pointer() {
+	let mut lab = one();
+	lab.marquees
+		.push(marquee(2, (140.0, 100.0), (40.0, 30.0), 0.0));
+	lab.marquees[1].locked = true;
+	lab.active = Some(MarqueeId(1));
+	lab.rules.rotatable = true;
+	let mut ui = harness(lab);
+	let k = scale(ui.app());
+	let rect = ui.app().marquees[0].rect;
+	let at = |ui: &Harness<Lab>, p: Point| win(ui.app(), p.x, p.y);
+	let slop = 12.0 / k;
+	for (handle, shape) in [
+		(Handle::SE, CursorShape::ResizeNwse),
+		(Handle::NE, CursorShape::ResizeNesw),
+		(Handle::N, CursorShape::ResizeNs),
+		(Handle::E, CursorShape::ResizeEw),
+		(Handle::Rotate, CursorShape::Grab),
+	] {
+		let p = at(&ui, marquee::handle_position(&rect, handle, slop));
+		ui.hover(p.x, p.y);
+		assert_eq!(ui.cursor(), shape, "{handle:?}");
+	}
+	let body = win(ui.app(), 50.0, 60.0);
+	ui.hover(body.x, body.y);
+	assert_eq!(ui.cursor(), CursorShape::Move);
+	let locked = win(ui.app(), 140.0, 100.0);
+	ui.hover(locked.x, locked.y);
+	assert_eq!(
+		ui.cursor(),
+		CursorShape::Default,
+		"a locked body cannot move"
+	);
+	let empty = win(ui.app(), 170.0, 20.0);
+	ui.hover(empty.x, empty.y);
+	assert_eq!(ui.cursor(), CursorShape::Crosshair);
+}
+
+#[test]
+fn a_turned_rectangles_handles_point_where_they_are_on_screen() {
+	let mut lab = one();
+	lab.marquees[0].rect.angle = 90.0;
+	lab.active = Some(MarqueeId(1));
+	let mut ui = harness(lab);
+	let k = scale(ui.app());
+	let rect = ui.app().marquees[0].rect;
+	// Turned a quarter, the unturned top handle is on the right, so its arrow is horizontal.
+	let top = marquee::handle_position(&rect, Handle::N, 12.0 / k);
+	let at = win(ui.app(), top.x, top.y);
+	ui.hover(at.x, at.y);
+	assert_eq!(ui.cursor(), CursorShape::ResizeEw);
+}
+
+#[test]
+fn the_cursor_while_dragging_stays_the_drags() {
+	let mut ui = harness(one());
+	let body = win(ui.app(), 50.0, 60.0);
+	ui.press_pointer(body.x, body.y);
+	ui.hover(body.x + 50.0, body.y + 40.0);
+	assert_eq!(ui.cursor(), CursorShape::Move);
+	ui.release_pointer(body.x + 50.0, body.y + 40.0);
+	let empty = win(ui.app(), 170.0, 20.0);
+	ui.press_pointer(empty.x, empty.y);
+	ui.hover(empty.x + 20.0, empty.y + 20.0);
+	assert_eq!(ui.cursor(), CursorShape::Crosshair);
+}
+
+#[test]
+fn a_middle_drag_pans_and_shows_the_grabbing_hand() {
+	let mut lab = Lab::new();
+	lab.view = View {
+		zoom: Zoom::Scale(2.0),
+		centre: None,
+	};
+	let mut ui = harness(lab);
+	let from = Point::new(200.0, 140.0);
+	ui.hover(from.x, from.y);
+	ui.event(Event::PointerPressed {
+		pos: from,
+		button: PointerButton::Middle,
+	});
+	ui.hover(from.x - 40.0, from.y + 20.0);
+	assert_eq!(ui.cursor(), CursorShape::Grabbing);
+	ui.event(Event::PointerReleased {
+		pos: Point::new(from.x - 40.0, from.y + 20.0),
+		button: PointerButton::Middle,
+	});
+	let view = ui.app().view;
+	let centre = view.centre.expect("a pan sets the centre");
+	// Scale 2.0 at two pixels a unit is four logical pixels a unit.
+	assert!(near(centre.x, 100.0 + 40.0 / 4.0), "{view:?}");
+	assert!(near(centre.y, 75.0 - 20.0 / 4.0), "{view:?}");
+	assert!(events(&ui).is_empty(), "a pan is not a marquee event");
+}
+
+#[test]
+fn ctrl_wheel_zooms_about_the_pointer() {
+	let mut lab = Lab::new();
+	lab.view = View {
+		zoom: Zoom::Scale(2.0),
+		centre: Some(Point::new(100.0, 75.0)),
+	};
+	let mut ui = harness(lab);
+	let before = ui.app().view.resolve(&geometry());
+	let at = win(ui.app(), 120.0, 60.0);
+	modifiers(&mut ui, Modifiers::CTRL);
+	ui.hover(at.x, at.y);
+	ui.wheel(at.x, at.y, 0.0, -40.0);
+	let view = ui.app().view;
+	assert!(matches!(view.zoom, Zoom::Scale(_)), "{view:?}");
+	let after = view.resolve(&geometry());
+	assert!(near(after.scale() / before.scale(), 1.25), "{view:?}");
+	let anchor = Point::new(120.0, 60.0);
+	let (b, a) = (before.to_screen(anchor), after.to_screen(anchor));
+	assert!(near(a.x, b.x) && near(a.y, b.y), "{a:?} {b:?}");
+}
+
+#[test]
+fn the_wheel_pans_and_shift_wheel_pans_sideways() {
+	let mut lab = Lab::new();
+	lab.view = View {
+		zoom: Zoom::Scale(2.0),
+		centre: None,
+	};
+	let mut ui = harness(lab);
+	ui.wheel(200.0, 140.0, 0.0, 40.0);
+	let centre = ui.app().view.centre.expect("a centre");
+	assert!(
+		near(centre.y, 75.0 + 10.0) && near(centre.x, 100.0),
+		"{centre:?}"
+	);
+	modifiers(&mut ui, Modifiers::SHIFT);
+	ui.wheel(200.0, 140.0, 0.0, 40.0);
+	let centre = ui.app().view.centre.expect("a centre");
+	assert!(near(centre.x, 110.0), "{centre:?}");
+}
+
+#[test]
+fn the_wheel_at_fit_sends_no_view() {
+	let mut ui = harness(Lab::new());
+	ui.wheel(200.0, 140.0, 0.0, 40.0);
+	assert!(ui.app().log.is_empty());
+}
+
+#[test]
+fn a_secondary_click_reports_the_marquee_and_the_points() {
+	let mut ui = harness(one());
+	let body = win(ui.app(), 50.0, 60.0);
+	ui.press_button(body.x, body.y, PointerButton::Secondary);
+	let empty = win(ui.app(), 170.0, 30.0);
+	ui.press_button(empty.x, empty.y, PointerButton::Secondary);
+	let contexts: Vec<_> = ui
+		.app()
+		.log
+		.iter()
+		.filter_map(|m| match m {
+			Msg::Context(id, window, content) => Some((*id, *window, *content)),
+			_ => None,
+		})
+		.collect();
+	assert_eq!(contexts.len(), 2, "{contexts:?}");
+	assert_eq!(contexts[0].0, Some(MarqueeId(1)));
+	assert!(near(contexts[0].2.x, 50.0) && near(contexts[0].2.y, 60.0));
+	assert_eq!(contexts[1].0, None);
+	assert!(near(contexts[1].1.x, empty.x));
+}
+
+#[test]
+fn the_pointer_is_reported_in_content_units_once_per_change() {
+	let mut ui = harness(Lab::new());
+	let at = win(ui.app(), 100.0, 75.0);
+	ui.hover(at.x, at.y);
+	ui.hover(at.x, at.y);
+	ui.leave();
+	let points: Vec<_> = ui
+		.app()
+		.log
+		.iter()
+		.filter_map(|m| match m {
+			Msg::Pointer(p) => Some(*p),
+			_ => None,
+		})
+		.collect();
+	assert_eq!(points.len(), 2, "{points:?}");
+	let first = points[0].expect("over the content");
+	assert!(near(first.x, 100.0) && near(first.y, 75.0), "{first:?}");
+	assert_eq!(points[1], None);
+}
+
+#[test]
+fn dragging_the_scroll_indicator_pans() {
+	let mut lab = Lab::new();
+	lab.view = View {
+		zoom: Zoom::Scale(2.0),
+		centre: None,
+	};
+	let mut ui = harness(lab);
+	// The horizontal indicator runs along the bottom edge: press near its far end.
+	let (x, y) = (ORIGIN.0 + VIEWER.0 - 20.0, ORIGIN.1 + VIEWER.1 - 6.0);
+	ui.press_pointer(x, y);
+	ui.release_pointer(x, y);
+	let centre = ui.app().view.centre.expect("a centre");
+	// At four logical pixels a unit the viewport shows 90 units, so the middle stops at 155.
+	assert!(centre.x > 140.0, "{centre:?}");
+	assert!(events(&ui).is_empty());
 }
