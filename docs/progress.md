@@ -2,6 +2,22 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — WP-UIK-20: the image viewer and marquee layer
+
+### Done
+
+- `lintel_widgets::image_view::ImageView` (UIK-296 to UIK-304): the contract of `docs/platen-gaps.md` section 3 in `image_view.rs` and four modules beside it (`transform`, `paint`, `input`, `keys`, `access`): zoom and pan maths, painting (surround, glass, picture with ready rows and scan line, overlays as independent layers, the dim, marquees with handles and chips, scroll indicators), the pointer (draw, move, resize, rotate, select, tick, double-click, context, middle and Space pan, wheel, thumbs), cursors, the keyboard table, and the accessibility tree.
+- The Canvas page's image viewer section (a test target drawn in code, three marquees, dim switch, zoom buttons, readouts); `make image-view-budget` in `make validate`.
+- Tests: 13 unit tests of the transform, 45 viewer tests in `crates/lintel-test/tests/image_view.rs` (painting, pointer, keyboard, accessibility, a driver dragging a handle), 3 budget scenarios (`image_view_budget.rs`), one gallery page test. Goldens `widgets/image_view-*` (new) and `gallery/canvas*` (re-recorded, the only existing goldens changed).
+
+### Next
+
+- WP-UIK-21 (live images) removes the image cache's 256-entry clear that shows in the live case's slowest frame; WP-UIK-22 and later fill their own sections.
+
+### Not verified
+
+- No real pointer, wheel or touchpad: the feel of the 3 px drag threshold, the 12 px handle hit radius, the wheel's zoom rate and Space panning is untested. No screen reader read the tree, and the options' `Click` and `Focus` actions are not routed (UIK-302). The GPU backend drew nothing of this. A turned overlay draws upright (UIK-297).
+
 ## 2026-12-12 — WP-UIK-19: the marquee model and the scaffold
 
 ### Done
