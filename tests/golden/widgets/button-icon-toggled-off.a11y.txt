@@ -1,0 +1,2 @@
+Window name="Button" focused bounds=(0,0 160x44)
+  Button name="Add selection" toggled=False actions=[Click,Focus] bounds=(8,8 28x28)

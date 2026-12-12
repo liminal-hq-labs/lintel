@@ -451,6 +451,7 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) modifiers: Modifiers,
 	pub(crate) state: &'a mut StateMap,
 	pub(crate) children: &'a [WidgetId],
+	pub(crate) stops: &'a [WidgetId],
 	pub(crate) scroll: Option<ScrollInfo>,
 	pub(crate) text: &'a dyn TextMeasure,
 	pub(crate) focused: Option<WidgetId>,
@@ -568,6 +569,12 @@ impl<Msg> EventCx<'_, Msg> {
 	/// them with the arrow keys.
 	pub fn children(&self) -> &[WidgetId] {
 		self.children
+	}
+
+	/// The enabled focusable widgets inside this one, in tree order, for a widget that is
+	/// [`roving_focus`](Widget::roving_focus); empty for any other.
+	pub fn stops(&self) -> &[WidgetId] {
+		self.stops
 	}
 
 	/// This widget's remembered state of type `T`, created with its default the first time.
@@ -773,6 +780,13 @@ pub trait Widget<Msg>: 'static {
 
 	/// Whether the widget takes text from an input method while focused.
 	fn wants_ime(&self) -> bool {
+		false
+	}
+
+	/// Whether the widget's focusable descendants share one Tab stop (a toolbar): Tab visits the one
+	/// that last had the focus, or the first, and the next Tab leaves the group. The widget moves the
+	/// focus among them itself with the keys it likes, from [`EventCx::stops`].
+	fn roving_focus(&self) -> bool {
 		false
 	}
 

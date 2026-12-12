@@ -1,0 +1,2 @@
+Window name="Button" focused bounds=(0,0 160x44)
+  Button name="Undo" actions=[Click,Focus] bounds=(70,8 82x28)

@@ -38,6 +38,10 @@ A `TextField` with `spin` (and so every `NumberField`) is a `SpinButton` named b
 
 A `section` heading is a focusable `Button` named by the title with `expanded` set; its body is a `Group` named by the title and is in the tree only while open. A trailing element is a sibling of the heading, never inside it, so its own node stays reachable. The heading does not set `controls` (a widget cannot name a sibling's node id; UIK-322), and the accessibility goldens do not print `expanded` (UIK-324), so the section's tests read it from the node. A `split` divider is a focusable `Splitter` named by the app's label, vertical, with the first pane's width as its numeric value, the limits as minimum and maximum and the key step; it has no `SetValue` (UIK-328).
 
+## Toolbars and toggle buttons
+
+A `toolbar` is a horizontal `Toolbar` node named by the app, holding its controls; it is not focusable itself, and its controls are one Tab stop (Tab lands on the one that last had the focus, the next Tab leaves). Left and Right (swapped in right to left), Home and End move among the enabled controls. A `Button` given `toggled(Some(on))` is a `Button` with `toggled` true or false, so assistive technology announces "pressed" or "not pressed"; the app flips it in `on_press`. An icon-only button is named by its label, and `segmented_icons` options are `Tab` nodes named by their text. A holdable button (`on_hold`) is an ordinary button to assistive technology: it clicks, and sends its start and end only for a pointer or Space press.
+
 ## Bridges
 
 AT-SPI on Linux and UI Automation on Windows, both through accesskit_winit.

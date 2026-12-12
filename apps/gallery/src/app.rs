@@ -331,7 +331,7 @@ impl Gallery {
 			width: 0.0,
 			window_menu: None,
 			always_on_top: false,
-			toolbar: toolbar::State,
+			toolbar: toolbar::State::default(),
 			image_view: image_view::State::default(),
 			tile_grid: tile_grid::State,
 			number_field: number_field::State::default(),

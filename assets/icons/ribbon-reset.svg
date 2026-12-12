@@ -1,0 +1,10 @@
+<!--
+  An arrow curving back round to the start.
+
+  (c) Copyright 2026 Liminal HQ, Scott Morris
+  SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+	<path d="M4.79 4.17A5 5 0 1 0 11.21 4.17"/>
+	<path d="M11.73 7.12L11.21 4.17L14.21 4.17"/>
+</svg>
