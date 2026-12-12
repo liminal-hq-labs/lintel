@@ -1,0 +1,2 @@
+Window name="Button" bounds=(0,0 160x44)
+  Button name="Before" focused actions=[Click,Focus] bounds=(8,8 89x28)
