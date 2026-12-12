@@ -559,6 +559,45 @@
 # translator: Name of a gallery page that shows dialogs and the file picker.
 "gallery.page.dialogs" = "Dialogs and file picker"
 
+# translator: Name of a gallery page that shows canvas widgets: the toolbar, the image viewer and the tile grid.
+"gallery.page.canvas" = "Canvas and toolbars"
+
+# translator: Name of a gallery page that shows input widgets: the number field and the slider.
+"gallery.page.inputs" = "Number and slider inputs"
+
+# translator: Name of a gallery page that shows layout widgets: collapsible sections, split panes and scrolling.
+"gallery.page.layout" = "Sections, splits and scrolling"
+
+# translator: One line under the title of the canvas page.
+"gallery.intro.canvas" = "The toolbar, the image viewer with its selection rectangles, and the tile grid."
+
+# translator: One line under the title of the inputs page.
+"gallery.intro.inputs" = "A number field that commits numbers, and a slider with an optional field beside it."
+
+# translator: One line under the title of the layout page.
+"gallery.intro.layout" = "Collapsible sections, split panes, and a view that scrolls in both directions."
+
+# translator: Heading of the toolbar section of the canvas page.
+"gallery.canvas.toolbar" = "Toolbar"
+
+# translator: Heading of the image viewer section of the canvas page.
+"gallery.canvas.image_view" = "Image viewer"
+
+# translator: Heading of the tile grid section of the canvas page.
+"gallery.canvas.tile_grid" = "Tile grid"
+
+# translator: Heading of the number field section of the inputs page.
+"gallery.inputs.number_field" = "Number field"
+
+# translator: Heading of the slider section of the inputs page.
+"gallery.inputs.slider" = "Slider"
+
+# translator: Heading of the collapsible section and split pane section of the layout page.
+"gallery.layout.section_split" = "Sections and split panes"
+
+# translator: Heading of the two-axis scrolling section of the layout page.
+"gallery.layout.scroll" = "Scrolling in two directions"
+
 # translator: One line under the title of the chrome page, saying what it shows.
 "gallery.intro.chrome" = "The title bar in each controls style, and the status bar. The window you are in uses the style of your system."
 
@@ -1137,3 +1176,27 @@
 
 # translator: The footer line of the About window, with the copyright holders.
 "gallery.about.footer" = "© 2026 Liminal HQ, Scott Morris"
+
+# --- image_view ---
+# Keys for the image viewer go below this line, as `image_view.*`, each with a translator note.
+
+# --- marquee ---
+# Keys for the selection rectangles go below this line, as `marquee.*`, each with a translator note.
+
+# --- number_field ---
+# Keys for the number field go below this line, as `number_field.*`, each with a translator note.
+
+# --- section ---
+# Keys for the collapsible section go below this line, as `section.*`, each with a translator note.
+
+# --- slider ---
+# Keys for the slider go below this line, as `slider.*`, each with a translator note.
+
+# --- split ---
+# Keys for the split pane go below this line, as `split.*`, each with a translator note.
+
+# --- tile_grid ---
+# Keys for the tile grid go below this line, as `tile_grid.*`, each with a translator note.
+
+# --- toolbar ---
+# Keys for the toolbar go below this line, as `toolbar.*`, each with a translator note.

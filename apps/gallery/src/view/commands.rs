@@ -39,6 +39,9 @@ const fn page_id(page: Page) -> &'static str {
 		Page::Toasts => "page-toasts",
 		Page::Dialogs => "page-dialogs",
 		Page::Ribbon => "page-ribbon",
+		Page::Canvas => "page-canvas",
+		Page::Inputs => "page-inputs",
+		Page::Layout => "page-layout",
 	}
 }
 
