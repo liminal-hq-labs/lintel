@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use lintel_scene::image::{Image, ImageFilter, NineSlice};
+use lintel_scene::image::{Image, ImageFilter, LiveTag, NineSlice};
 use lintel_scene::{Brush, DisplayList, Insets, Item, Rect, Shape};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use vello_cpu::kurbo::{Affine, Cap, Join, Shape as _, Stroke};
@@ -36,6 +36,10 @@ const TOLERANCE: f64 = 0.05;
 /// How many decoded images the backend keeps before it starts again.
 const IMAGE_CACHE_LIMIT: usize = 256;
 
+/// An image not drawn in this many renders is dropped, so the limit is reached only by images that
+/// are in use.
+const STALE_AFTER: u64 = 120;
+
 /// How the CPU backend rasterises.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum CpuMode {
@@ -48,8 +52,10 @@ pub enum CpuMode {
 
 /// What identifies a prepared image: the address of its bytes, its size, and then either, for a
 /// nine-slice, its insets in whole image pixels (kind 1), or, for a plain image, the size it was
-/// averaged down to (kind 0).
-type ImageKey = (usize, u32, u32, [u32; 4], u8);
+/// averaged down to (kind 0). A live image (kind 2) is keyed by its id alone, and by the size it was
+/// averaged down to when that is smaller than itself, so a resize that keeps its drawn size keeps
+/// its entry.
+type ImageKey = (u64, u32, u32, [u32; 4], u8);
 
 /// An image ready to draw. A nine-slice is cut into its nine cells so that sampling one cell never
 /// reads its neighbour's pixels, which would soften the edge of a border.
@@ -59,17 +65,27 @@ enum Prepared {
 	Cells([Option<Arc<Pixmap>>; 9]),
 }
 
+/// What a live image's entry was made from: the generation, and the size of the source.
+struct LiveState {
+	generation: u64,
+	source: (u32, u32),
+}
+
 /// A prepared image kept for the next frame, with the source bytes it was made from so the cache
-/// key (their address) cannot be reused while it lives.
+/// key (their address) cannot be reused while it lives. A live image has no source to hold: its
+/// key is its id.
 struct Cached {
-	_source: Arc<[u8]>,
+	_source: Option<Arc<[u8]>>,
 	prepared: Prepared,
+	/// The render that last drew it.
+	last_used: u64,
+	live: Option<LiveState>,
 }
 
 fn key_of(image: &Image, insets: Option<Insets>) -> ImageKey {
 	let whole = |value: f64| value.round().max(0.0) as u32;
 	(
-		Arc::as_ptr(&image.pixels).cast::<u8>() as usize,
+		Arc::as_ptr(&image.pixels).cast::<u8>() as usize as u64,
 		image.width,
 		image.height,
 		insets.map_or([0; 4], |i| {
@@ -82,7 +98,7 @@ fn key_of(image: &Image, insets: Option<Insets>) -> ImageKey {
 /// The key of a plain image drawn at `shrunk` pixels, which is its own size when it is not shrunk.
 fn key_of_whole(image: &Image, shrunk: (u32, u32)) -> ImageKey {
 	(
-		Arc::as_ptr(&image.pixels).cast::<u8>() as usize,
+		Arc::as_ptr(&image.pixels).cast::<u8>() as usize as u64,
 		image.width,
 		image.height,
 		[shrunk.0, shrunk.1, 0, 0],
@@ -98,6 +114,10 @@ pub struct CpuBackend {
 	pixmap: Pixmap,
 	images: HashMap<ImageKey, Cached>,
 	drawn: bool,
+	/// How many renders have started.
+	frame: u64,
+	/// How many output rows of live images have been prepared.
+	rows_prepared: u64,
 }
 
 impl CpuBackend {
@@ -110,6 +130,8 @@ impl CpuBackend {
 			pixmap: Pixmap::new(1, 1),
 			images: HashMap::new(),
 			drawn: false,
+			frame: 0,
+			rows_prepared: 0,
 		}
 	}
 
@@ -133,6 +155,50 @@ impl CpuBackend {
 		self.drawn.then(|| self.pixmap.data_as_u8_slice())
 	}
 
+	/// How many prepared images the cache holds.
+	pub fn cached_images(&self) -> usize {
+		self.images.len()
+	}
+
+	/// How many output rows of live images the backend has prepared so far: a whole image counts
+	/// all its rows, an update only the rows its changed bands reach.
+	pub fn live_rows_prepared(&self) -> u64 {
+		self.rows_prepared
+	}
+
+	/// The first half of drawing an image: readies it, and updates its cache entry, exactly as
+	/// [`render`](Backend::render) does for an `Item::Image` of `width` by `height` logical pixels
+	/// at `scale`, without drawing it. Returns whether the image could be prepared. It is the step
+	/// the live image budget times and watches for allocations.
+	pub fn prepare_image(
+		&mut self,
+		image: &Image,
+		filter: ImageFilter,
+		width: f64,
+		height: f64,
+		scale: f64,
+	) -> bool {
+		let shrunk = filter.resample_size(image, width, height, scale);
+		self.prepare(image, None, shrunk).is_some()
+	}
+
+	/// Drops the entries not drawn in the last [`STALE_AFTER`] renders.
+	fn sweep(&mut self) {
+		let frame = self.frame;
+		self.images
+			.retain(|_, cached| frame - cached.last_used < STALE_AFTER);
+	}
+
+	/// Room for one more entry: stale ones go first, and everything goes only if that is not enough.
+	fn make_room(&mut self) {
+		if self.images.len() >= IMAGE_CACHE_LIMIT {
+			self.sweep();
+		}
+		if self.images.len() >= IMAGE_CACHE_LIMIT {
+			self.images.clear();
+		}
+	}
+
 	/// Readies an image for drawing: a plain image averaged down to `shrunk` pixels (its own size
 	/// when it is not shrunk), or a nine-slice cut along `insets`.
 	fn prepare(
@@ -141,11 +207,17 @@ impl CpuBackend {
 		insets: Option<Insets>,
 		shrunk: (u32, u32),
 	) -> Option<Prepared> {
+		if insets.is_none()
+			&& let Some(tag) = image.live()
+		{
+			return self.prepare_live(image, tag, shrunk);
+		}
 		let key = match insets {
 			Some(_) => key_of(image, insets),
 			None => key_of_whole(image, shrunk),
 		};
-		if let Some(cached) = self.images.get(&key) {
+		if let Some(cached) = self.images.get_mut(&key) {
+			cached.last_used = self.frame;
 			return Some(cached.prepared.clone());
 		}
 		let prepared = match insets {
@@ -155,18 +227,139 @@ impl CpuBackend {
 			None => Prepared::Whole(Arc::new(to_pixmap(&image.downscaled(shrunk.0, shrunk.1)?)?)),
 			Some(_) => Prepared::Cells(cut_cells(image, key.3)?),
 		};
-		if self.images.len() >= IMAGE_CACHE_LIMIT {
-			self.images.clear();
-		}
+		self.make_room();
 		self.images.insert(
 			key,
 			Cached {
-				_source: image.pixels.clone(),
+				_source: Some(image.pixels.clone()),
 				prepared: prepared.clone(),
+				last_used: self.frame,
+				live: None,
 			},
 		);
 		Some(prepared)
 	}
+
+	/// Readies a live image drawn at `shrunk` pixels. Its one entry is updated in place: only the
+	/// output rows the changed bands reach are prepared again, when the entry is the same shape
+	/// and not more than the history behind; otherwise the whole picture is.
+	fn prepare_live(
+		&mut self,
+		image: &Image,
+		tag: &LiveTag,
+		shrunk: (u32, u32),
+	) -> Option<Prepared> {
+		let own = (image.width, image.height);
+		let (width, height) = (u16::try_from(shrunk.0).ok()?, u16::try_from(shrunk.1).ok()?);
+		if width == 0 || height == 0 || image.pixels.len() != own.0 as usize * own.1 as usize * 4 {
+			return None;
+		}
+		let class = if shrunk == own {
+			[0; 2]
+		} else {
+			[shrunk.0, shrunk.1]
+		};
+		let key = (tag.id, 0, 0, [class[0], class[1], 0, 0], 2);
+		let frame = self.frame;
+		if let Some(cached) = self.images.get_mut(&key) {
+			cached.last_used = frame;
+			if let (Some(state), Prepared::Whole(pixmap)) = (&mut cached.live, &mut cached.prepared)
+			{
+				let same_shape =
+					state.source == own && (pixmap.width(), pixmap.height()) == (width, height);
+				if same_shape && state.generation == tag.generation {
+					return Some(Prepared::Whole(pixmap.clone()));
+				}
+				let bands = if same_shape && state.generation < tag.generation {
+					tag.changed_since(state.generation)
+				} else {
+					None
+				};
+				// A pixmap still held (a frame being drawn) is copied before it changes.
+				let target = if bands.is_some() {
+					Arc::make_mut(pixmap)
+				} else {
+					match Arc::get_mut(pixmap) {
+						Some(target) => target,
+						None => {
+							*pixmap = Arc::new(Pixmap::new(width, height));
+							Arc::get_mut(pixmap).expect("a new pixmap is not shared")
+						}
+					}
+				};
+				target.resize(width, height);
+				self.rows_prepared += update_rows(target, image, shrunk, bands);
+				*state = LiveState {
+					generation: tag.generation,
+					source: own,
+				};
+				return Some(Prepared::Whole(pixmap.clone()));
+			}
+		}
+		let mut pixmap = Pixmap::new(width, height);
+		self.rows_prepared += update_rows(&mut pixmap, image, shrunk, None);
+		let prepared = Prepared::Whole(Arc::new(pixmap));
+		self.make_room();
+		self.images.insert(
+			key,
+			Cached {
+				_source: None,
+				prepared: prepared.clone(),
+				last_used: frame,
+				live: Some(LiveState {
+					generation: tag.generation,
+					source: own,
+				}),
+			},
+		);
+		Some(prepared)
+	}
+}
+
+/// Writes into `pixmap`, which is `drawn` pixels, the rows of `image` (drawn at that size) that the
+/// source row bands reach, or all of them with `None`. The pixels are the ones a full prepare
+/// gives, byte for byte: a copy when the picture is drawn at its own size, else the same area
+/// average. Returns how many output rows it wrote.
+fn update_rows(
+	pixmap: &mut Pixmap,
+	image: &Image,
+	drawn: (u32, u32),
+	bands: Option<lintel_scene::image::RowBands>,
+) -> u64 {
+	pixmap.set_may_have_transparency(true);
+	let source = (image.width, image.height);
+	let out = pixmap.data_as_u8_slice_mut();
+	let mut written = 0_u64;
+	let mut start_at = 0_u32;
+	let mut one = |rows: std::ops::Range<u32>| {
+		if rows.is_empty() {
+			return;
+		}
+		written += u64::from(rows.end - rows.start);
+		if drawn == source {
+			let stride = source.0 as usize * 4;
+			let (from, to) = (rows.start as usize * stride, rows.end as usize * stride);
+			out[from..to].copy_from_slice(&image.pixels[from..to]);
+		} else {
+			image.downscaled_rows(drawn.0, drawn.1, rows, out);
+		}
+	};
+	match bands {
+		None => one(0..drawn.1),
+		Some(bands) => {
+			for band in bands.iter() {
+				// The output rows whose source rows meet the band, not repeating rows already done.
+				let first =
+					(u64::from(band.start) * u64::from(drawn.1) / u64::from(source.1)) as u32;
+				let end = (u64::from(band.end) * u64::from(drawn.1)).div_ceil(u64::from(source.1));
+				let end = (end as u32).min(drawn.1);
+				let first = first.max(start_at);
+				start_at = start_at.max(end);
+				one(first..end);
+			}
+		}
+	}
+	written
 }
 
 impl Default for CpuBackend {
@@ -218,6 +411,7 @@ impl Backend for CpuBackend {
 			self.pixmap = Pixmap::new(width, height);
 		}
 
+		self.frame += 1;
 		// Decode what the list needs first, so drawing does not need the cache.
 		let mut pixmaps = HashMap::new();
 		let scale = f64::from(target.scale);
@@ -264,8 +458,12 @@ impl Backend for CpuBackend {
 				..Default::default()
 			},
 		);
+		// The context keeps the pictures it was given until its next reset, which would hold every
+		// live image's pixmap and make the next update copy it.
+		context.reset();
 		self.context = Some(context);
 		self.drawn = true;
+		self.sweep();
 		Ok(())
 	}
 

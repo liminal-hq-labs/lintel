@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test budget log-budget lists-budget image-view-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
+.PHONY: validate fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
 
-validate: fmt clippy test budget log-budget lists-budget image-view-budget goldens parity headers i18n tokens size deny markdown banner
+validate: fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget goldens parity headers i18n tokens size deny markdown banner
 
 fmt:
 	cargo fmt --all -- --check
@@ -44,6 +44,13 @@ lists-budget:
 image-view-budget:
 	cargo test --release --locked -p lintel-test --test image_view_budget --no-run
 	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test image_view_budget -- --nocapture --test-threads=1
+
+# The live image budgets (a prepare step of 4 ms for 64 new rows of a 1 megapixel picture drawn smaller
+# than itself; 2 ms to write and prepare a 512 by 512 picture rewritten whole, with no allocation in
+# either after the first two writes), release only, capped the same way.
+live-image-budget:
+	cargo test --release --locked -p lintel-test --test live_image --no-run
+	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test live_image -- --nocapture --test-threads=1
 
 i18n:
 	cargo xtask check-i18n

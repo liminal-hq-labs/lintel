@@ -2,6 +2,22 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — WP-UIK-21: live images
+
+### Done
+
+- `lintel_scene::image::LiveImage` (UIK-268, UIK-291, UIK-305, UIK-308): id, generation, 32-generation history of row bands, `write_rows`, `write_rect`, `resize`, `image()` with a `LiveTag`, copy on write with a spare buffer, and `Image::downscaled_rows`; 15 scene unit tests (13 in `live.rs`, 2 for `downscaled_rows`).
+- CPU and GPU backends (UIK-306, UIK-307): one cache entry per live image updated in place (the CPU backend prepares only the changed output rows, byte for byte a full prepare; the GPU backend uploads whole), and entries not drawn for 120 renders dropped before the 256-entry clear, which was the viewer's 18 ms worst frame.
+- `crates/lintel-test/tests/live_image.rs` (12 tests: band equality, touched rows, history overflow, one entry after 300 replacements and a resize, stale entries, the allocation gate, `Picture` and `ImageView` overlay use, GPU parity) and `make live-image-budget` in `make validate`. No golden changed.
+
+### Next
+
+- WP-UIK-22 and later fill their own sections. Platen moves its preview and per-selection overlays onto `LiveImage`.
+
+### Not verified
+
+- The GPU path ran only where `LINTEL_GPU_PARITY=1` and an adapter (software included) was present, and no GPU timing was taken. A partial GPU upload was not tried (UIK-309). No app has driven a `LiveImage` yet.
+
 ## 2026-12-12 — WP-UIK-20: the image viewer and marquee layer
 
 ### Done
