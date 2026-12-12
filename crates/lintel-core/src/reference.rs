@@ -42,6 +42,7 @@ pub struct Label {
 	token: &'static str,
 	tone: LabelTone,
 	heading: Option<u32>,
+	wrap: bool,
 }
 
 impl Label {
@@ -52,6 +53,7 @@ impl Label {
 			token: "ui-base",
 			tone: LabelTone::Primary,
 			heading: None,
+			wrap: false,
 		}
 	}
 
@@ -62,6 +64,7 @@ impl Label {
 			token: "app-heading",
 			tone: LabelTone::Bright,
 			heading: Some(1),
+			wrap: false,
 		}
 	}
 
@@ -74,6 +77,15 @@ impl Label {
 	/// The text colour.
 	pub fn tone(mut self, tone: LabelTone) -> Label {
 		self.tone = tone;
+		self
+	}
+
+	/// Whether the label wraps at the width layout gives it. A wrapping label tells layout its
+	/// least width is its longest unbreakable run, so in a column or a `minmax(0, 1fr)` cell it
+	/// takes the container's width and grows downward instead of widening the window. Off by
+	/// default: a label measures as one line unless something gives it a width.
+	pub fn wrap(mut self, wrap: bool) -> Label {
+		self.wrap = wrap;
 		self
 	}
 
@@ -97,6 +109,10 @@ impl<Msg: 'static> From<Label> for Element<Msg> {
 impl<Msg: 'static> Widget<Msg> for Label {
 	fn measure(&self, cx: &MeasureCx<'_>, bounds: Bounds) -> Size {
 		let style = cx.text_style(self.token);
+		if self.wrap && bounds.min_content {
+			// Breaking at every opportunity leaves the longest unbreakable run as the width.
+			return cx.measure_text(&self.text.resolve(), &style, Some(0.0));
+		}
 		cx.measure_text(&self.text.resolve(), &style, bounds.max_width)
 	}
 

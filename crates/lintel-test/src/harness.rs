@@ -28,6 +28,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use lintel_core::a11y;
 use lintel_core::app::App;
+use lintel_core::cursor::CursorShape;
 use lintel_core::event::{Event, ImeEvent, Key, KeyEvent, Modifiers, PointerButton};
 use lintel_core::geometry::{Point, Rect, Size, Vec2};
 use lintel_core::runtime::{Outcome, Runtime};
@@ -284,6 +285,39 @@ impl<A: App> Harness<A> {
 		self.click(x, y);
 		self.event(Event::ModifiersChanged(Modifiers::NONE));
 		self
+	}
+
+	/// Clicks twice at (`x`, `y`) with no time between, so the second press has a click count of 2.
+	pub fn double_click(&mut self, x: f64, y: f64) -> &mut Self {
+		self.click(x, y);
+		self.click(x, y)
+	}
+
+	/// Presses `button` at (`x`, `y`) and releases it there.
+	pub fn press_button(&mut self, x: f64, y: f64, button: PointerButton) -> &mut Self {
+		let pos = Point::new(x, y);
+		self.hover(x, y);
+		self.event(Event::PointerPressed { pos, button });
+		self.event(Event::PointerReleased { pos, button });
+		self
+	}
+
+	/// Drags the primary button from `from` to `to` in `steps` equal moves (at least one), and
+	/// releases it at `to`.
+	pub fn drag(&mut self, from: Point, to: Point, steps: u32) -> &mut Self {
+		let steps = steps.max(1);
+		self.press_pointer(from.x, from.y);
+		for step in 1..=steps {
+			let t = f64::from(step) / f64::from(steps);
+			self.hover(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+		}
+		self.release_pointer(to.x, to.y);
+		self
+	}
+
+	/// The cursor shape the window would show now.
+	pub fn cursor(&self) -> CursorShape {
+		self.runtime.cursor()
 	}
 
 	/// Presses the primary button at (`x`, `y`) and keeps it down.

@@ -28,7 +28,8 @@ use crate::a11y;
 use crate::anim::Clock;
 use crate::app::App;
 use crate::appearance::Appearance;
-use crate::event::{Event, Key, KeyEvent, PointerButton, WidgetEvent};
+use crate::cursor::{CursorCx, CursorShape};
+use crate::event::{ClickTracker, Event, Key, KeyEvent, PointerButton, WidgetEvent};
 use crate::focus;
 use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
@@ -100,6 +101,11 @@ pub struct Runtime<A: App> {
 	ui: UiState,
 	hover_chain: Vec<usize>,
 	pointer: Option<Point>,
+	/// Where the last wheel turned, for a wheel that arrives before any pointer move. It never
+	/// drives hover or the cursor: only the pointer does.
+	wheel_at: Option<Point>,
+	clicks: ClickTracker,
+	cursor: CursorShape,
 	list: DisplayList,
 	dirty: Dirty,
 	pending: VecDeque<A::Msg>,
@@ -154,6 +160,9 @@ impl<A: App> Runtime<A> {
 			ui: UiState::default(),
 			hover_chain: Vec::new(),
 			pointer: None,
+			wheel_at: None,
+			clicks: ClickTracker::default(),
+			cursor: CursorShape::Default,
 			list: DisplayList::new(),
 			dirty: Dirty {
 				view: true,
@@ -393,6 +402,7 @@ impl<A: App> Runtime<A> {
 	pub fn rebuild(&mut self) {
 		self.dirty.view = true;
 		self.ensure_current();
+		self.refresh_cursor();
 	}
 
 	/// Runs `message` through `update`, as if a widget had sent it.
@@ -400,6 +410,7 @@ impl<A: App> Runtime<A> {
 		self.ensure_current();
 		self.pending.push_back(message);
 		self.flush();
+		self.refresh_cursor();
 		self.outcome()
 	}
 
@@ -420,6 +431,7 @@ impl<A: App> Runtime<A> {
 		self.ensure_current();
 		self.pending.extend(self.inbox.drain());
 		self.flush();
+		self.refresh_cursor();
 		self.outcome()
 	}
 
@@ -570,6 +582,7 @@ impl<A: App> Runtime<A> {
 	/// The display list for the current state, built if anything changed.
 	pub fn frame(&mut self) -> &DisplayList {
 		self.ensure_current();
+		self.refresh_cursor();
 		if self.dirty.paint {
 			let started = std::time::Instant::now();
 			let world = World {
@@ -676,11 +689,13 @@ impl<A: App> Runtime<A> {
 			Event::PointerMoved { pos } => self.pointer_moved(pos),
 			Event::PointerLeft => {
 				self.pointer = None;
+				self.wheel_at = None;
 				self.set_hover(None);
 			}
 			Event::PointerPressed { pos, button } => self.pointer_pressed(pos, button),
 			Event::PointerReleased { pos, button } => self.pointer_released(pos, button),
 			Event::Wheel { pos, delta } => {
+				self.wheel_at = Some(pos);
 				if let Some(index) = self.tree.hit(pos) {
 					self.bubble(index, &WidgetEvent::Wheel { delta });
 				}
@@ -697,6 +712,7 @@ impl<A: App> Runtime<A> {
 					self.ui.window.focused = focused;
 					if !focused {
 						self.ui.pressed = None;
+						self.clicks.release();
 						self.close_overlays_for_inactive_window();
 					}
 					self.dirty.paint = true;
@@ -757,7 +773,62 @@ impl<A: App> Runtime<A> {
 			}
 		}
 		self.flush();
+		self.refresh_cursor();
 		self.outcome()
+	}
+
+	/// The cursor the window should show now: the shape the widgets last asked for with the
+	/// pointer where it is. Core recomputes it after every event, every rebuild and every frame.
+	pub fn cursor(&self) -> CursorShape {
+		self.cursor
+	}
+
+	/// Asks the widgets for a cursor: the one holding a press first, else the innermost under
+	/// the pointer, then up through the ancestors. The first answer wins.
+	fn refresh_cursor(&mut self) {
+		self.ensure_current();
+		let shape = self.choose_cursor();
+		if shape != self.cursor {
+			self.cursor = shape;
+		}
+	}
+
+	fn choose_cursor(&self) -> CursorShape {
+		let Some(pos) = self.pointer else {
+			return CursorShape::Default;
+		};
+		let start = match self.ui.pressed {
+			Some(id) => self.tree.index_of(id),
+			None => self.tree.hit(pos),
+		};
+		let mut at = start;
+		while let Some(index) = at {
+			let node = &self.tree.nodes[index];
+			if !node.disabled {
+				let focused = self.ui.focus == Some(node.id);
+				let cx = CursorCx {
+					id: node.id,
+					rect: node.rect,
+					interaction: Interaction {
+						hovered: self.hover_chain.contains(&index),
+						pressed: self.ui.pressed == Some(node.id),
+						focused,
+						focus_visible: focused && self.ui.focus_visible,
+						disabled: false,
+					},
+					modifiers: self.ui.modifiers,
+					direction: self.direction,
+					theme: &self.theme,
+					appearance: &self.appearance,
+					state: &self.state,
+				};
+				if let Some(shape) = node.widget.cursor(&cx, pos) {
+					return shape;
+				}
+			}
+			at = (node.parent != crate::tree::NO_PARENT).then_some(node.parent);
+		}
+		CursorShape::Default
 	}
 
 	/// The pointer did something over a popup: the owner gets it at once, with no hit test,
@@ -779,6 +850,7 @@ impl<A: App> Runtime<A> {
 			PopupPointer::Left => {}
 			PopupPointer::Pressed(button) => {
 				self.ui.pressed = Some(key.owner);
+				self.clicks.press(key.owner, button, pos, self.now);
 				self.deliver(index, &WidgetEvent::PointerDown { pos, button });
 			}
 			PopupPointer::Released(button) => {
@@ -786,6 +858,7 @@ impl<A: App> Runtime<A> {
 					self.deliver(index, &WidgetEvent::PointerUp { pos, button });
 					self.deliver(index, &WidgetEvent::Click { pos, button });
 				}
+				self.clicks.release();
 			}
 		}
 		self.dirty.paint = true;
@@ -850,6 +923,8 @@ impl<A: App> Runtime<A> {
 				self.set_focus(target, false);
 			}
 		}
+		let widget = self.tree.nodes[index].id;
+		self.clicks.press(widget, button, pos, self.now);
 		let consumer = self.bubble(index, &WidgetEvent::PointerDown { pos, button });
 		self.ui.pressed = consumer.map(|consumer| self.tree.nodes[consumer].id);
 		self.dirty.paint = true;
@@ -921,10 +996,12 @@ impl<A: App> Runtime<A> {
 		let hit = self.tree.hit(pos);
 		self.set_hover(hit);
 		let Some(pressed) = self.ui.pressed.take() else {
+			self.clicks.release();
 			return;
 		};
 		self.dirty.paint = true;
 		let Some(index) = self.tree.index_of(pressed) else {
+			self.clicks.release();
 			return;
 		};
 		self.deliver(index, &WidgetEvent::PointerUp { pos, button });
@@ -932,6 +1009,7 @@ impl<A: App> Runtime<A> {
 		if over {
 			self.deliver(index, &WidgetEvent::Click { pos, button });
 		}
+		self.clicks.release();
 	}
 
 	fn key(&mut self, key: KeyEvent) {
@@ -1199,6 +1277,13 @@ impl<A: App> Runtime<A> {
 				rects: &rects,
 				now: self.now,
 				reduced_motion: self.reduced_motion,
+				click_count: match event {
+					WidgetEvent::PointerDown { .. }
+					| WidgetEvent::PointerUp { .. }
+					| WidgetEvent::Click { .. } => self.clicks.active(),
+					_ => 0,
+				},
+				pointer: self.pointer.or(self.wheel_at),
 				out: &mut effects,
 			};
 			node.widget.event(&mut cx, event);

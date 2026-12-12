@@ -2,6 +2,23 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — Core input and label wrapping (WP-UIK-18)
+
+### Done
+
+- `lintel-core`: `EventCx::click_count` (500 ms and 6 px on the runtime's clock) and `EventCx::pointer`; `Widget::cursor` with `CursorShape` and `CursorCx` (new `cursor.rs`), resolved by `Runtime::cursor`; `Bounds::min_content`, set by layout when it asks a leaf for its least width; `Label::wrap`. Decisions UIK-263, UIK-264 (built) and UIK-274.
+- `lintel-shell`: `Host::cursor`, applied by `app.rs` through winit's `CursorIcon` only when it changes (resize edges still win), and recorded by the headless runner. No `Platform` change.
+- `lintel-test`: `Harness::{cursor, double_click, drag, press_button}`.
+- Tests: `crates/lintel-core/tests/input.rs` (15), `crates/lintel-test/tests/core_input.rs` (11), `widgets/label-wrap-*` goldens (en-CA, en-XA, ar-XB at 1x and 2x). No existing golden changed.
+
+### Next
+
+- WP-UIK-20 (the image viewer) builds on these; WP-UIK-24 and WP-UIK-25 use the cursors and the click count. The gallery's `TEXT_WIDTH` work-around stays until a later change adopts `Label::wrap`.
+
+### Not verified
+
+- Cursors on a real desktop (Wayland's cursor-shape protocol, X11, Windows): only the mapping to `CursorIcon` is unit tested and the harness reads core's answer. The desktop's own double-click time is not read.
+
 ## 2026-12-12 — Platen's live-adjustment gaps (G18 to G22) folded into the plan
 
 ### Done
