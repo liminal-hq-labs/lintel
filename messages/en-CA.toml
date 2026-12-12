@@ -583,6 +583,48 @@
 # translator: Heading of the image viewer section of the canvas page.
 "gallery.canvas.image_view" = "Image viewer"
 
+# translator: Explains how to use the image viewer demo: zoom, pan and the selection rectangles. Ctrl is the control key, Space the space bar.
+"gallery.canvas.image_view.caption" = "Ctrl and the wheel zoom, the wheel pans, and so does Space with a drag. Draw on empty content, drag a rectangle, its handles or its turn handle, and use Tab, the arrows and Delete from the keyboard."
+
+# translator: The accessible name of the image viewer demo as a whole: a scanner's preview of a page.
+"gallery.canvas.image_view.label" = "Page preview"
+
+# translator: The accessible name of the picture in the image viewer demo: a drawn test pattern of rings, a grid and colour bars.
+"gallery.canvas.image_view.picture" = "Test pattern"
+
+# translator: The accessible name of one selection rectangle on the picture. {number} is its number, 1 or more.
+"gallery.canvas.image_view.selection" = "Selection {number}"
+
+# translator: The number shown in the small chip on a selection rectangle. {number} is its number, 1 or more.
+"gallery.canvas.image_view.chip" = "{number}"
+
+# translator: Label of a button that zooms the picture out one step.
+"gallery.canvas.image_view.zoom_out" = "Zoom out"
+
+# translator: Label of a button that zooms the picture in one step.
+"gallery.canvas.image_view.zoom_in" = "Zoom in"
+
+# translator: Label of a button that fits the whole picture in the viewer.
+"gallery.canvas.image_view.fit" = "Fit"
+
+# translator: Label of a button that shows the picture at 100%, one picture pixel to one screen pixel.
+"gallery.canvas.image_view.actual" = "100%"
+
+# translator: Label of a switch that darkens the picture outside the selection rectangles.
+"gallery.canvas.image_view.dim" = "Dim outside"
+
+# translator: Readout of where the pointer is on the page. {x} and {y} are distances in millimetres from the top left corner, with one decimal.
+"gallery.canvas.image_view.pointer" = "Pointer: {x} mm, {y} mm"
+
+# translator: Readout shown when the pointer is not over the page.
+"gallery.canvas.image_view.pointer_none" = "Pointer: outside the page"
+
+# translator: Readout of the active selection rectangle. {number} is its number, {width} and {height} are its size in millimetres with one decimal, {angle} is how far it is turned in degrees.
+"gallery.canvas.image_view.active" = "Active: selection {number}, {width} × {height} mm, turned {angle}°"
+
+# translator: Readout shown when no selection rectangle is active.
+"gallery.canvas.image_view.active_none" = "Active: none"
+
 # translator: Heading of the tile grid section of the canvas page.
 "gallery.canvas.tile_grid" = "Tile grid"
 
