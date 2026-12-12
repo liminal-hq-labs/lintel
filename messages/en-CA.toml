@@ -631,6 +631,36 @@
 # translator: Heading of the number field section of the inputs page.
 "gallery.inputs.number_field" = "Number field"
 
+# translator: Caption of the number field section of the inputs page. Describes how to change the numbers in the fields below it.
+"gallery.inputs.number_field.caption" = "Type a number and press Enter, use the Up and Down arrows (Shift or Page Up and Page Down for ten steps), turn the wheel while the field is focused, or press the small buttons. Home and End go to the least and most."
+
+# translator: Name of a number field on the inputs page that holds the scan resolution, in dots per inch.
+"gallery.inputs.number_field.resolution" = "Resolution"
+
+# translator: Unit shown inside the resolution field: dots per inch. Keep it short.
+"gallery.inputs.number_field.dpi" = "dpi"
+
+# translator: Name of a number field on the inputs page that holds the width of the scan area.
+"gallery.inputs.number_field.width" = "Width"
+
+# translator: Name of a number field on the inputs page that holds the height of the scan area.
+"gallery.inputs.number_field.height" = "Height"
+
+# translator: Name of a disabled number field on the inputs page that holds the number of bits for each pixel.
+"gallery.inputs.number_field.depth" = "Colour depth"
+
+# translator: Unit shown inside a field: millimetres. Keep it short.
+"gallery.inputs.number_field.mm" = "mm"
+
+# translator: Unit shown inside a field: bits. Keep it short.
+"gallery.inputs.number_field.bit" = "bit"
+
+# translator: Hint under the width field on the inputs page: the most it can be, in millimetres.
+"gallery.inputs.number_field.width_hint" = "Up to 297 mm, the width of an A4 page."
+
+# translator: Error under the height field on the inputs page while the height is under 10 millimetres.
+"gallery.inputs.number_field.height_error" = "The height must be at least 10 mm."
+
 # translator: Heading of the slider section of the inputs page.
 "gallery.inputs.slider" = "Slider"
 
@@ -1230,6 +1260,12 @@
 
 # --- number_field ---
 # Keys for the number field go below this line, as `number_field.*`, each with a translator note.
+
+# translator: Accessible name of the small up button on a number field, which raises the number by one step. {label} is the field's own name, such as "Resolution".
+"number_field.increase" = "Increase {label}"
+
+# translator: Accessible name of the small down button on a number field, which lowers the number by one step. {label} is the field's own name, such as "Resolution".
+"number_field.decrease" = "Decrease {label}"
 
 # --- section ---
 # Keys for the collapsible section go below this line, as `section.*`, each with a translator note.
