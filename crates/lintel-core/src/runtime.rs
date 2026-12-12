@@ -124,6 +124,8 @@ pub struct Runtime<A: App> {
 	overlay_focus: Vec<OverlayFocus>,
 	/// The widget that last had the focus in each focus region, by the region's name.
 	region_focus: std::collections::HashMap<String, WidgetId>,
+	/// The widget that last had the focus inside each roving group (a toolbar), by the group's id.
+	roving_focus: std::collections::HashMap<WidgetId, WidgetId>,
 	/// A region the app asked to focus, done once the view is current.
 	region_request: Option<String>,
 	/// The popups the last paint asked for (see [`crate::popup`]).
@@ -185,6 +187,7 @@ impl<A: App> Runtime<A> {
 			frame_wanted: Cell::new(false),
 			overlay_focus: Vec::new(),
 			region_focus: std::collections::HashMap::new(),
+			roving_focus: std::collections::HashMap::new(),
 			region_request: None,
 			popup_frames: std::cell::RefCell::new(Vec::new()),
 			stats: Stats::default(),
@@ -1171,8 +1174,39 @@ impl<A: App> Runtime<A> {
 		}
 	}
 
+	/// Remembers `index` as the stop of the roving group around it, if it has one.
+	fn remember_roving_focus(&mut self, index: usize) {
+		if let Some(root) = self.tree.roving_root(index) {
+			self.roving_focus
+				.insert(self.tree.nodes[root].id, self.tree.nodes[index].id);
+		}
+	}
+
+	/// The Tab order: the focusable widgets in tree order, with each roving group reduced to the
+	/// one stop Tab visits (the one that last had the focus, else its first).
+	fn tab_order(&self) -> Vec<usize> {
+		let mut order = self.tree.focus_order();
+		let mut chosen: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+		order.retain(|index| {
+			let Some(root) = self.tree.roving_root(*index) else {
+				return true;
+			};
+			let stop = *chosen.entry(root).or_insert_with(|| {
+				let stops = self.tree.roving_stops(root);
+				self.roving_focus
+					.get(&self.tree.nodes[root].id)
+					.and_then(|id| self.tree.index_of(*id))
+					.filter(|at| stops.contains(at))
+					.or_else(|| stops.first().copied())
+					.unwrap_or(usize::MAX)
+			});
+			*index == stop
+		});
+		order
+	}
+
 	fn move_focus(&mut self, forward: bool) {
-		let order = self.tree.focus_order();
+		let order = self.tab_order();
 		let current = self.ui.focus.and_then(|id| self.tree.index_of(id));
 		let next = focus::step(&order, current, forward);
 		self.set_focus(next, true);
@@ -1197,6 +1231,7 @@ impl<A: App> Runtime<A> {
 		let old = self.ui.focus.and_then(|id| self.tree.index_of(id));
 		if let Some(new) = target {
 			self.remember_region_focus(new);
+			self.remember_roving_focus(new);
 		}
 		self.ui.focus = new_id;
 		self.ui.focus_visible = visible && new_id.is_some();
@@ -1248,6 +1283,15 @@ impl<A: App> Runtime<A> {
 			.iter()
 			.map(|child| self.tree.nodes[*child].id)
 			.collect();
+		let stops: Vec<WidgetId> = if node.widget.roving_focus() {
+			self.tree
+				.roving_stops(index)
+				.into_iter()
+				.map(|stop| self.tree.nodes[stop].id)
+				.collect()
+		} else {
+			Vec::new()
+		};
 		let focused = self.ui.focus == Some(node.id);
 		let interaction = Interaction {
 			hovered: self.hover_chain.contains(&index),
@@ -1271,6 +1315,7 @@ impl<A: App> Runtime<A> {
 				modifiers: self.ui.modifiers,
 				state: &mut self.state,
 				children: &children,
+				stops: &stops,
 				scroll: node.scroll,
 				text: &*self.text,
 				focused: self.ui.focus,

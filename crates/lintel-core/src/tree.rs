@@ -447,6 +447,38 @@ impl<Msg: 'static> Tree<Msg> {
 			.find(|index| self.is_tab_stop(*index))
 	}
 
+	/// The nearest ancestor of `index`, not `index` itself, whose widget shares one Tab stop among its
+	/// focusable descendants ([`Widget::roving_focus`]).
+	pub fn roving_root(&self, index: usize) -> Option<usize> {
+		let mut at = self.nodes[index].parent;
+		while at != NO_PARENT {
+			if self.nodes[at].widget.roving_focus() {
+				return Some(at);
+			}
+			at = self.nodes[at].parent;
+		}
+		None
+	}
+
+	/// The enabled Tab stops inside `root`, in tree order, that belong to its roving group: the
+	/// ones in an overlay of their own (an open dropdown's list) do not.
+	pub fn roving_stops(&self, root: usize) -> Vec<usize> {
+		((root + 1)..self.nodes.len())
+			.take_while(|index| self.nodes[*index].parent >= root)
+			.filter(|index| self.is_tab_stop(*index) && self.roving_root(*index) == Some(root))
+			.filter(|index| {
+				let mut at = *index;
+				while at != root {
+					if self.nodes[at].overlay.is_some() {
+						return false;
+					}
+					at = self.nodes[at].parent;
+				}
+				true
+			})
+			.collect()
+	}
+
 	/// Whether Tab can reach the node: it is focusable and enabled, and a fallback stop (a scroll
 	/// view) only counts when nothing focusable is inside it.
 	pub fn is_tab_stop(&self, index: usize) -> bool {
