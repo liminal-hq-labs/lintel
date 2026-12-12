@@ -1,0 +1,4 @@
+Window name="Number field" focused bounds=(0,0 244x52)
+  SpinButton name="Count" value="7" now=7 actions=[Focus,SetValue] bounds=(8,8 220x38)
+    Button name="Increase Count" bounds=(211,9 16x18)
+    Button name="Decrease Count" bounds=(211,27 16x18)
