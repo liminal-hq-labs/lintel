@@ -151,13 +151,87 @@ pub(super) fn shown<'a, Msg>(
 pub(super) fn outline(layout: &Layout, rect: &MarqueeRect) -> Shape {
 	let turned = rect.angle.rem_euclid(90.0);
 	if turned < 1e-6 || 90.0 - turned < 1e-6 {
-		return Shape::Rect(layout.rect_to_window(rect.bounds()));
+		// On whole pixels, so every backend cuts the same edge instead of anti-aliasing it
+		// differently.
+		let r = layout.rect_to_window(rect.bounds());
+		return Shape::Rect(Rect::new(
+			r.x0.round(),
+			r.y0.round(),
+			r.x1.round(),
+			r.y1.round(),
+		));
 	}
 	Shape::Path(polygon(&window_corners(layout, rect), Point::ZERO))
 }
 
 fn window_corners(layout: &Layout, rect: &MarqueeRect) -> [Point; 4] {
 	rect.corners().map(|corner| layout.to_window(corner))
+}
+
+/// Strokes the outline as dashes: whole-pixel rectangles when it is unturned (or turned a quarter),
+/// so every backend draws the same dashes, and a dashed path otherwise.
+fn stroke_dashed(cx: &mut PaintCx<'_>, corners: &[Point; 4], offset: Point, colour: Rgba) {
+	let aligned = (0..4).all(|index| {
+		let (a, b) = (corners[index], corners[(index + 1) % 4]);
+		(a.x - b.x).abs() < 1e-6 || (a.y - b.y).abs() < 1e-6
+	}) && corners
+		.iter()
+		.all(|c| (c.x.fract() - 0.5).abs() < 1e-6 && (c.y.fract() - 0.5).abs() < 1e-6);
+	if !aligned {
+		cx.stroke(dashed(corners, offset), 1.0, colour);
+		return;
+	}
+	let mut drawing = true;
+	let mut left = DASH;
+	for index in 0..4 {
+		let (a, b) = (corners[index], corners[(index + 1) % 4]);
+		let (a, b) = (
+			Point::new(a.x + offset.x, a.y + offset.y),
+			Point::new(b.x + offset.x, b.y + offset.y),
+		);
+		let length = a.distance(b);
+		if length <= f64::EPSILON {
+			continue;
+		}
+		let (dx, dy) = ((b.x - a.x) / length, (b.y - a.y) / length);
+		let mut at = 0.0;
+		while at < length {
+			let step = left.min(length - at);
+			if drawing {
+				let (p, q) = (
+					Point::new(a.x + dx * at, a.y + dy * at),
+					Point::new(a.x + dx * (at + step), a.y + dy * (at + step)),
+				);
+				cx.fill(
+					Rect::new(
+						p.x.min(q.x) - 0.5,
+						p.y.min(q.y) - 0.5,
+						p.x.max(q.x) + 0.5,
+						p.y.max(q.y) + 0.5,
+					),
+					colour,
+				);
+			}
+			at += step;
+			left -= step;
+			if left <= 1e-9 {
+				drawing = !drawing;
+				left = if drawing { DASH } else { GAP };
+			}
+		}
+	}
+}
+
+/// The corners of a dashed outline. When the rectangle is unturned (or turned a quarter) they are
+/// moved to pixel centres, so a one-pixel dash covers whole pixels and its ends fall on pixel
+/// boundaries: every rasteriser then draws the same dashes.
+fn dash_corners(layout: &Layout, rect: &MarqueeRect) -> [Point; 4] {
+	let corners = window_corners(layout, rect);
+	let turned = rect.angle.rem_euclid(90.0);
+	if turned < 1e-6 || 90.0 - turned < 1e-6 {
+		return corners.map(|corner| Point::new(corner.x.round() + 0.5, corner.y.round() + 0.5));
+	}
+	corners
 }
 
 fn polygon(corners: &[Point; 4], offset: Point) -> BezPath {
@@ -310,9 +384,9 @@ pub(super) fn paint<Msg>(
 		paint_marquees(view, cx, &layout, &colours, &marquees);
 	}
 	if let Some((_, drawn)) = proposal.iter().find(|(id, _)| *id == Drag::NEW) {
-		let corners = window_corners(&layout, drawn);
-		cx.stroke(dashed(&corners, Point::new(1.0, 1.0)), 1.0, colours.dark);
-		cx.stroke(dashed(&corners, Point::ZERO), 1.0, colours.accent);
+		let corners = dash_corners(&layout, drawn);
+		stroke_dashed(cx, &corners, Point::new(1.0, 1.0), colours.dark);
+		stroke_dashed(cx, &corners, Point::ZERO, colours.accent);
 	}
 	paint_indicators(cx, &layout, &colours);
 	cx.pop_clip();
@@ -453,19 +527,20 @@ fn paint_marquees<Msg>(
 	let offset = Point::new(1.0, 1.0);
 	for shown in &order {
 		let corners = window_corners(layout, &shown.rect);
+		let dashes = dash_corners(layout, &shown.rect);
 		let active = Some(shown.marquee.id) == view.active;
 		if active {
 			cx.stroke(polygon(&corners, offset), 1.0, colours.dark);
 			cx.stroke(polygon(&corners, Point::ZERO), 2.0, colours.accent);
 		} else {
 			let chosen = view.selected.contains(&shown.marquee.id);
-			cx.stroke(dashed(&corners, offset), 1.0, colours.dark);
+			stroke_dashed(cx, &dashes, offset, colours.dark);
 			let light = if chosen {
 				colours.accent
 			} else {
 				colours.light
 			};
-			cx.stroke(dashed(&corners, Point::ZERO), 1.0, light);
+			stroke_dashed(cx, &dashes, Point::ZERO, light);
 		}
 	}
 	for shown in &order {
