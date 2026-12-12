@@ -2,6 +2,21 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — WP-UIK-19: the marquee model and the scaffold
+
+### Done
+
+- Scaffold (UIK-270, UIK-286): `image_view`, `marquee`, `number_field`, `section`, `slider`, `split`, `tile_grid` and `toolbar` registered in `lintel-widgets` as stubs; the gallery's Canvas, Inputs and Layout pages with one empty section file, `State`, `Event` and `Msg` variant each; the catalogue markers and page strings; the three pages' goldens (1x, 2x, en-XA, ar-XB, accessibility tree). Every existing gallery golden that shows the sidebar gained its three rows and nothing else (67 images, 12 trees).
+- `lintel_widgets::marquee` (UIK-265, UIK-282 to UIK-285, UIK-287): the contract of `docs/platen-gaps.md` section 2, with 31 unit and property tests (2,000 cases each, fixed seed, no new dependency) and `hit` at 0.45 µs over 50 marquees.
+
+### Next
+
+- WP-UIK-20 builds the viewer on this module. Wave 3 packages fill their own section files.
+
+### Not verified
+
+- No window was opened on a real display; the pages are checked through the headless harness and its goldens. The marquee's feel under a real pointer (handle sizes, the rotate handle's distance) is untested until the viewer exists.
+
 ## 2026-12-12 — Core input and label wrapping (WP-UIK-18)
 
 ### Done
