@@ -1175,3 +1175,59 @@ fn the_options_carry_their_place_selection_tick_and_the_active_descendant() {
 		.expect("the group");
 	assert_eq!(group.1.active_descendant(), Some(options[1].0));
 }
+
+// --- The drive interface -------------------------------------------------------------------
+
+/// The app's actions for a driver: a query that reads the marquees' rectangles.
+fn lab_actions() -> lintel_drive::DriveActions<Lab> {
+	use lintel_drive::schema::Schema;
+	let mut actions = lintel_drive::DriveActions::new();
+	actions.query(
+		"viewer.marquees",
+		"Each marquee's id, centre, size and angle in content units.",
+		Schema::empty_object(),
+		|app: &Lab, _: serde_json::Value| {
+			Ok(serde_json::Value::Array(
+				app.marquees
+					.iter()
+					.map(|m| {
+						serde_json::json!({
+							"id": m.id.0,
+							"x": m.rect.centre.x,
+							"y": m.rect.centre.y,
+							"w": m.rect.size.width,
+							"h": m.rect.size.height,
+							"angle": m.rect.angle,
+						})
+					})
+					.collect(),
+			))
+		},
+	);
+	actions
+}
+
+#[test]
+fn a_driver_drags_a_handle_with_act_drag_and_reads_the_new_rectangle() {
+	let mut lab = one();
+	lab.active = Some(MarqueeId(1));
+	let mut ui = harness(lab).with_actions(lab_actions());
+	let corner = win(ui.app(), 80.0, 85.0);
+	let k = scale(ui.app());
+	let reply = ui
+		.drive(serde_json::json!({"method": "act", "params": {
+			"action": "drag",
+			"target": {"x": corner.x, "y": corner.y},
+			"to": {"x": corner.x + 30.0, "y": corner.y + 30.0},
+			"steps": 6,
+		}}))
+		.expect("the drag runs");
+	assert_eq!(reply["settled"], true);
+	let rects = ui
+		.drive(serde_json::json!({"method": "call", "params": {"name": "viewer.marquees"}}))
+		.expect("the query runs");
+	let width = rects[0]["w"].as_f64().expect("a width");
+	let height = rects[0]["h"].as_f64().expect("a height");
+	assert!(near(width, 60.0 + 30.0 / k), "{rects}");
+	assert!(near(height, 50.0 + 30.0 / k), "{rects}");
+}
