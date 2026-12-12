@@ -1,0 +1,12 @@
+<!--
+  A magnifier with a plus.
+
+  (c) Copyright 2026 Liminal HQ, Scott Morris
+  SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+	<path d="M7 3a4 4 0 1 0 0 8a4 4 0 0 0 0-8z"/>
+	<path d="M10 10l3.5 3.5"/>
+	<path d="M5 7h4"/>
+	<path d="M7 5v4"/>
+</svg>
