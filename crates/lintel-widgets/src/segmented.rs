@@ -8,9 +8,13 @@
 //! and radius 6, and the chosen one is raised, in semibold, with a hairline shadow.
 //!
 //! It is one Tab stop, as a tab list is: Left and Right (swapped when reading right to left),
-//! Home and End choose the neighbouring option, and a click chooses one. The app owns which is
-//! chosen and what shows under it. Accessibility: a tab list whose tabs say whether they are
-//! selected, with their position and the size of the set.
+//! Home and End choose the first and last option, and a click chooses one. A key that would not
+//! change the choice is left alone, so a toolbar around the switch can take it (UIK-336). The
+//! app owns which is chosen and what shows under it. Accessibility: a tab list whose tabs say
+//! whether they are selected, with their position and the size of the set.
+//!
+//! [`segmented_icons`] is the same switch with a 16 px glyph in each option instead of a label
+//! (UIK-335). The option's name is its accessible name and its tooltip.
 
 use std::rc::Rc;
 
@@ -27,10 +31,16 @@ use lintel_i18n::UiText;
 use lintel_scene::Shape;
 use lintel_tokens::Theme;
 
+use crate::button::paint_glyph;
+use crate::ribbon::RibbonIcon;
+use crate::tooltip::{self, Hover, TooltipContent};
+
 /// The track's padding and corner radius.
 const TRACK: (f64, f64) = (2.0, 8.0);
 /// An option's height, side padding and corner radius.
 const OPTION: (f64, f64, f64) = (24.0, 14.0, 6.0);
+/// The glyph's side and an icon option's side padding.
+const GLYPH: (f64, f64) = (16.0, 8.0);
 
 type Select<Msg> = Rc<dyn Fn(usize) -> Msg>;
 
@@ -71,9 +81,11 @@ impl<Msg: 'static> Widget<Msg> for Track<Msg> {
 		} else {
 			return;
 		};
-		if let Some(target) = target.filter(|target| *target != self.selected) {
-			cx.emit((self.on_select)(target));
-		}
+		let Some(target) = target.filter(|target| *target != self.selected) else {
+			// Already at that end: whatever holds the switch may use the key.
+			return;
+		};
+		cx.emit((self.on_select)(target));
 		cx.consume();
 	}
 
@@ -104,6 +116,7 @@ impl<Msg: 'static> Widget<Msg> for Inset {
 
 struct Option_<Msg> {
 	label: UiText,
+	icon: Option<RibbonIcon>,
 	position: usize,
 	count: usize,
 	selected: bool,
@@ -122,6 +135,9 @@ impl<Msg: 'static> Option_<Msg> {
 impl<Msg: 'static> Widget<Msg> for Option_<Msg> {
 	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
 		// Measured in the bold weight so choosing an option never moves its neighbours.
+		if self.icon.is_some() {
+			return Size::new(GLYPH.0 + GLYPH.1 * 2.0, OPTION.0);
+		}
 		let style = Option_::<Msg>::style(cx.text_style("ui-sm"), true);
 		let text = cx.measure_text(&self.label.resolve(), &style, None);
 		Size::new(text.width + OPTION.1 * 2.0, OPTION.0)
@@ -148,12 +164,21 @@ impl<Msg: 'static> Widget<Msg> for Option_<Msg> {
 		} else if hovered {
 			cx.fill(Shape::rounded(rect, OPTION.2), hover);
 		}
-		let style = Option_::<Msg>::style(cx.text_style("ui-sm"), self.selected);
 		let ink = if self.selected { primary } else { secondary };
+		if let Some(icon) = self.icon {
+			let left = ((rect.x0 + rect.x1) / 2.0 - GLYPH.0 / 2.0).round();
+			let top = ((rect.y0 + rect.y1) / 2.0 - GLYPH.0 / 2.0).round();
+			paint_glyph(cx, icon, (left, top), GLYPH.0, ink);
+			return;
+		}
+		let style = Option_::<Msg>::style(cx.text_style("ui-sm"), self.selected);
 		cx.draw_text(&self.label.resolve(), &style, rect, ink, TextAlign::Center);
 	}
 
 	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		if self.icon.is_some() {
+			Hover::handle(cx, event);
+		}
 		match event {
 			WidgetEvent::PointerDown {
 				button: PointerButton::Primary,
@@ -191,9 +216,41 @@ pub fn segmented<Msg: 'static>(
 	selected: usize,
 	on_select: impl Fn(usize) -> Msg + 'static,
 ) -> Element<Msg> {
-	let options: Vec<UiText> = options.into_iter().collect();
+	build(
+		label,
+		options.into_iter().map(|label| (None, label)).collect(),
+		selected,
+		Rc::new(on_select),
+	)
+}
+
+/// A segmented switch whose options are glyphs: each is a 16 px `RibbonIcon` with the name that
+/// assistive technology reads and a tooltip shows. `selected` is chosen; `on_select` receives the
+/// position of the option to choose.
+pub fn segmented_icons<Msg: 'static>(
+	label: UiText,
+	options: impl IntoIterator<Item = (RibbonIcon, UiText)>,
+	selected: usize,
+	on_select: impl Fn(usize) -> Msg + 'static,
+) -> Element<Msg> {
+	build(
+		label,
+		options
+			.into_iter()
+			.map(|(icon, name)| (Some(icon), name))
+			.collect(),
+		selected,
+		Rc::new(on_select),
+	)
+}
+
+fn build<Msg: 'static>(
+	label: UiText,
+	options: Vec<(Option<RibbonIcon>, UiText)>,
+	selected: usize,
+	on_select: Select<Msg>,
+) -> Element<Msg> {
 	let count = options.len();
-	let on_select: Select<Msg> = Rc::new(on_select);
 	let track = Track {
 		label,
 		selected,
@@ -207,18 +264,29 @@ pub fn segmented<Msg: 'static>(
 	};
 	Element::new(track)
 		.child(inset())
-		.children(options.into_iter().enumerate().map(|(position, label)| {
-			Element::new(Option_ {
-				label,
-				position,
-				count,
-				selected: position == selected,
-				on_select: Rc::clone(&on_select),
-			})
-			.key(position)
-			.align_self(Align::Center)
-			.shrink(0.0)
-		}))
+		.children(
+			options
+				.into_iter()
+				.enumerate()
+				.map(|(position, (icon, label))| {
+					let tip = icon.map(|_| tooltip::bubble(TooltipContent::new(label.clone())));
+					let option = Element::new(Option_ {
+						label,
+						icon,
+						position,
+						count,
+						selected: position == selected,
+						on_select: Rc::clone(&on_select),
+					})
+					.key(position)
+					.align_self(Align::Center)
+					.shrink(0.0);
+					match tip {
+						Some(tip) => option.child(tip),
+						None => option,
+					}
+				}),
+		)
 		.child(inset())
 		.align(Align::Center)
 		.gap(Space::None)

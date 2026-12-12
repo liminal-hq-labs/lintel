@@ -647,9 +647,7 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 	/// The table the host runs: the menu items' shortcuts, then the extras.
 	pub fn shortcut_table(&self) -> Shortcuts<Msg> {
 		let mut table = self.inner.model.shortcuts();
-		for (shortcut, message, enabled) in self.inner.extra.bindings() {
-			table.push(shortcut, message.clone(), enabled);
-		}
+		table.absorb(&self.inner.extra);
 		table
 	}
 

@@ -149,10 +149,41 @@ pub enum RibbonIcon {
 	Recent,
 	/// A prompt in a box.
 	Commands,
+	/// A magnifier with a plus.
+	ZoomIn,
+	/// A magnifier with a minus.
+	ZoomOut,
+	/// Four corners pulled in around a box: fit the view.
+	ZoomFit,
+	/// A selection corner beside a magnifier: zoom to the selection.
+	ZoomSelection,
+	/// A page turning a quarter to the left.
+	RotateLeft,
+	/// A page turning a quarter to the right.
+	RotateRight,
+	/// A plus.
+	Add,
+	/// Two overlapping squares.
+	Duplicate,
+	/// A bin.
+	Remove,
+	/// A sparkle: find the items.
+	Detect,
+	/// Two arrows chasing round a circle.
+	Refresh,
+	/// A tall page.
+	Portrait,
+	/// A wide page.
+	Landscape,
+	/// An arrow curving back round to the start.
+	Reset,
+	/// A tick.
+	Tick,
 }
 
 impl RibbonIcon {
-	const ALL: [RibbonIcon; 27] = [
+	/// Every glyph, in declaration order.
+	pub const ALL: [RibbonIcon; 42] = [
 		RibbonIcon::Page,
 		RibbonIcon::Open,
 		RibbonIcon::Save,
@@ -180,6 +211,21 @@ impl RibbonIcon {
 		RibbonIcon::Play,
 		RibbonIcon::Recent,
 		RibbonIcon::Commands,
+		RibbonIcon::ZoomIn,
+		RibbonIcon::ZoomOut,
+		RibbonIcon::ZoomFit,
+		RibbonIcon::ZoomSelection,
+		RibbonIcon::RotateLeft,
+		RibbonIcon::RotateRight,
+		RibbonIcon::Add,
+		RibbonIcon::Duplicate,
+		RibbonIcon::Remove,
+		RibbonIcon::Detect,
+		RibbonIcon::Refresh,
+		RibbonIcon::Portrait,
+		RibbonIcon::Landscape,
+		RibbonIcon::Reset,
+		RibbonIcon::Tick,
 	];
 
 	const fn master(self) -> &'static str {
@@ -211,6 +257,25 @@ impl RibbonIcon {
 			RibbonIcon::Play => include_str!("../../../assets/icons/ribbon-play.svg"),
 			RibbonIcon::Recent => include_str!("../../../assets/icons/ribbon-recent.svg"),
 			RibbonIcon::Commands => include_str!("../../../assets/icons/ribbon-commands.svg"),
+			RibbonIcon::ZoomIn => include_str!("../../../assets/icons/ribbon-zoom-in.svg"),
+			RibbonIcon::ZoomOut => include_str!("../../../assets/icons/ribbon-zoom-out.svg"),
+			RibbonIcon::ZoomFit => include_str!("../../../assets/icons/ribbon-zoom-fit.svg"),
+			RibbonIcon::ZoomSelection => {
+				include_str!("../../../assets/icons/ribbon-zoom-selection.svg")
+			}
+			RibbonIcon::RotateLeft => include_str!("../../../assets/icons/ribbon-rotate-left.svg"),
+			RibbonIcon::RotateRight => {
+				include_str!("../../../assets/icons/ribbon-rotate-right.svg")
+			}
+			RibbonIcon::Add => include_str!("../../../assets/icons/ribbon-add.svg"),
+			RibbonIcon::Duplicate => include_str!("../../../assets/icons/ribbon-duplicate.svg"),
+			RibbonIcon::Remove => include_str!("../../../assets/icons/ribbon-remove.svg"),
+			RibbonIcon::Detect => include_str!("../../../assets/icons/ribbon-detect.svg"),
+			RibbonIcon::Refresh => include_str!("../../../assets/icons/ribbon-refresh.svg"),
+			RibbonIcon::Portrait => include_str!("../../../assets/icons/ribbon-portrait.svg"),
+			RibbonIcon::Landscape => include_str!("../../../assets/icons/ribbon-landscape.svg"),
+			RibbonIcon::Reset => include_str!("../../../assets/icons/ribbon-reset.svg"),
+			RibbonIcon::Tick => include_str!("../../../assets/icons/ribbon-tick.svg"),
 		}
 	}
 

@@ -758,3 +758,75 @@ fn a_task_can_chain_messages_and_ask_the_shell_for_things() {
 	);
 	assert!(app.take_commands().is_empty());
 }
+
+// --- Roving focus --------------------------------------------------------------------------
+
+/// A group whose controls share one Tab stop and which moves among them with the right arrow.
+struct Roving;
+
+impl Widget<Msg> for Roving {
+	fn roving_focus(&self) -> bool {
+		true
+	}
+
+	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		let WidgetEvent::Key(key) = event else {
+			return;
+		};
+		if !key.pressed || key.key != Key::ArrowRight {
+			return;
+		}
+		let stops = cx.stops().to_vec();
+		let at = stops.iter().position(|id| Some(*id) == cx.focused());
+		if let Some(next) = at.and_then(|at| stops.get(at + 1)) {
+			cx.request_focus(lintel_core::widget::FocusRequest::Widget(*next));
+		}
+		cx.consume();
+	}
+}
+
+fn roving_group() -> Element<Msg> {
+	column([
+		ok(),
+		Element::new(Roving).child(row([ok(), cancel(), close()])),
+		close(),
+	])
+}
+
+#[test]
+fn a_roving_group_is_one_tab_stop_that_remembers_where_it_was() {
+	let mut app = runtime(|_| roving_group());
+	let all = app.focus_order();
+	assert_eq!(all.len(), 5, "the full order still lists every control");
+	press(&mut app, Key::Tab);
+	assert_eq!(app.focused(), Some(all[0]));
+	press(&mut app, Key::Tab);
+	assert_eq!(
+		app.focused(),
+		Some(all[1]),
+		"Tab lands on the group's first control"
+	);
+	press(&mut app, Key::Tab);
+	assert_eq!(app.focused(), Some(all[4]), "the next Tab leaves the group");
+	press(&mut app, Key::Tab);
+	press(&mut app, Key::Tab);
+	assert_eq!(app.focused(), Some(all[1]));
+	press(&mut app, Key::ArrowRight);
+	assert_eq!(
+		app.focused(),
+		Some(all[2]),
+		"the group moves the focus itself"
+	);
+	press(&mut app, Key::ArrowRight);
+	press(&mut app, Key::Tab);
+	assert_eq!(app.focused(), Some(all[4]));
+	app.handle_event(Event::Key(KeyEvent::press(Key::Tab).with(Modifiers {
+		shift: true,
+		..Modifiers::NONE
+	})));
+	assert_eq!(
+		app.focused(),
+		Some(all[3]),
+		"Shift+Tab comes back to the control the group last held"
+	);
+}

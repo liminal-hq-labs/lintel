@@ -11,6 +11,9 @@
 //! widget that sits at the top of the window and runs the table: any key press that the focused
 //! widget and its ancestors left alone reaches it.
 //!
+//! A held shortcut ([`Shortcuts::bind_hold`], for a key held to compare or to peek) sends one message
+//! when the key goes down and another when it comes up.
+//!
 //! The host also owns the menu keys that belong to no menu: F10 and a lone Alt press (a press and
 //! release of Alt with no other key between) open the first menu, and Alt with a letter opens the
 //! menu whose mnemonic it is.
@@ -231,6 +234,8 @@ struct Binding<Msg> {
 	shortcut: Shortcut,
 	message: Msg,
 	enabled: bool,
+	/// What a held shortcut sends when its key comes up; `None` for an ordinary one.
+	release: Option<Msg>,
 }
 
 /// A table of shortcuts and what each one sends.
@@ -258,18 +263,26 @@ impl<Msg> Shortcuts<Msg> {
 		self
 	}
 
+	/// Binds `shortcut` as a held key: `start` is sent on its first press that nothing else took, and
+	/// `end` when that key comes up, whatever modifiers are held by then. Repeated presses send
+	/// nothing. While a text field has the focus it takes the typed character, so no hold starts.
+	pub fn bind_hold(mut self, shortcut: Shortcut, start: Msg, end: Msg) -> Shortcuts<Msg> {
+		self.bindings.push(Binding {
+			shortcut,
+			message: start,
+			enabled: true,
+			release: Some(end),
+		});
+		self
+	}
+
 	pub(crate) fn push(&mut self, shortcut: Shortcut, message: Msg, enabled: bool) {
 		self.bindings.push(Binding {
 			shortcut,
 			message,
 			enabled,
+			release: None,
 		});
-	}
-
-	pub(crate) fn bindings(&self) -> impl Iterator<Item = (Shortcut, &Msg, bool)> {
-		self.bindings
-			.iter()
-			.map(|binding| (binding.shortcut, &binding.message, binding.enabled))
 	}
 
 	/// How many shortcuts are bound.
@@ -284,10 +297,35 @@ impl<Msg> Shortcuts<Msg> {
 
 	/// What `event` should send: the first enabled binding it matches.
 	pub fn find(&self, event: &KeyEvent) -> Option<&Msg> {
+		self.find_binding(event).map(|binding| &binding.message)
+	}
+
+	fn find_binding(&self, event: &KeyEvent) -> Option<&Binding<Msg>> {
 		self.bindings
 			.iter()
 			.find(|binding| binding.enabled && binding.shortcut.matches(event))
-			.map(|binding| &binding.message)
+	}
+
+	/// The release message of the held shortcut whose key is `key`, if one is bound.
+	fn release_of(&self, shortcut: Shortcut) -> Option<&Msg> {
+		self.bindings
+			.iter()
+			.find(|binding| binding.release.is_some() && binding.shortcut == shortcut)
+			.and_then(|binding| binding.release.as_ref())
+	}
+
+	/// Adds every binding of `other`, held ones included, after this table's own.
+	pub(crate) fn absorb(&mut self, other: &Shortcuts<Msg>)
+	where
+		Msg: Clone,
+	{
+		self.bindings
+			.extend(other.bindings.iter().map(|binding| Binding {
+				shortcut: binding.shortcut,
+				message: binding.message.clone(),
+				enabled: binding.enabled,
+				release: binding.release.clone(),
+			}));
 	}
 
 	/// Shortcuts bound more than once, each listed once. A table with any is a mistake: only the
@@ -313,6 +351,17 @@ impl<Msg> Shortcuts<Msg> {
 struct HostState {
 	/// Alt went down and nothing else has been pressed since.
 	alt_alone: bool,
+	/// The held shortcuts that are down, with the key each went down on.
+	held: Vec<(Key, Shortcut)>,
+}
+
+/// Whether `a` and `b` are the same physical key: a letter held with Shift reports a different
+/// character when Shift comes up first, so characters compare in lower case.
+fn same_key(a: &Key, b: &Key) -> bool {
+	match (a, b) {
+		(Key::Character(a), Key::Character(b)) => a.to_lowercase() == b.to_lowercase(),
+		_ => a == b,
+	}
 }
 
 /// The widget at the top of a window that runs the shortcuts table and opens the menus from the
@@ -377,6 +426,15 @@ impl<Msg: Clone + 'static> Widget<Msg> for ShortcutHost<Msg> {
 			return;
 		};
 		if !key.pressed {
+			let held = &mut cx.state_mut::<HostState>().held;
+			if let Some(at) = held.iter().position(|(down, _)| same_key(down, &key.key)) {
+				let (_, shortcut) = held.remove(at);
+				if let Some(message) = self.table.release_of(shortcut) {
+					cx.emit(message.clone());
+					cx.consume();
+				}
+				return;
+			}
 			if key.key == Key::Alt {
 				let alone = std::mem::take(&mut cx.state_mut::<HostState>().alt_alone);
 				if alone
@@ -405,10 +463,24 @@ impl<Msg: Clone + 'static> Widget<Msg> for ShortcutHost<Msg> {
 			cx.consume();
 			return;
 		}
-		if let Some(message) = self.table.find(key) {
-			cx.emit(message.clone());
-			cx.consume();
+		let Some(binding) = self.table.find_binding(key) else {
+			return;
+		};
+		if binding.release.is_some() {
+			let held = &mut cx.state_mut::<HostState>().held;
+			let down = held.iter().any(|(down, _)| same_key(down, &key.key));
+			if down {
+				// A repeat of the held key: the hold already started.
+				cx.consume();
+			} else if !key.repeat {
+				held.push((key.key.clone(), binding.shortcut));
+				cx.emit(binding.message.clone());
+				cx.consume();
+			}
+			return;
 		}
+		cx.emit(binding.message.clone());
+		cx.consume();
 	}
 }
 

@@ -580,6 +580,99 @@
 # translator: Heading of the toolbar section of the canvas page.
 "gallery.canvas.toolbar" = "Toolbar"
 
+# translator: Explains the toolbar demos on the canvas page: the toolbar is one Tab stop and the arrow keys move among its buttons, and the Before button can be held.
+"gallery.canvas.toolbar.caption" = "Tab reaches the toolbar once, and the arrow keys, Home and End move along it. Hold the Before button, or hold Space on it, to compare."
+
+# translator: Accessible name of the first demo toolbar, the row of preview tools a scanning app puts above its preview.
+"gallery.canvas.toolbar.strip" = "Preview tools"
+
+# translator: Accessible name of the switch that chooses how the preview is shown: the whole glass, or one tile for each item.
+"gallery.canvas.toolbar.view" = "View"
+
+# translator: Option of the view switch: shows the whole scanning glass with the selections on it.
+"gallery.canvas.toolbar.glass" = "Glass"
+
+# translator: Option of the view switch: shows one tile for each selected item.
+"gallery.canvas.toolbar.items" = "Items"
+
+# translator: Name of a button that finds the items on a scanned page by itself.
+"gallery.canvas.toolbar.detect" = "Detect items"
+
+# translator: Name of a toggle button that makes the next drag on the preview draw a new selection rectangle.
+"gallery.canvas.toolbar.add" = "Add selection"
+
+# translator: Name of a button that copies the active selection rectangle.
+"gallery.canvas.toolbar.duplicate" = "Duplicate selection"
+
+# translator: Name of a button that removes the active selection rectangle.
+"gallery.canvas.toolbar.remove" = "Remove selection"
+
+# translator: Why the button that removes a selection rectangle is off: there is none to remove.
+"gallery.canvas.toolbar.remove_off" = "There is no selection to remove."
+
+# translator: Name of a button that turns the selected item a quarter turn to the left, anticlockwise.
+"gallery.canvas.toolbar.rotate_left" = "Rotate left"
+
+# translator: Name of a button that turns the selected item a quarter turn to the right, clockwise.
+"gallery.canvas.toolbar.rotate_right" = "Rotate right"
+
+# translator: Name of a button that shows the picture smaller.
+"gallery.canvas.toolbar.zoom_out" = "Shrink preview"
+
+# translator: Name of a button that shows the picture larger.
+"gallery.canvas.toolbar.zoom_in" = "Enlarge preview"
+
+# translator: Name of a button that zooms the view to fit the selection rectangle.
+"gallery.canvas.toolbar.zoom_selection" = "Zoom to selection"
+
+# translator: Accessible name of the dropdown that chooses how large the picture is shown.
+"gallery.canvas.toolbar.zoom" = "Zoom level"
+
+# translator: Option of the zoom dropdown: the picture is shown as large as fits the window.
+"gallery.canvas.toolbar.zoom_fit" = "Fit to window"
+
+# translator: Option of the zoom dropdown: the picture is shown at half its size.
+"gallery.canvas.toolbar.zoom_50" = "50%"
+
+# translator: Option of the zoom dropdown: the picture is shown at its own size.
+"gallery.canvas.toolbar.zoom_100" = "100%"
+
+# translator: Option of the zoom dropdown: the picture is shown at twice its size.
+"gallery.canvas.toolbar.zoom_200" = "200%"
+
+# translator: Option of the zoom dropdown: the picture is shown at four times its size.
+"gallery.canvas.toolbar.zoom_400" = "400%"
+
+# translator: Accessible name of the second demo toolbar, which holds a labelled button, an orientation switch and a button that is held down.
+"gallery.canvas.toolbar.compare" = "Compare tools"
+
+# translator: Name of a button that searches again for scanners.
+"gallery.canvas.toolbar.refresh" = "Refresh scanners"
+
+# translator: Accessible name of the switch that chooses whether the page sits upright or on its side.
+"gallery.canvas.toolbar.orientation" = "Page orientation"
+
+# translator: Option of the orientation switch: the page is taller than it is wide.
+"gallery.canvas.toolbar.portrait" = "Portrait"
+
+# translator: Option of the orientation switch: the page is wider than it is tall.
+"gallery.canvas.toolbar.landscape" = "Landscape"
+
+# translator: Name of a button held down to show the picture as it was scanned, before any adjustments, to compare.
+"gallery.canvas.toolbar.before" = "Before"
+
+# translator: What the Before button does, shown in its tooltip.
+"gallery.canvas.toolbar.before_tip" = "Hold to show the picture without adjustments."
+
+# translator: Status shown while the Before button is held down.
+"gallery.canvas.toolbar.held" = "Showing the picture as scanned."
+
+# translator: Status shown while the Before button is not held down.
+"gallery.canvas.toolbar.released" = "Showing the adjusted picture."
+
+# translator: Status line under the toolbar demo. {count} is how many selections there are, 0 or more. {degrees} is how far the output is turned, 0, 90, 180 or 270.
+"gallery.canvas.toolbar.status" = "Selections: {count}. Turned: {degrees} degrees."
+
 # translator: Heading of the image viewer section of the canvas page.
 "gallery.canvas.image_view" = "Image viewer"
 

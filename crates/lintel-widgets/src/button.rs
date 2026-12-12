@@ -12,8 +12,19 @@
 //! A button sends its message when it is clicked, or when Space or Enter is pressed on it. Pressing
 //! Space or Enter on a disabled button does nothing, because core does not deliver events to a
 //! disabled element.
+//!
+//! Three additions serve a tool strip (UIK-330 to UIK-336):
+//!
+//! - **A glyph.** [`Button::icon`] puts a 16 px glyph from the ribbon's set before the label, tinted with
+//!   it; [`Button::icon_only`] is a 28 px square holding only the glyph, with the label as its
+//!   accessible name (wrap it in [`tooltip`](crate::tooltip::tooltip) to show the name).
+//! - **A pressed state.** [`Button::toggled`] makes the button a toggle: it reports its state to
+//!   assistive technology and, while on, is drawn as the segmented switch's chosen option is.
+//! - **Holding.** [`Button::on_hold`] sends `start` when the button goes down by the pointer or Space and
+//!   `end` when it comes up, when the pointer leaves while it is down, or when it loses the focus. The
+//!   button looks pressed meanwhile. Repeated presses are ignored and Enter still clicks.
 
-use accesskit::{Action, Node, Role};
+use accesskit::{Action, Node, Role, Toggled};
 use lintel_core::element::Element;
 use lintel_core::event::{Key, PointerButton, WidgetEvent};
 use lintel_core::geometry::{Rect, Size};
@@ -24,8 +35,15 @@ use lintel_core::widget::{
 use lintel_i18n::UiText;
 use lintel_scene::Shape;
 use lintel_tokens::{Rgba, Theme};
+use peniko::kurbo::{Affine, Vec2};
 
 use crate::control::{self, HAIRLINE};
+use crate::ribbon::RibbonIcon;
+
+/// The side of the glyph in a button, in logical pixels.
+const GLYPH: f64 = 16.0;
+/// The side of an icon-only button.
+const ICON_ONLY: f64 = 28.0;
 
 /// How a button looks.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -59,6 +77,22 @@ pub struct Button<Msg> {
 	variant: ButtonVariant,
 	invalid: bool,
 	on_press: Option<Msg>,
+	icon: Option<(RibbonIcon, bool)>,
+	toggled: Option<bool>,
+	hold: Option<(Msg, Msg)>,
+}
+
+/// How a button is being held.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Held {
+	Pointer,
+	Key,
+}
+
+/// What a holdable button remembers while it is down.
+#[derive(Default)]
+struct HoldState {
+	held: Option<Held>,
 }
 
 impl<Msg: Clone> Button<Msg> {
@@ -70,6 +104,9 @@ impl<Msg: Clone> Button<Msg> {
 			variant: ButtonVariant::Secondary,
 			invalid: false,
 			on_press: None,
+			icon: None,
+			toggled: None,
+			hold: None,
 		}
 	}
 
@@ -99,6 +136,55 @@ impl<Msg: Clone> Button<Msg> {
 		self.on_press = Some(message);
 		self
 	}
+
+	/// A 16 px glyph before the label (at the start side, so after it in right to left), tinted with
+	/// the label. A glyph that points along the reading direction is mirrored there.
+	pub fn icon(mut self, icon: RibbonIcon) -> Button<Msg> {
+		self.icon = Some((icon, false));
+		self
+	}
+
+	/// A square 28 px button that draws only the glyph. The label is the button's name for assistive
+	/// technology and the drive interface, so give it the full name (`accessible_name` can say more).
+	pub fn icon_only(mut self, icon: RibbonIcon) -> Button<Msg> {
+		self.icon = Some((icon, true));
+		self
+	}
+
+	/// Makes the button a toggle: `Some(true)` is on and `Some(false)` is off, announced as such and drawn
+	/// raised while on. `None` is a plain button. The app owns the state and flips it in `on_press`.
+	pub fn toggled(mut self, on: Option<bool>) -> Button<Msg> {
+		self.toggled = on;
+		self
+	}
+
+	/// Sends `start` when the button goes down (the pointer or Space) and `end` when it comes up, when the
+	/// pointer leaves while it is down, or when it loses the focus; it looks pressed in between. A
+	/// repeated Space press sends nothing, and Enter clicks instead of holding.
+	pub fn on_hold(mut self, start: Msg, end: Msg) -> Button<Msg> {
+		self.hold = Some((start, end));
+		self
+	}
+}
+
+/// Draws `icon` with its top left at `at`, scaled to `size` (the stroke stays 1.25 px), mirrored in right
+/// to left when it points along the reading direction. For a widget that paints a glyph of its own.
+pub fn paint_glyph(
+	cx: &mut PaintCx<'_>,
+	icon: RibbonIcon,
+	at: (f64, f64),
+	size: f64,
+	colour: Rgba,
+) {
+	let mut path = icon.path().clone();
+	let scale = size / GLYPH;
+	let place = if cx.is_rtl() && icon.mirrors_in_rtl() {
+		Affine::translate(Vec2::new(at.0 + size, at.1)) * Affine::scale_non_uniform(-scale, scale)
+	} else {
+		Affine::translate(Vec2::new(at.0, at.1)) * Affine::scale(scale)
+	};
+	path.apply_affine(place);
+	cx.stroke(Shape::Path(path), 1.25, colour);
 }
 
 impl<Msg: Clone + 'static> From<Button<Msg>> for Element<Msg> {
@@ -112,6 +198,8 @@ struct Look {
 	fill: Option<Rgba>,
 	text: Rgba,
 	outline: Option<Rgba>,
+	/// The fill is the raised one of a chosen option, so it has a hairline shadow.
+	raised: bool,
 }
 
 /// A filled button's fill under `text`: lifted as [`control::lift`] does, except that a press moves away from the
@@ -125,6 +213,15 @@ fn lift_under(base: Rgba, text: Rgba, interaction: lintel_core::state::Interacti
 }
 
 impl<Msg> Button<Msg> {
+	/// The padding at each side of the label: a button with a glyph is tighter.
+	fn side(&self, theme: &Theme) -> f64 {
+		if self.icon.is_some() {
+			f64::from(theme.spacing.s3)
+		} else {
+			f64::from(theme.spacing.s4)
+		}
+	}
+
 	fn look(&self, theme: &Theme, hovered: bool, pressed: bool, disabled: bool) -> Look {
 		let interaction = lintel_core::state::Interaction {
 			hovered: hovered && !disabled,
@@ -140,6 +237,7 @@ impl<Msg> Button<Msg> {
 				)),
 				text: theme.chrome.accent_contrast,
 				outline: None,
+				raised: false,
 			},
 			ButtonVariant::Danger => Look {
 				fill: Some(lift_under(
@@ -149,6 +247,7 @@ impl<Msg> Button<Msg> {
 				)),
 				text: theme.chrome.danger_fg,
 				outline: None,
+				raised: false,
 			},
 			ButtonVariant::Secondary => Look {
 				fill: if interaction.pressed {
@@ -162,6 +261,7 @@ impl<Msg> Button<Msg> {
 				} else {
 					theme.border.default
 				}),
+				raised: false,
 			},
 			ButtonVariant::Ghost => Look {
 				fill: if interaction.pressed {
@@ -171,8 +271,22 @@ impl<Msg> Button<Msg> {
 				},
 				text: theme.text.secondary,
 				outline: None,
+				raised: false,
 			},
 		};
+		if self.toggled == Some(true)
+			&& !disabled
+			&& matches!(
+				self.variant,
+				ButtonVariant::Secondary | ButtonVariant::Ghost
+			) {
+			// On: the chosen option's raised fill, with the pressed wash kept while it is down.
+			look.text = theme.text.primary;
+			if !interaction.pressed {
+				look.fill = Some(theme.surface.raised);
+				look.raised = true;
+			}
+		}
 		if disabled {
 			// A neutral look rather than a faded one: a faded accent fill with faded white text reads as a
 			// washed-out colour, and a disabled button should read as plainly unavailable.
@@ -191,30 +305,46 @@ impl<Msg> Button<Msg> {
 
 impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 	fn measure(&self, cx: &MeasureCx<'_>, bounds: Bounds) -> Size {
+		if matches!(self.icon, Some((_, true))) {
+			return Size::new(ICON_ONLY, ICON_ONLY);
+		}
 		let theme = cx.theme();
 		let style = cx.text_style("ui-base");
-		let across = f64::from(theme.spacing.s4) * 2.0;
+		let glyph = self
+			.icon
+			.map_or(0.0, |_| GLYPH + f64::from(theme.spacing.s2));
+		let across = self.side(theme) * 2.0;
 		let text_width = bounds
 			.max_width
-			.map(|width| (width - across as f32).max(0.0));
+			.map(|width| (width - across as f32 - glyph as f32).max(0.0));
 		let text = cx.measure_text(&self.label.resolve(), &style, text_width);
-		Size::new(
-			text.width + across,
-			text.height + f64::from(theme.spacing.s2) * 2.0,
-		)
+		let height = if self.icon.is_some() {
+			// With a glyph the button is as tall as an icon-only one, so they share a row.
+			ICON_ONLY
+		} else {
+			text.height + f64::from(theme.spacing.s2) * 2.0
+		};
+		Size::new(text.width + across + glyph, height)
 	}
 
 	fn paint(&self, cx: &mut PaintCx<'_>) {
 		let rect = cx.rect();
 		let interaction = cx.interaction();
-		let look = self.look(
-			cx.theme(),
-			interaction.hovered,
-			interaction.pressed,
-			interaction.disabled,
-		);
+		let down = if self.hold.is_some() {
+			cx.state::<HoldState>()
+				.is_some_and(|state| state.held.is_some())
+		} else {
+			interaction.pressed
+		};
+		let look = self.look(cx.theme(), interaction.hovered, down, interaction.disabled);
 		let radius = f64::from(cx.theme().radius.md);
 		if let Some(fill) = look.fill {
+			if look.raised {
+				// The chosen option's hairline shadow, then its raised fill.
+				let under = Rect::new(rect.x0, rect.y0 + 1.0, rect.x1, rect.y1 + 1.0);
+				let shadow = cx.theme().shadow.card.colour;
+				cx.fill(Shape::rounded(under, radius), shadow.with_opacity(0.25));
+			}
 			cx.fill(Shape::rounded(rect, radius), fill);
 		}
 		if let Some(outline) = look.outline {
@@ -227,19 +357,69 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 				outline,
 			);
 		}
-		let style = cx.text_style("ui-base");
-		let across = f64::from(cx.theme().spacing.s4);
-		let inner = Rect::new(rect.x0 + across, rect.y0, rect.x1 - across, rect.y1);
-		cx.draw_text(
-			&self.label.resolve(),
-			&style,
-			inner,
-			look.text,
-			TextAlign::Center,
-		);
+		let rtl = cx.is_rtl();
+		let top = ((rect.y0 + rect.y1) / 2.0 - GLYPH / 2.0).round();
+		match self.icon {
+			Some((icon, true)) => {
+				let left = ((rect.x0 + rect.x1) / 2.0 - GLYPH / 2.0).round();
+				paint_glyph(cx, icon, (left, top), GLYPH, look.text);
+			}
+			Some((icon, false)) => {
+				let style = cx.text_style("ui-base");
+				let gap = f64::from(cx.theme().spacing.s2);
+				let across = self.side(cx.theme());
+				let room = (rect.width() - across * 2.0 - GLYPH - gap).max(0.0);
+				let text = cx.measure_text(&self.label.resolve(), &style, Some(room as f32));
+				let used = text.width.min(room);
+				// The glyph and the label are centred together, the glyph at the start side.
+				let start = ((rect.x0 + rect.x1) / 2.0 - (GLYPH + gap + used) / 2.0).round();
+				let (glyph_x, text_area) = if rtl {
+					let end = start + GLYPH + gap + used;
+					(
+						end - GLYPH,
+						Rect::new(start, rect.y0, end - GLYPH - gap, rect.y1),
+					)
+				} else {
+					(
+						start,
+						Rect::new(
+							start + GLYPH + gap,
+							rect.y0,
+							start + GLYPH + gap + used,
+							rect.y1,
+						),
+					)
+				};
+				paint_glyph(cx, icon, (glyph_x, top), GLYPH, look.text);
+				cx.draw_text(
+					&self.label.resolve(),
+					&style,
+					text_area,
+					look.text,
+					TextAlign::Center,
+				);
+			}
+			None => {
+				let style = cx.text_style("ui-base");
+				let across = f64::from(cx.theme().spacing.s4);
+				let inner = Rect::new(rect.x0 + across, rect.y0, rect.x1 - across, rect.y1);
+				cx.draw_text(
+					&self.label.resolve(),
+					&style,
+					inner,
+					look.text,
+					TextAlign::Center,
+				);
+			}
+		}
 	}
 
 	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		if let Some((start, end)) = &self.hold
+			&& self.hold_event(cx, event, start, end)
+		{
+			return;
+		}
 		let press = match event {
 			WidgetEvent::PointerDown {
 				button: PointerButton::Primary,
@@ -257,7 +437,8 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 				if key.pressed
 					&& !key.repeat && !key.modifiers.ctrl
 					&& !key.modifiers.alt
-					&& matches!(key.key, Key::Space | Key::Enter) =>
+					&& (key.key == Key::Enter
+						|| (key.key == Key::Space && self.hold.is_none())) =>
 			{
 				true
 			}
@@ -278,6 +459,9 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 		if self.invalid {
 			node.set_invalid(accesskit::Invalid::True);
 		}
+		if let Some(on) = self.toggled {
+			node.set_toggled(if on { Toggled::True } else { Toggled::False });
+		}
 		Some(Access::new(node))
 	}
 
@@ -287,6 +471,73 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 
 	fn focus_radius(&self, theme: &Theme) -> f32 {
 		theme.radius.md
+	}
+}
+
+impl<Msg: Clone + 'static> Button<Msg> {
+	/// Handles the events of a holdable button. Returns whether the event is done with.
+	fn hold_event(
+		&self,
+		cx: &mut EventCx<'_, Msg>,
+		event: &WidgetEvent,
+		start: &Msg,
+		end: &Msg,
+	) -> bool {
+		let held = cx.state_mut::<HoldState>().held;
+		match event {
+			WidgetEvent::PointerDown {
+				button: PointerButton::Primary,
+				..
+			} => {
+				cx.consume();
+				if held.is_none() {
+					cx.state_mut::<HoldState>().held = Some(Held::Pointer);
+					cx.emit(start.clone());
+					cx.request_repaint();
+				}
+				true
+			}
+			WidgetEvent::PointerUp {
+				button: PointerButton::Primary,
+				..
+			}
+			| WidgetEvent::PointerLeave
+				if held == Some(Held::Pointer) =>
+			{
+				self.release(cx, end);
+				false
+			}
+			WidgetEvent::Key(key)
+				if key.key == Key::Space && !key.modifiers.ctrl && !key.modifiers.alt =>
+			{
+				if key.pressed {
+					if held.is_none() && !key.repeat {
+						cx.state_mut::<HoldState>().held = Some(Held::Key);
+						cx.emit(start.clone());
+						cx.request_repaint();
+					}
+					cx.consume();
+					true
+				} else if held == Some(Held::Key) {
+					self.release(cx, end);
+					cx.consume();
+					true
+				} else {
+					false
+				}
+			}
+			WidgetEvent::FocusLost if held.is_some() => {
+				self.release(cx, end);
+				false
+			}
+			_ => false,
+		}
+	}
+
+	fn release(&self, cx: &mut EventCx<'_, Msg>, end: &Msg) {
+		cx.state_mut::<HoldState>().held = None;
+		cx.emit(end.clone());
+		cx.request_repaint();
 	}
 }
 

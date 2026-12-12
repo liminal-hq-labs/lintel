@@ -2,6 +2,23 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — WP-UIK-22: icon buttons, canvas glyphs and the toolbar
+
+### Done
+
+- Fifteen glyphs in the ribbon set with SVG masters (UIK-331); `Button::icon`, `icon_only`, `toggled` and `on_hold` (UIK-332 to UIK-334); `Shortcuts::bind_hold` (UIK-335); `segmented_icons` and `toolbar` (UIK-336, UIK-337); `button::paint_glyph` (UIK-338).
+- Core: `Widget::roving_focus` and `EventCx::stops` give the toolbar one Tab stop (UIK-330).
+- The Canvas page's toolbar section (UIK-339) and `crates/lintel-test/tests/icon_buttons.rs` with goldens `widgets/{button-icon,segmented-icons,toolbar,glyphs}-*`.
+
+### Next
+
+- Platen swaps its hand-drawn strip for `toolbar`, `Button::icon_only` and `bind_hold` for `\`. WP-UIK-29's focus-loss releases end a hold without any change here.
+- A segmented switch inside a toolbar keeps Home and End only while they change its choice; a toolbar of nothing but text fields would need arrows of its own.
+
+### Not verified
+
+- No real desktop, screen reader or Windows run; the cursor, tooltips and holds were driven by the harness. The glyphs were judged by eye at 16, 20 and 24 px on the CPU renderer only.
+
 ## 2026-12-12 — WP-UIK-24: the collapsible section and the split pane
 
 ### Done

@@ -1,0 +1,5 @@
+Window name="Switch" focused bounds=(0,0 160x52)
+  TabList name="Orientation" actions=[Focus] bounds=(8,8 100x28)
+    Tab name="Portrait" actions=[Click] bounds=(10,10 32x24)
+    Tab name="Landscape" actions=[Click] bounds=(42,10 32x24)
+    Tab name="Fit" actions=[Click] bounds=(74,10 32x24)
