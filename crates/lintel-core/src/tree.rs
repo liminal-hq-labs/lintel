@@ -663,6 +663,7 @@ fn measure_leaves<'a, Msg: 'static>(
 				known_width: known.width,
 				known_height: known.height,
 				max_width,
+				min_content: matches!(space.width, taffy::AvailableSpace::MinContent),
 			},
 		);
 		taffy::Size {

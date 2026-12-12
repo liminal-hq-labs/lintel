@@ -92,6 +92,10 @@ pub trait Host {
 	fn ime_area(&mut self) -> Option<Rect>;
 	/// The window's title.
 	fn title(&self) -> String;
+	/// The cursor the window shows over its content now. A host with no widgets keeps the arrow.
+	fn cursor(&self) -> lintel_core::cursor::CursorShape {
+		lintel_core::cursor::CursorShape::Default
+	}
 	/// The ground colour of the host's theme now, which can change when the theme follows the
 	/// system. A host with no theme gives `None`.
 	fn ground(&self) -> Option<[u8; 3]> {
@@ -200,6 +204,10 @@ impl<A: App> Host for Runtime<A> {
 
 	fn stats(&self) -> Option<lintel_core::runtime::Stats> {
 		Some(Runtime::stats(self))
+	}
+
+	fn cursor(&self) -> lintel_core::cursor::CursorShape {
+		Runtime::cursor(self)
 	}
 
 	fn accessibility(&mut self) -> TreeUpdate {

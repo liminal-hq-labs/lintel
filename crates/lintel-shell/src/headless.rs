@@ -26,6 +26,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use lintel_core::app::App;
+use lintel_core::cursor::CursorShape;
 use lintel_core::event::Event;
 use lintel_core::geometry::Size;
 use lintel_core::runtime::Runtime;
@@ -52,6 +53,8 @@ struct Virtual {
 	scale: f64,
 	focused: bool,
 	maximised: bool,
+	/// The cursor the host last asked for: there is no window to put it on, but a driver can read it.
+	cursor: CursorShape,
 	on_close: Option<Box<dyn FnOnce() + Send>>,
 }
 
@@ -203,6 +206,7 @@ impl Loop {
 			scale: self.scale,
 			focused: true,
 			maximised: false,
+			cursor: CursorShape::Default,
 			on_close,
 		});
 	}
@@ -212,6 +216,7 @@ impl Loop {
 			ShellEvent::Wake => {
 				for surface in &mut self.surfaces {
 					surface.host.pump();
+					surface.cursor = surface.host.cursor();
 				}
 			}
 			ShellEvent::Access(_) => {}
@@ -392,6 +397,9 @@ impl Loop {
 				surface.scale = scale;
 				surface.focused = focused;
 			}
+		}
+		for surface in &mut self.surfaces {
+			surface.cursor = surface.host.cursor();
 		}
 		let _ = job.reply.send(result);
 		self.quit |= quit;

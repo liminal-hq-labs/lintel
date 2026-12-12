@@ -19,6 +19,7 @@ use lintel_tokens::{Rgba, Theme};
 
 use crate::anim::{AnimCx, Clock};
 use crate::appearance::Appearance;
+use crate::cursor::{CursorCx, CursorShape};
 use crate::event::{Modifiers, WidgetEvent};
 use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
@@ -40,6 +41,10 @@ pub struct Bounds {
 	pub known_height: Option<f32>,
 	/// The widest the widget may be, when that is known: text wraps here.
 	pub max_width: Option<f32>,
+	/// Layout is asking for the widget's least width (its min-content contribution), not the
+	/// width it would like. A widget that can break its content answers with the narrowest it
+	/// can be; one that cannot ignores this.
+	pub min_content: bool,
 }
 
 /// What a widget can read while it measures itself.
@@ -452,6 +457,8 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) rects: &'a dyn Fn(WidgetId) -> Option<Rect>,
 	pub(crate) now: std::time::Duration,
 	pub(crate) reduced_motion: bool,
+	pub(crate) click_count: u8,
+	pub(crate) pointer: Option<Point>,
 	pub(crate) out: &'a mut Effects<Msg>,
 }
 
@@ -524,6 +531,21 @@ impl<Msg> EventCx<'_, Msg> {
 	/// The system's appearance: text scale, accent, reduced motion.
 	pub fn appearance(&self) -> &Appearance {
 		self.appearance
+	}
+
+	/// How many presses of this button have landed on this widget in a row: 1 for a single press,
+	/// 2 for the second press of a double click, 3 for a triple click. Presses count when each
+	/// comes within [`DOUBLE_CLICK`](crate::event::DOUBLE_CLICK) and
+	/// [`DOUBLE_CLICK_SLOP`](crate::event::DOUBLE_CLICK_SLOP) of the last, on the runtime's clock.
+	/// Valid while handling `PointerDown`, `PointerUp` and `Click`; 0 for every other event.
+	pub fn click_count(&self) -> u8 {
+		self.click_count
+	}
+
+	/// Where the pointer is, in window coordinates, while it is over the window. A wheel event
+	/// carries no position of its own; this answers it for every event.
+	pub fn pointer(&self) -> Option<Point> {
+		self.pointer
 	}
 
 	/// The widget with the keyboard focus, whoever it is: a layer can give it back later.
@@ -702,6 +724,15 @@ pub trait Widget<Msg>: 'static {
 
 	/// Reacts to an event routed to it.
 	fn event(&self, _cx: &mut EventCx<'_, Msg>, _event: &WidgetEvent) {}
+
+	/// The cursor this widget wants with the pointer at `pos` (window coordinates). Core asks the
+	/// widget holding a pressed pointer first, otherwise the innermost widget under the pointer
+	/// and then its ancestors; the first `Some` wins, and `Default` is the fallback. Core asks
+	/// again after every pointer, key and rebuild event, so what a widget reads from its state or
+	/// the held modifiers is current.
+	fn cursor(&self, _cx: &CursorCx<'_>, _pos: Point) -> Option<CursorShape> {
+		None
+	}
 
 	/// Describes the widget to assistive technology. `None` leaves it out of the tree and lifts
 	/// its children into the nearest ancestor that has a node. Every focusable widget must
