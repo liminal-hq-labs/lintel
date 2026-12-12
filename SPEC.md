@@ -115,19 +115,20 @@ Eight pages (window chrome, form controls, menus, lists and navigation, progress
 
 ### Platen's additions
 
-Not built yet. The contracts are in [docs/platen-gaps.md](docs/platen-gaps.md) (UIK-261 to UIK-272); each package rewrites its own bullet when it lands.
+Not built yet. The contracts are in [docs/platen-gaps.md](docs/platen-gaps.md) (UIK-261 to UIK-273, UIK-290 to UIK-295); each package rewrites its own bullet when it lands.
 
 - **Core input** (WP-UIK-18): `EventCx::click_count` and `pointer`, `Widget::cursor` with `CursorShape` applied by the shell, and `Label::wrap` with `Bounds::min_content`. Not built yet.
 - **Marquee model** (WP-UIK-19): `lintel_widgets::marquee`, turned rectangles in content units with hit-testing, drags, nudges and constraints. Not built yet.
 - **Image viewer** (WP-UIK-20): `ImageView`, a picture with zoom, pan, progressive rows, a marquee layer and per-region overlays. Not built yet.
 - **Live images** (WP-UIK-21): `LiveImage`, a picture updated by rows or rectangles that both backends redraw without starting over. Not built yet.
-- **Icon buttons and the toolbar** (WP-UIK-22): `Button::icon`, `icon_only`, `toggled` and `on_hold`, `segmented_icons`, `toolbar`, and the canvas glyphs. Not built yet.
+- **Icon buttons and the toolbar** (WP-UIK-22): `Button::icon`, `icon_only`, `toggled` and `on_hold`, `Shortcuts::bind_hold`, `segmented_icons`, `toolbar`, and the canvas glyphs. Not built yet.
 - **Number field** (WP-UIK-23): `NumberField`, and `TextField::hint`, `error`, `suffix`, `draft`, `on_commit` and `spin`. Not built yet.
 - **Section and split pane** (WP-UIK-24): `section` and `split`. Not built yet.
-- **Slider** (WP-UIK-25): `Slider` and `slider_with_field`. Not built yet.
+- **Slider** (WP-UIK-25): `Slider` (with a reference marker and an inline label) and `slider_with_field`. Not built yet.
 - **Two-axis scrolling** (WP-UIK-26): `ScrollAxis` and `scroll_view_axis`. Not built yet.
 - **App catalogue and text adapter** (WP-UIK-27): `lintel_i18n::build::compile_app`, `register`, `check::check_app`, and `lintel_text::shell::ShellText`. Not built yet.
 - **Tile grid** (WP-UIK-28): `TileGrid` in a wrapping grid or a strip. Not built yet.
+- **Held input and frame stamps** (WP-UIK-29): releases for held keys and the pressed pointer when the window loses the focus, `App::frame_stamp` recorded with each frame, and `wait_for` `stamp_at_least`. Not built yet.
 
 ## Interfaces
 

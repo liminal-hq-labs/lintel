@@ -2,6 +2,22 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — Platen's live-adjustment gaps (G18 to G22) folded into the plan
+
+### Done
+
+- `docs/platen-gaps.md`: G18 to G22 decided. G18 (image layers) widens the viewer's `RegionOverlay` with `opacity`, drawing order and per-overlay caching (UIK-290). G19 (fast-changing images) widens `LiveImage` with a spare buffer, `resize` and one cache entry per live image, and drops stale plain-image entries (UIK-291). G20 (key release) is mostly there already: core delivers releases; `on_hold` ignores repeats and `Shortcuts::bind_hold` joins WP-UIK-22 (UIK-292). G21 (slider extras) adds `marker`, `label_inline` and a trailing slot to WP-UIK-25 (UIK-293). G22 (input-to-frame timing) is `App::frame_stamp` in the drive log's frame records with a `stamp_at_least` wait (UIK-294).
+- New package WP-UIK-29 (releases when the window loses the focus, and frame stamps), wave 6 beside WP-UIK-28, layer 12 of the stack (UIK-295). Briefs of WP-UIK-20, 21, 22 and 25 updated; WP-UIK-25 now also waits for WP-UIK-22.
+- Decision ids UIK-274 to UIK-289 are left free for the builders of the running wave.
+
+### Next
+
+- Unchanged for waves 1 to 5. Wave 6 now runs WP-UIK-28 beside WP-UIK-29.
+
+### Not verified
+
+- Nothing was built or run; the additions were checked against the code at `30fda15` by reading (key delivery, the image caches, the drive frame log). See the plan's "Not verified".
+
 ## 2026-12-12 — Platen's gaps planned
 
 ### Done
