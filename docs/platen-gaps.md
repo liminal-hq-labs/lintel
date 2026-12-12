@@ -1,19 +1,19 @@
 # Platen's gaps, filled in Lintel
 
-Platen (`liminal-hq-labs/platen`, a scanning app on Lintel) listed what it needs and Lintel lacks in its `docs/lintel-gaps.md` (G1 to G17) and `docs/ui.md`. The owner's call (Platen's ORCH-5) is that the gaps are filled here, in Lintel, under Lintel's rules; Platen's app-local fallbacks (its PLT-21) stay only for what cannot ship in time. This page is the plan: what is built and what is not, the contract of each piece, the order, and how Platen swaps its fallbacks out. The packages and their builder briefs are in [work-packages.md](work-packages.md) ("Platen's gaps"); the decisions are UIK-261 to UIK-272.
+Platen (`liminal-hq-labs/platen`, a scanning app on Lintel) listed what it needs and Lintel lacks in its `docs/lintel-gaps.md` (G1 to G22) and `docs/ui.md`. The owner's call (Platen's ORCH-5) is that the gaps are filled here, in Lintel, under Lintel's rules; Platen's app-local fallbacks (its PLT-21) stay only for what cannot ship in time. This page is the plan: what is built and what is not, the contract of each piece, the order, and how Platen swaps its fallbacks out. The packages and their builder briefs are in [work-packages.md](work-packages.md) ("Platen's gaps"); the decisions are UIK-261 to UIK-273 and UIK-290 to UIK-295.
 
 Nothing here is built yet. Each package replaces its "Not built yet" line in `SPEC.md` with the behaviour it shipped.
 
 ## The list, challenged
 
-Platen's seventeen gaps become eleven packages. Some gaps are one widget, some are not worth building now, and Platen's `ui.md` needs three things the gaps list missed (icon buttons and a toolbar, per-region processed previews, and label wrapping as a P0 need rather than polish).
+Platen's twenty-two gaps become twelve packages. Some gaps are one widget, some are not worth building now, and Platen's `ui.md` needs three things the gaps list missed (icon buttons and a toolbar, per-region processed previews, and label wrapping as a P0 need rather than polish). G18 to G22, added by Platen for live per-selection adjustment (its P6), mostly widen contracts already planned; only window-blur releases and frame stamps needed a package of their own (WP-UIK-29).
 
 | Platen gap | Decision | Package | Needed by Platen | Also useful to |
 | --- | --- | --- | --- | --- |
 | G1 Image viewer with zoom, pan and marquees | **Build**, as two packages: the marquee model (pure geometry, testable alone) and the viewer widget | WP-UIK-19, WP-UIK-20 | P2 (also P5's detected selections, P6's adjusted preview) | Folio (its spread canvas has rotatable frames and zoom) |
 | (new) Per-region processed preview | **Build** into the viewer: overlays clipped to a marquee (Platen's per-selection adjustments, shown live; "Before" is the overlay left out) | WP-UIK-20 | P6 | Folio (a frame's adjusted picture) |
 | G2 Cursor shapes from a widget | **Build** in core and the shell's shared files; no `Platform` change | WP-UIK-18 | P2 polish; the split pane and slider use it | Every app (text fields want an I-beam) |
-| G9 Double-click and press-and-hold | **Build** the click count; **drop** press-and-hold (nothing in `ui.md` uses it) | WP-UIK-18 | P2 polish, J2's reset | Remix Builder (its chooser's double-click), every list |
+| G9 Double-click and press-and-hold | **Build** the click count; **drop** long press (nothing in `ui.md` uses it; a held control is `Button::on_hold`, section 8) | WP-UIK-18 | P2 polish, J2's reset | Remix Builder (its chooser's double-click), every list |
 | (new) Wheel position | **Build**: zoom about the pointer needs it | WP-UIK-18 | P2 | Folio |
 | G16 Label wrapping at the container's width | **Build**, opt in per label | WP-UIK-18 | **P0**: the settings column puts labels above controls so en-XA strings wrap | Remix Builder (its gaps 9 and 10: dialogs, sidebar) |
 | G8 Partial image updates | **Build** `LiveImage`; rows and rectangles mark what changed | WP-UIK-21 | P2 at high preview resolution, P6 | Folio (live picture edits) |
@@ -29,6 +29,11 @@ Platen's seventeen gaps become eleven packages. Some gaps are one widget, some a
 | G11 Exported text adapter | **Build** with G10 | WP-UIK-27 | P0 (removes a copied file) | Remix Builder, the gallery (UIK-186) |
 | G12 Combo box | **Not now.** `ui.md` S6 already specifies a dropdown of common values ending in "Custom…" that reveals a number field, which needs no new widget | — | — | Revisit when a second app needs free entry with suggestions |
 | G14 Drag a file out of the window | **Not now.** Needs a drag source on Wayland, X11 and Windows through the `Platform` seam, for a P8 nicety; Platen has "Open folder" and "Copy path" | — | — | — |
+| G18 Image layers in the viewer | **Covered** by `RegionOverlay` (section 3), widened: an `opacity` per overlay, the order given is the drawing order, and each overlay is cached on its own image so replacing one touches nothing else (UIK-290) | WP-UIK-20 | P6 | Folio |
+| G19 Cheap fast-changing images | **Covered** by `LiveImage` (section 4), widened: a steady stream of writes allocates nothing, `resize` keeps the id, and a live image holds one cache entry. Plain images were never hashed: the caches key them by the address of their bytes (UIK-291) | WP-UIK-21 | P6 at large selections | Folio |
+| G20 Key release, or a held state | **Mostly covered.** Core already delivers key releases (`KeyEvent::pressed` is `false`, bubbling like a press), so `Button::on_hold` with Space works as planned; added: repeats ignored, and `Shortcuts::bind_hold` for a held shortcut (Platen's `\`) in WP-UIK-22. **New:** core sends releases for held keys and the pressed pointer when the window loses the focus, so a hold never sticks (WP-UIK-29) (UIK-292) | WP-UIK-22, WP-UIK-29 | P6 polish | Every app with a held control |
+| G21 Slider extras | **Mostly covered** by section 7 (`on_change` while dragging, `on_commit` on release, `reset_to` on double-click); added: a reference `marker`, an inline label that falls back to label-above, and a trailing slot for a reset button in the row (UIK-293) | WP-UIK-25 | P6 | Folio |
+| G22 Input-to-frame timing in the harness | **Build**: `App::frame_stamp`, recorded with each frame's time in the drive interface's frame log, and a `wait_for` that returns the first frame carrying a stamp (UIK-294) | WP-UIK-29 | P6's latency gate | Every app with a latency budget |
 | G17 GPU frames presented by the shell | **Not here.** It is Lintel's own roadmap item (the shell draws on the CPU, `SPEC.md` "What the shell presents today"), and Platen's budgets assume the CPU | — | — | — |
 | (seen in `ui.md`, per-selection adjustments) A levels strip: a histogram with three draggable markers | **Not now.** It is specific to Platen; it stays app-local, built from three `Slider`s' semantics, and moves here if a second app needs a multi-thumb slider | — | — | — |
 | (seen in `ui.md`) A row pinned under a section's heading while the column scrolls | **Not now.** Core has no sticky positioning; Platen keeps the scope row outside the scrolling body | — | — | — |
@@ -198,10 +203,12 @@ pub struct Transform { /* scale and offset */ }
 impl Transform { pub fn to_screen(&self, p: Point) -> Point; pub fn to_content(&self, p: Point) -> Point; pub fn scale(&self) -> f64; }
 
 pub struct RegionOverlay {
-	pub image: Image,                   // the processed pixels for this region
+	pub image: Image,                   // the processed pixels for this region, straight alpha kept
 	pub place: MarqueeRect,             // where the image lies, in content units (may be turned)
 	pub clip: Option<MarqueeId>,        // clip to that marquee's current (even mid-drag) outline
+	pub opacity: f32,                   // 0.0 to 1.0; 1.0 draws without a layer (a draft cross-fading to the full result)
 }
+impl RegionOverlay { pub fn new(image: Image, place: MarqueeRect) -> Self; } // clip None, opacity 1.0
 
 pub enum EmptyDrag { Draw, Pan, Nothing }
 
@@ -247,7 +254,7 @@ impl<Msg> ImageView<Msg> {
 
 ### Behaviour
 
-- **Painting.** A clip to the widget's box; the surround in `surface.app` in dark themes and `surface.panel` in the light theme (neutral, never the accent); the content rectangle in `surface.glass` with a 1 px `border.default` hairline; the picture through `PaintCx::image_with` into `place` (smooth, or nearest above `nearest_above`), clipped to the ready rows when `rows_ready` is set, with the scan line in `accent.accent`; overlays drawn over the picture, each clipped to its marquee's outline (a path) or to its own place.
+- **Painting.** A clip to the widget's box; the surround in `surface.app` in dark themes and `surface.panel` in the light theme (neutral, never the accent); the content rectangle in `surface.glass` with a 1 px `border.default` hairline; the picture through `PaintCx::image_with` into `place` (smooth, or nearest above `nearest_above`), clipped to the ready rows when `rows_ready` is set, with the scan line in `accent.accent`; overlays drawn over the picture and under the marquees, in the order given (the last on top), each clipped to its marquee's outline (a path) or to its own place, and wrapped in `PaintCx::push_layer(opacity)` only when its opacity is below 1.0.
 - **Dim outside.** With at least one marquee, a fill of black at the given opacity over the content, then the glass, picture and overlays drawn again under each marquee's outline as a clip. This needs no blend mode in the scene and is right where marquees overlap; its cost is proportional to the marquees' area.
 - **Marquees.** Each outline is a 1 px light line over a 1 px dark line (`text.bright` over `surface.deep`), offset by one pixel, so it shows on any picture. Inactive ones are dashed (dash segments built as one path; the scene has no dash), the active one solid in `accent.accent` with eight 10 px square handles and, when `rules.rotatable`, a rotate handle on a 20 px stem above the top edge. The chip (`surface.raised`, `text.primary`, `radius.sm`) sits at the rectangle's top start corner in the reading direction and holds the tick box, the text and the turn arrow. A locked marquee draws no handles.
 - **Pointer.** On the active marquee's handle: resize or rotate. On a body: activate (click), move (drag); Ctrl or Shift click changes the selection. On empty content: `EmptyDrag` (Draw makes a `Create`, Pan pans). Middle drag, or Space held with a primary drag, always pans. Secondary click: `on_context`. Double-click (WP-UIK-18's count): `Open`. Escape during a drag: `Cancelled`, and the rectangles go back. During a drag the widget draws the proposal from its own state and sends `Changing`, so a drag costs no app rebuild; on release it sends `Changed` (or `Create`) with the committed, snapped rectangles.
@@ -276,12 +283,16 @@ Arrows are physical in content space in every locale, because the picture does n
 
 Platen applies adjustments per selection, live, on the preview raster. The viewer draws each result as a `RegionOverlay`: the app computes the adjusted pixels for a selection's bounding box (from the preview raster, on a worker), and hands the viewer an `Image` placed on that box and clipped to the marquee, so the overlay follows the marquee while it is dragged and the area outside shows the raw preview. An overlay's image may be a `LiveImage` snapshot (section 4), so a worker that recomputes a band of rows uploads only those. Whole-picture tiles were considered and not taken: a per-marquee overlay is the shape of the problem, costs nothing when there are no adjustments, and needs no tiling in the scene.
 
+- **Layers, each on its own (Platen's G18).** Overlays are independent layers in picture (content) coordinates: zero or more, each its own `Image`, drawn in the order given, moving with zoom and pan. Replacing one overlay's image leaves the others' prepared pixels in the backends' caches, because each is cached by its own image (by the address of its bytes, or by its `LiveImage` id), so the cost of a replacement is that one image's prepare. The app decides the order: Platen puts the active selection's overlay last, so the overlap shows it.
+- **Opacity.** `opacity` below 1.0 fades one overlay (Platen's cross-fade from a half-scale draft to the full result is two overlays for one marquee, the full one fading in). It needs no scene change: `Layer` already carries an opacity.
+- **Nothing else is needed for "Before" or "Show adjustments" off**: the app leaves the overlay out. Turned drawing of a layer is offered by `place` but Platen does not need it (it bakes a turned selection into an upright image with alpha and passes an unturned `place`).
+
 ### Tests, gallery and budgets
 
-- **Tests** (`crates/lintel-test/tests/image_view.rs`): `Transform` round trips and zoom about a point keeping that point fixed; fit and fill for wide and tall content; every row of the keyboard table; drag a handle, a body, a turned rectangle's handle, the rotate handle (with Shift snapping), draw a new rectangle, Escape mid-drag, Ctrl-click selection, a double-click `Open`; the cursor over each zone (`Harness::cursor`); `Changing` during and one `Changed` after a drag; marquees hidden while `show_marquees(false)`; an overlay clipped to a moving marquee; the accessibility tree; a drive-interface test that drags a handle with `act` `drag` and reads the new rectangle through an app-registered action.
-- **Goldens** (`tests/golden/widgets/image_view-*`, 1x and 2x): empty glass with its text; a picture at fit; partly ready with the scan line; three marquees (one turned, one locked, one active with handles) with the dim; an overlay; above 400% (nearest); en-XA and ar-XB; afterglow-light. Plus the accessibility golden.
+- **Tests** (`crates/lintel-test/tests/image_view.rs`): `Transform` round trips and zoom about a point keeping that point fixed; fit and fill for wide and tall content; every row of the keyboard table; drag a handle, a body, a turned rectangle's handle, the rotate handle (with Shift snapping), draw a new rectangle, Escape mid-drag, Ctrl-click selection, a double-click `Open`; the cursor over each zone (`Harness::cursor`); `Changing` during and one `Changed` after a drag; marquees hidden while `show_marquees(false)`; an overlay clipped to a moving marquee; three overlays drawn in the order given, one at opacity 0.5; replacing one overlay's image leaves the other two prepared (a cache counter on the CPU backend, read in the test); the accessibility tree; a drive-interface test that drags a handle with `act` `drag` and reads the new rectangle through an app-registered action.
+- **Goldens** (`tests/golden/widgets/image_view-*`, 1x and 2x): empty glass with its text; a picture at fit; partly ready with the scan line; three marquees (one turned, one locked, one active with handles) with the dim; an overlay; two overlapping overlays, the top one at opacity 0.5; above 400% (nearest); en-XA and ar-XB; afterglow-light. Plus the accessibility golden.
 - **Gallery**: the Canvas page, the image viewer section: a generated test picture (no binary asset; the picture is computed like `picture.rs`'s test scene), three marquees, the dim switch, zoom buttons and a readout label showing `on_pointer` and the active rectangle.
-- **Budgets** (`make image-view-budget`, a release test): a frame while dragging a handle, with a 1 megapixel picture drawn smaller than itself and 50 marquees, at 1280 × 800 1x on the CPU backend (fast mode): p95 8 ms (the toolkit's full-redraw budget, `SPEC.md` "Limits"). A frame with a new 1 megapixel `Image` each frame (a preview filling in, without `LiveImage`): p95 16 ms. Binary growth of the gallery: under 150 KB.
+- **Budgets** (`make image-view-budget`, a release test): a frame while dragging a handle, with a 1 megapixel picture drawn smaller than itself and 50 marquees, at 1280 × 800 1x on the CPU backend (fast mode): p95 8 ms (the toolkit's full-redraw budget, `SPEC.md` "Limits"). A frame with a new 1 megapixel `Image` each frame (a preview filling in, without `LiveImage`): p95 16 ms. Platen's live case (UIK-290): three overlays of 512 × 512 over the 1 megapixel picture, one replaced by a new plain `Image` every frame while a second marquee is dragged: p95 8 ms. Binary growth of the gallery: under 150 KB.
 
 ## 4. Live images (WP-UIK-21)
 
@@ -293,6 +304,7 @@ impl LiveImage {
 	pub fn new(width: u32, height: u32, fill: [u8; 4]) -> LiveImage;          // straight RGBA
 	pub fn write_rows(&mut self, first_row: u32, straight: &[u8]) -> Range<u32>; // whole rows; premultiplied on the way in
 	pub fn write_rect(&mut self, rect: (u32, u32, u32, u32), straight: &[u8]); // x, y, width, height
+	pub fn resize(&mut self, width: u32, height: u32, fill: [u8; 4]);          // same id; all changed; reuses the buffer when it fits
 	pub fn generation(&self) -> u64;
 	pub fn image(&self) -> Image;   // a snapshot: shares the pixels and carries the id, generation and recent changes
 }
@@ -302,10 +314,12 @@ pub struct LiveTag { pub id: u64, pub generation: u64 /* plus the changed row ba
 
 - **What changes.** Each write bumps the generation and records the row band it touched (`write_rect` records its rows). The history keeps 32 generations; a backend further behind than that prepares the whole image again.
 - **Memory.** Pixels are copy on write: a write while a snapshot is still held (the display list the drive interface keeps) copies once, which is a memory copy (about 0.3 ms for a megapixel), not a premultiply, decode or resample.
+- **No allocation in a steady stream (Platen's G19).** A live image keeps one spare buffer. A write while the current buffer is shared moves to the spare when no snapshot holds it any more (`Arc::get_mut` succeeds), copying the current pixels into it first unless the write covers the whole image; so replacing a selection's tile 30 times a second swaps between two buffers and allocates nothing once both exist. `resize` allocates only when the new size is larger than both buffers' capacity (a selection dragged bigger), and keeps the id so the cache entry is replaced, not added.
+- **One cache entry per live image.** Today both backends key a plain image by the address of its bytes and clear the whole cache when it reaches 256 entries, holding every replaced picture's bytes until then (read from `cpu.rs` and `gpu/translate.rs`). A live image's entry is keyed by its id and drawn size and is updated in place on a new generation, so a fast-changing picture never grows the cache. Plain images keep their key; their entries not drawn in the last 120 renders are dropped before the limit is reached, so an app that replaces plain images (Platen before it adopts `LiveImage`) does not hold up to 256 stale pictures or evict its base picture in one clear.
 - **Backends.** A live image is cached by its id and drawn size, not by the address of its bytes. The CPU backend, seeing a newer generation, prepares only the changed rows: copied 1:1, or, for a picture drawn smaller than itself, the output rows whose source span meets a changed band, averaged again by `Image::downscaled_rows` (the same integer code as `downscaled`, so a band update is byte for byte a full one). The GPU backend draws the right pixels by uploading the whole image when the generation changes; vello 0.12 offers no partial texture update through its image API (read from its docs and not tried), so that is noted, not hidden.
 - Plain `Image` is unchanged and its cache keeps its current key.
 
-**Tests.** Scene unit tests: band downscale equals full downscale for random bands and sizes; history overflow falls back to a full prepare; copy on write leaves an old snapshot unchanged. Render tests: a live image written in eight bands renders the same bytes as the finished image built at once, on the CPU golden backend; GPU parity holds; a counter shows the CPU backend touched only the changed rows. **Budget** (`make live-image-budget`): 64 new rows of a 1 megapixel picture drawn smaller than itself, prepare and draw at 1280 × 800 1x CPU: p95 4 ms for the prepare step.
+**Tests.** Scene unit tests: band downscale equals full downscale for random bands and sizes; history overflow falls back to a full prepare; copy on write leaves an old snapshot unchanged; the spare buffer is reused once the old snapshot is dropped; `resize` keeps the id and reuses a large enough buffer. Render tests: a live image written in eight bands renders the same bytes as the finished image built at once, on the CPU golden backend; GPU parity holds; a counter shows the CPU backend touched only the changed rows; 300 replacements of one live image leave the CPU cache at one entry for it; plain images not drawn for 120 renders are dropped. **Budget** (`make live-image-budget`): 64 new rows of a 1 megapixel picture drawn smaller than itself, prepare and draw at 1280 × 800 1x CPU: p95 4 ms for the prepare step. Platen's live case: a 512 × 512 live image rewritten whole 300 times, each followed by a CPU render with the previous display list dropped: p95 2 ms for write plus prepare, and **no allocation** inside `write_rect` or the CPU backend's prepare step after the first two writes (a counting `GlobalAlloc` in the test file, std only, read around those two calls; the rest of a render may allocate as it does today).
 
 ## 5. Text field hints and errors, and the number field (WP-UIK-23)
 
@@ -403,21 +417,29 @@ impl<Msg> Slider<Msg> {
 	pub fn ticks(self, ticks: Vec<(f64, Option<UiText>)>) -> Self; // marks, with optional labels under them
 	pub fn detent(self, value: f64) -> Self;               // the thumb catches within 2 px of it while dragged
 	pub fn reset_to(self, value: f64) -> Self;             // a double-click on the slider returns here
+	pub fn marker(self, value: f64, name: UiText) -> Self; // a reference mark (Platen: where Auto put it), named in the description
+	pub fn label_inline(self, width: f64) -> Self;         // draw the label before the track when it fits in `width`, else above it
 	pub fn value_text(self, text: UiText) -> Self;         // for assistive technology ("Brightness 20")
 	pub fn invalid(self, invalid: bool) -> Self;
 	pub fn on_change(self, f: impl Fn(f64) -> Msg + 'static) -> Self;  // while dragging and on each key
 	pub fn on_commit(self, f: impl Fn(f64) -> Msg + 'static) -> Self;  // on release and on each key
 }
 
-/// A slider and a number field that show the same value, in one row (the field after the slider).
-pub fn slider_with_field<Msg: 'static>(slider: Slider<Msg>, field: NumberField<Msg>) -> Element<Msg>;
+/// A slider and a number field that show the same value, in one row (the field after the slider),
+/// then an optional trailing element (Platen: a reset icon button), aligned to the track's row.
+pub fn slider_with_field<Msg: 'static>(
+	slider: Slider<Msg>, field: NumberField<Msg>, trailing: Option<Element<Msg>>,
+) -> Element<Msg>;
 ```
 
 - A 4 px track (`border.default`), the filled part in `accent.accent` from the minimum (or from the detent when there is one, so −100 to 100 fills from 0), a 14 px thumb, ticks under the track. The minimum is at the start side (mirrored in right to left).
 - **Keys:** Left and Down step down, Right and Up step up (Left and Right swap in right to left), Page keys by the big step, Home and End to the ends. The wheel changes the value only while the slider has the focus. A press on the track moves the thumb there and starts a drag; the cursor is the default over the track and `Grab`/`Grabbing` on the thumb.
+- **While dragging and on release (Platen's G21).** `on_change` fires for every value the thumb passes through while dragging (at most once a frame) and for each key; `on_commit` fires once on release with the final value, and for each key and wheel step. A double-click sends the `reset_to` value through both. Escape during a drag puts the value back and sends it through both.
+- **Marker.** A 2 px by 8 px mark across the track at `value`, in `text.muted`, drawn under the thumb; the detent does not catch on it. Its name joins the slider's description ("Auto: 12"). One marker; more would be a list when a second app needs them.
+- **Inline label (the one-row form).** Without `label_inline` the label is only the accessible name and the app places a visible label, as today. With it the slider draws its own label: when the label's one-line width fits in `width`, before the track on the same row (Platen: 96 px, a 28 px row); otherwise on its own line above the track, so long translations fall back to label-above without the app measuring text. The choice is made in the slider's measure from the width layout gives it, as a wrapping label does (UIK-264), so it follows the window.
 - **Accessibility.** `Slider` role with the numeric value, minimum, maximum, step and the value text.
 
-**Tests.** Keys (both directions), drag with the detent, a press on the track, double-click reset, wheel only when focused, `on_change` during and `on_commit` after, the paired field staying in step both ways. Goldens (`widgets/slider-*`): rest, focused, with ticks and labels, with a detent at the centre, disabled, invalid, the pair, ar-XB, en-XA. Gallery: the Inputs page, the slider section (brightness −100 to 100 with a field and a centre detent; gamma 0.5 to 3.0; quality 1 to 100). Budget: a drag frame within 8 ms (Platen's WP-PLT-4 budget).
+**Tests.** Keys (both directions), drag with the detent, a press on the track, double-click reset (through `on_change` and `on_commit`), Escape mid-drag, the marker drawn and in the description, the inline label in both forms (an en-CA label that fits and an en-XA one that does not, in the same 340 px column), wheel only when focused, `on_change` during and `on_commit` after, the paired field staying in step both ways. Goldens (`widgets/slider-*`): rest, focused, with ticks and labels, with a detent at the centre, with a marker, disabled, invalid, the pair, the one-row form with a reset button (label inline, and label above in en-XA), ar-XB, en-XA. Gallery: the Inputs page, the slider section (brightness −100 to 100 in the one-row form with a field, a centre detent, a marker and a reset button; gamma 0.5 to 3.0; quality 1 to 100). Budget: a drag frame within 8 ms (Platen's WP-PLT-4 budget).
 
 ## 8. Icon buttons, canvas glyphs and the toolbar (WP-UIK-22)
 
@@ -428,6 +450,9 @@ impl<Msg> Button<Msg> {
 	pub fn toggled(self, on: Option<bool>) -> Self; // a toggle button (pressed state); None for a plain one
 	pub fn on_hold(self, start: Msg, end: Msg) -> Self; // start on press (pointer or Space), end on release, leave or focus loss
 }
+impl<Msg> Shortcuts<Msg> {
+	pub fn bind_hold(self, shortcut: Shortcut, start: Msg, end: Msg) -> Self; // a held shortcut (Platen's `\` for Before)
+}
 pub fn segmented_icons<Msg: 'static>(
 	label: UiText, options: impl IntoIterator<Item = (RibbonIcon, UiText)>, selected: usize,
 	on_select: impl Fn(usize) -> Msg + 'static,
@@ -437,10 +462,12 @@ pub fn toolbar<Msg: 'static>(label: UiText, groups: Vec<Vec<Element<Msg>>>) -> E
 
 - **Glyphs** added to the ribbon set, each with an SVG master in `assets/icons/` in the house stroke style: ZoomIn, ZoomOut, ZoomFit, ZoomSelection, RotateLeft, RotateRight, Add, Duplicate, Remove, Detect, Refresh, Portrait, Landscape, Reset, Tick. Rotate left and right and Portrait and Landscape never mirror (they describe a turn and a shape, not a direction).
 - **Toolbar.** One row, a hairline between groups, one Tab stop: Tab lands on the last focused control (else the first) and the next Tab leaves the toolbar; Left and Right (swapped in right to left), Home and End move among the enabled controls. A `Toolbar` node named by `label`. It holds any controls (buttons, a segmented control, a dropdown); a control that uses Left and Right itself (a segmented control) keeps them, and the toolbar moves on at its ends.
-- **Hold.** A button with `on_hold` sends `start` when pressed by the pointer or Space and `end` when released, when the pointer leaves while pressed, or when it loses the focus; it shows its pressed state meanwhile (Platen's "Before", held to compare).
+- **Hold.** A button with `on_hold` sends `start` when pressed by the pointer or Space and `end` when released, when the pointer leaves while pressed, or when it loses the focus; it shows its pressed state meanwhile (Platen's "Before", held to compare). Key releases need nothing new: core already delivers a release as `WidgetEvent::Key` with `pressed: false`, bubbling from the focused widget like a press, and the shell passes winit's released state through (read from `runtime.rs` and the shell's `app.rs`, not run). Auto-repeated presses (`repeat: true`) are ignored, so `start` is sent once. Enter does not hold; it clicks.
+- **Held shortcut.** `Shortcuts::bind_hold` makes `ShortcutHost` send `start` on the first press of the shortcut that the focused chain left alone and `end` on that key's release, whatever modifiers are held by then; repeats are ignored. A text field that types the character consumes the press, so no hold starts there.
+- **The window losing the focus.** Today core clears its pressed pointer without telling the widget and the shell drops winit's synthetic releases, so a hold could stick after Alt+Tab. WP-UIK-29 makes core deliver those releases (section 12); `on_hold` and `bind_hold` then end without any change of their own, and WP-UIK-29's tests cover both.
 - Tooltips come from `tooltip` as today; an icon-only button's tooltip is its name, shortcut and disabled reason.
 
-**Tests.** Icon buttons in every variant and state; a toggled button's pressed state in the tree; the toolbar's Tab and arrow behaviour, with a segmented control inside; glyph goldens at 16 px in each theme. Goldens: `widgets/button-icon-*`, `widgets/segmented-icons-*`, `widgets/toolbar-*` (LTR and ar-XB). Gallery: the Canvas page, the toolbar section (Platen's tool strip shape: View, Detect, Selections, Rotate, Zoom). Budget: binary growth under 40 KB.
+**Tests.** Icon buttons in every variant and state; a toggled button's pressed state in the tree; the toolbar's Tab and arrow behaviour, with a segmented control inside; `on_hold` by pointer (release, leave) and by Space (release, repeats ignored, focus moved away); `bind_hold` start and end, and no hold while a text field has the focus; glyph goldens at 16 px in each theme. Goldens: `widgets/button-icon-*`, `widgets/segmented-icons-*`, `widgets/toolbar-*` (LTR and ar-XB). Gallery: the Canvas page, the toolbar section (Platen's tool strip shape: View, Detect, Selections, Rotate, Zoom). Budget: binary growth under 40 KB.
 
 ## 9. Two-axis scrolling (WP-UIK-26)
 
@@ -494,6 +521,43 @@ impl<Msg> TileGrid<Msg> {
 
 **Tests.** Keys in both layouts and directions, reorder by keys and drag, toggles, actions by pointer and by key, empty text, the tree. Goldens (`widgets/tile_grid-*`): none, one, five tiles in wrap; a strip with an overflow; hover with actions; ar-XB; en-XA. Gallery: the Canvas page, the tile section under the image viewer, its tiles cut from the same test picture. Budget: a key step within 8 ms over 200 tiles with pictures.
 
+## 12. Held input across focus loss, and frame stamps (WP-UIK-29)
+
+Two small additions to core, the shell's frame records, the drive interface and the test adapter, for Platen's hold-to-compare (G20) and its latency gate (G22) (UIK-292, UIK-294).
+
+### Releases when the window loses the focus
+
+- Core keeps the set of keys it has delivered a press for and not yet a release (by `Key`, at most a handful). On `Event::WindowFocused(false)` it delivers, before anything else, a `WidgetEvent::Key` with `pressed: false` for each, bubbling from the focused widget as a real release does, and a `WidgetEvent::PointerUp` (at the last pointer position, the held button) to the widget holding the pressed pointer, in place of clearing `pressed` silently. No `Click` follows. The set empties.
+- The shell keeps dropping winit's synthetic key events (UIK-137): core's releases cover every platform, including Wayland, where winit sends none (winit's documentation, not tried), and the harness.
+- Widgets that end a drag on `PointerUp` (scroll thumbs, the slider, the viewer) now end it when the window loses the focus, which is the right outcome; no golden shows a mid-drag frame after a focus loss.
+
+### Frame stamps
+
+```rust
+pub trait App {
+	/// A number the app chooses for the state its next view shows (Platen: a counter it bumps when
+	/// an adjusted tile lands). Recorded with each painted frame; 0 by default.
+	fn frame_stamp(&self) -> u64 { 0 }
+}
+
+// lintel-shell: Host::frame_stamp(&self) -> u64, default 0, implemented for Runtime<A> as app().frame_stamp(),
+// read right after Host::frame(), so it is the stamp of the model that view was built from.
+
+// lintel-drive::log
+pub struct FrameRecord { /* as today */ pub stamp: u64, pub t_us: u64 } // t_us: when the frame was presented, on the log's clock
+pub fn now_us() -> u64;                                   // the same clock, for an in-process test to stamp its input
+pub fn frames_since(frame: u64) -> Vec<FrameRecord>;      // the kept records after `frame`, oldest first
+
+// protocol: a wait_for condition
+Condition::StampAtLeast { stamp_at_least: u64 }           // the reply carries the first FrameRecord with stamp >= n
+```
+
+- **Where frames are recorded.** The windowed shell after presenting (`t_us` after the present call returns) and the headless runner after its frame, as today with the stamp added; and the test adapter (`lintel-test/src/drive.rs`), which records a frame on each idle paint. With `HarnessBuilder::render_frames(true)` the harness also renders each idle paint with the CPU backend in fast mode before recording, so a latency read from the harness includes rasterising; it is off by default, so no test slows down.
+- **How Platen gates latency.** Its test takes `log::now_us()` and the stamp it expects when it sends a value-changing message, then `wait_for` `stamp_at_least` (or `frames_since`) gives the frame and its `t_us`; the difference is input to pixels on screen. The drive feature carries the log, so the gate runs in the drive-enabled test build, as the drive tests already do.
+- Without the drive feature nothing is recorded and `frame_stamp` is never called. `LINTEL_FRAME_STATS=1` is unchanged.
+
+**Tests.** Core unit tests: a key held across `WindowFocused(false)` reaches the focused widget's ancestors as a release; a pressed pointer gets `PointerUp` and no `Click`; nothing is sent when nothing is held. In `crates/lintel-test/tests/held_input.rs`: a `Button::on_hold` held by Space and by the pointer ends on window focus loss; a `bind_hold` shortcut ends likewise. In `crates/lintel-test/tests/frame_stamps.rs`: an app whose stamp follows a counter; `wait_for` `stamp_at_least` returns the first frame with it, on the test adapter and on the headless runner; `t_us` is monotonic; `render_frames(true)` makes each idle paint cost a render. No golden changes. **Budget:** `make budget` unchanged within noise; recording a frame adds under 5 µs.
+
 ## Order: waves and the stack
 
 At most **two** builders run at once on this plan (UIK-271; Lintel's general rule allows three). Packages in a wave own disjoint files. Core, shell and scene changes come first and separately from the widgets that use them. Each package is one branch and one layer of a stack of pull requests on `liminal-hq-labs/lintel`, bottom to top in the order below, which is also the order they are merged into local `main` (UIK-262).
@@ -511,8 +575,9 @@ At most **two** builders run at once on this plan (UIK-271; Lintel's general rul
 | 9 | WP-UIK-26 Two-axis scrolling | `feat/two-axis-scroll` | 5 | `feat/slider` | P2 (strip), narrow windows |
 | 10 | WP-UIK-27 App catalogue hook and text adapter | `feat/app-catalogue` | 5 | `feat/two-axis-scroll` | P0 (drops two copied files) |
 | 11 | WP-UIK-28 Tile grid and strip | `feat/tile-grid` | 6 | `feat/app-catalogue` | P2 (Items view, WP-PLT-8), **P7** (page strip) |
+| 12 | WP-UIK-29 Held input across focus loss, and frame stamps | `feat/held-input-stamps` | 6 | `feat/tile-grid` | P6 polish (a hold never sticks), **P6's latency gate** |
 
-Real dependencies (what must be merged before a builder starts): 20 needs 18 and 19; 22, 23 need 19 (the scaffold); 24 and 25 need 18 and 19, and 25 needs 23 (its partner field); 26 needs nothing new; 27 needs nothing; 28 needs 22 and 26. The stack's linear order is the merge order, not a dependency chain: layer 4 (scene and renderer) sits above two widget layers only because it runs beside the viewer and nothing below it depends on it.
+Real dependencies (what must be merged before a builder starts): 20 needs 18 and 19; 22, 23 need 19 (the scaffold); 24 and 25 need 18 and 19, and 25 needs 23 (its partner field); 26 needs nothing new; 27 needs nothing; 28 needs 22 and 26; 29 needs 22 (its tests hold a button and a shortcut) and 26 (both edit `runtime.rs`), and 25 needs 22 too, for the reset glyph in its gallery row. The stack's linear order is the merge order, not a dependency chain: layer 4 (scene and renderer) sits above two widget layers only because it runs beside the viewer and nothing below it depends on it.
 
 The image viewer is first because Platen's P2 is its costliest fallback (about 1,200 lines of app-local canvas). Platen's P1 widgets have app-local fallbacks (WP-PLT-4) that are cheap, so they follow; WP-PLT-4 is skipped for any widget Lintel has shipped by the time it starts.
 
@@ -525,8 +590,9 @@ The image viewer is first because Platen's P2 is its costliest fallback (about 1
 | `messages/en-CA.toml` | WP-UIK-19 adds one marker comment block per widget (`# --- image_view ---` and so on, each two lines). A package adds its keys only under its own marker |
 | `SPEC.md` | Each package rewrites only its own bullet under "Platen's additions" |
 | `docs/decisions.md`, `docs/progress.md` | Each package adds its own rows (next free `UIK-n`; the orchestrator renumbers on merge if two collide) and one progress entry |
-| `crates/lintel-core/src/{widget,runtime,tree,state}.rs` | WP-UIK-18 and WP-UIK-26 only, in different waves |
-| `crates/lintel-test/src/harness.rs` | WP-UIK-18 only; later packages put helpers in their own test files |
+| `crates/lintel-core/src/{widget,runtime,tree,state}.rs` | WP-UIK-18, WP-UIK-26 and WP-UIK-29 (`runtime.rs` and `app.rs` only), each in a different wave |
+| `crates/lintel-test/src/harness.rs` | WP-UIK-18, then WP-UIK-29 (`HarnessBuilder::render_frames` only); other packages put helpers in their own test files |
+| `crates/lintel-shell/src/{app,child,headless}.rs` | WP-UIK-18 (the cursor), then WP-UIK-29 (the frame stamp at the existing `record_frame` sites) |
 
 ## Pull requests and the stack
 
@@ -566,6 +632,10 @@ Each swap is one small change in Platen, done when the Lintel package is merged 
 | `widgets/slider.rs` `Slider` with a field beside it | `slider::Slider` and `slider_with_field` | Delete the file; J2's double-click reset is `reset_to(0.0)` |
 | Section headings with the selection chip and folded summaries | `section(..).leading(chip).summary(text)` | — |
 | "Before" held to compare | `Button::on_hold(BeforeOn, BeforeOff)` and leaving that selection's overlay out | — |
+| `\` toggles "Before" (the fallback) | `Shortcuts::bind_hold(backslash, BeforeOn, BeforeOff)` | The key holds instead of toggling |
+| One small image per selection through `image_with`, a new `Image` per result | `RegionOverlay` per selection in `ImageView::overlays`, each backed by one `LiveImage` per selection (`write_rect` or a whole write, `resize` when the box changes); the draft and the full result are two overlays, the full one fading in by `opacity` | The tile cache keeps `LiveImage`s; nothing allocates per result in steady state |
+| App-local slider with its own drag and commit, reset glyph and Auto mark | `Slider::on_change`, `on_commit`, `reset_to`, `marker`, `label_inline(96.0)`, and `slider_with_field(.., Some(reset_button))` | J2 to J5's one-row form needs no app-side measuring |
+| Messages stamped with `Instant::now()` and read by the test | `App::frame_stamp` and `wait_for` `stamp_at_least` (or `log::frames_since`) | WP-PLT-16's latency test reads painted-frame times from Lintel |
 | `LevelsStrip` (app-local) | Stays app-local | — |
 | Fixed 340 px settings column | `split::split(..).limits(300.0, 460.0, 360.0)` | The column's width moves into the model and persists |
 | Tool strip of plain buttons, rotate and orientation as text segments | `Button::icon_only`, `segmented_icons`, `toolbar` | One Tab stop for the strip, as `ui.md` asks |
@@ -581,4 +651,4 @@ Platen's goldens that show these widgets change at each swap; that is expected a
 
 ## Not verified
 
-This plan was written from reading Lintel's code and docs at `a845d99`, not from running anything. In particular: that taffy asks a leaf for its min-content width in the cases UIK-189 describes (read from `tree.rs`'s measure function, not traced); that winit sets the cursor shapes listed on every platform Lintel supports; that vello 0.12 has no partial texture upload; that AccessKit's `ListBoxOption` inside a `Group` reads well in Orca; the binary-size headroom under the 13 MiB CPU-only ceiling (the last recorded size is 12.09 MiB, before later packages); and the cross-product claims for Folio, which come from its source tree's file names (a spread canvas with rotation, slider rows), not from a plan to port it.
+This plan was written from reading Lintel's code and docs at `a845d99`, not from running anything; the G18 to G22 additions from reading it at `30fda15`, likewise not run. In particular: that taffy asks a leaf for its min-content width in the cases UIK-189 describes (read from `tree.rs`'s measure function, not traced); that winit sets the cursor shapes listed on every platform Lintel supports; that vello 0.12 has no partial texture upload; that AccessKit's `ListBoxOption` inside a `Group` reads well in Orca; the binary-size headroom under the 13 MiB CPU-only ceiling (the last recorded size is 12.09 MiB, before later packages); that core delivers key releases end to end from a real keyboard on Wayland, X11 and Windows (read from `runtime.rs`'s `key` and the shell's `translate_key` call, not pressed); that winit sends no synthetic releases on Wayland; that a slider leaf can choose its form in its measure function as a wrapping label will (UIK-264 is itself not built); that the spare-buffer scheme reaches zero allocations once the display list holding the last snapshot is dropped each frame (it depends on the runtime and the drive log not keeping older lists); and the cross-product claims for Folio, which come from its source tree's file names (a spread canvas with rotation, slider rows), not from a plan to port it.
