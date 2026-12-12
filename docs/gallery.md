@@ -15,7 +15,7 @@ The sidebar lists eleven pages. Each shows its widgets in their states: at rest,
 | Progress and log | Determinate, indeterminate (on the frame clock), finished and failed bars, the phase list, and a log view that a pretend build streams into from a thread |
 | Toasts | A button for each tone; toasts float over the window, go by themselves (errors stay) and are announced |
 | Dialogs and file picker | Buttons that open the four message dialogs as modal windows, a dialog drawn inside the page, the last answer, and the folder picker with its Browse button |
-| Canvas and toolbars | Empty until WP-UIK-20, 22 and 28 fill it: the toolbar, the image viewer and the tile grid |
+| Canvas and toolbars | The image viewer (WP-UIK-20): a test target drawn in code, three selection rectangles (one turned, one locked), the dim switch, zoom buttons and a readout of the pointer and the active rectangle; the toolbar and the tile grid are empty until WP-UIK-22 and 28 fill them |
 | Number and slider inputs | Empty until WP-UIK-23 and 25 fill it: the number field and the slider |
 | Sections, splits and scrolling | Empty until WP-UIK-24 and 26 fill it: collapsible sections, split panes and two-axis scrolling |
 

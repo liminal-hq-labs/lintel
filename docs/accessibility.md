@@ -26,6 +26,10 @@ F6 moves the focus to the next region in tree order and Shift+F6 to the previous
 
 A `Picture` with a label is an `Image` node named by the label; one without is decoration and has no node. Give every picture that carries meaning a label.
 
+## The image viewer
+
+An `ImageView` is a focusable `Group` named by the app, and one Tab stop. Its picture is an `Image` node when the app gives `picture_label` (no node otherwise). Its marquees are a `ListBox` named "Selections" (or the app's `marquee_label`) beside which sit one `ListBoxOption` for each marquee, in the order given: the marquee's name and description, its place in the set and the set's size, `selected` for the selection, `toggled` for a tick, and `Focus` and `Click` actions. The group's active descendant is the active marquee. Core nests only a widget's own parts one level, so the options are siblings of the list box, and assistive `Click` and `Focus` on an option are not routed yet (UIK-302). Announcing a keyboard move is the app's. Arrow keys move content in content space in every locale; Tab and Shift+Tab walk the marquees and then leave.
+
 ## Bridges
 
 AT-SPI on Linux and UI Automation on Windows, both through accesskit_winit.
