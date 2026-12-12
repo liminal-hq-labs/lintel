@@ -336,7 +336,7 @@ impl Gallery {
 			tile_grid: tile_grid::State,
 			number_field: number_field::State::default(),
 			slider: slider::State,
-			section_split: section_split::State,
+			section_split: section_split::State::default(),
 			scroll: scroll::State,
 			persist: None,
 		}
