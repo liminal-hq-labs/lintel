@@ -113,6 +113,22 @@ An agent or a test can look at a Lintel app and use it through the drive interfa
 
 Eight pages (window chrome, form controls, menus, lists and navigation, progress and log, toasts, dialogs and file picker, and the ribbon) show every widget in its states. The View menu switches the theme (`afterglow`, `afterglow-dark`, `afterglow-light`, `afterglow-classic`), the language (`en-CA`, `en-XA`, `ar-XB`, `ar`), the scale (system, 100%, 150%, 200%; X11) and the renderer (`auto`, `cpu`, `gpu`) by starting the gallery again with the new setting, since the shell owns those for a running window (UIK-188). The command line takes the same switches. See [docs/gallery.md](docs/gallery.md).
 
+### Platen's additions
+
+Not built yet. The contracts are in [docs/platen-gaps.md](docs/platen-gaps.md) (UIK-261 to UIK-272); each package rewrites its own bullet when it lands.
+
+- **Core input** (WP-UIK-18): `EventCx::click_count` and `pointer`, `Widget::cursor` with `CursorShape` applied by the shell, and `Label::wrap` with `Bounds::min_content`. Not built yet.
+- **Marquee model** (WP-UIK-19): `lintel_widgets::marquee`, turned rectangles in content units with hit-testing, drags, nudges and constraints. Not built yet.
+- **Image viewer** (WP-UIK-20): `ImageView`, a picture with zoom, pan, progressive rows, a marquee layer and per-region overlays. Not built yet.
+- **Live images** (WP-UIK-21): `LiveImage`, a picture updated by rows or rectangles that both backends redraw without starting over. Not built yet.
+- **Icon buttons and the toolbar** (WP-UIK-22): `Button::icon`, `icon_only`, `toggled` and `on_hold`, `segmented_icons`, `toolbar`, and the canvas glyphs. Not built yet.
+- **Number field** (WP-UIK-23): `NumberField`, and `TextField::hint`, `error`, `suffix`, `draft`, `on_commit` and `spin`. Not built yet.
+- **Section and split pane** (WP-UIK-24): `section` and `split`. Not built yet.
+- **Slider** (WP-UIK-25): `Slider` and `slider_with_field`. Not built yet.
+- **Two-axis scrolling** (WP-UIK-26): `ScrollAxis` and `scroll_view_axis`. Not built yet.
+- **App catalogue and text adapter** (WP-UIK-27): `lintel_i18n::build::compile_app`, `register`, `check::check_app`, and `lintel_text::shell::ShellText`. Not built yet.
+- **Tile grid** (WP-UIK-28): `TileGrid` in a wrapping grid or a strip. Not built yet.
+
 ## Interfaces
 
 - `Backend` (in `lintel-render`): `kind`, `describe` and `render(&DisplayList, Target)`.

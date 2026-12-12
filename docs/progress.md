@@ -2,6 +2,22 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — Platen's gaps planned
+
+### Done
+
+- `docs/platen-gaps.md`: the toolkit pieces the Platen scanning app needs, decided gap by gap (UIK-261), with each package's contract, tests, gallery section and budgets, and how Platen swaps its app-local fallbacks for them.
+- `docs/work-packages.md`: WP-UIK-18 to WP-UIK-28 in six waves of at most two builders (UIK-271), with file ownership and ready-to-paste briefs; each package is a layer of a stack of pull requests on `liminal-hq-labs/lintel` (UIK-262).
+- Decisions UIK-261 to UIK-272; `SPEC.md` lists the packages under "Platen's additions" as not built yet.
+
+### Next
+
+- Wave 1: WP-UIK-18 (core input and label wrapping) beside WP-UIK-19 (marquee model and the widget scaffold). Then WP-UIK-20 (image viewer) beside WP-UIK-21 (live images).
+
+### Not verified
+
+- Nothing was built or run; the contracts were written from reading the code at `a845d99`. See the plan's "Not verified".
+
 ## 2026-12-09 — Narrow windows and named buttons
 
 ### Done

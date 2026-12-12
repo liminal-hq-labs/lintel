@@ -75,7 +75,7 @@ Lintel is a [Liminal HQ Labs](https://github.com/liminal-hq-labs) experiment: A 
 - **Toolchain:** Rust 1.98.0, pinned in `rust-toolchain.toml` (with the `x86_64-pc-windows-msvc` target for cross builds). Tests run under `cargo nextest`. `make validate` is the single local gate and runs every check CI runs. Markdown, shell and workflow checks run in Docker.
 - **Running tests:** cap memory and time on a new test, for example `(ulimit -v 4000000; timeout 300 cargo nextest run --workspace --locked)`.
 - **Worktrees** live under `~/source/worktrees/lintel/<topic>`, not beside the repo.
-- **Local only:** the repository has no remote. Do not add one or push. GitHub comes on the owner's go.
+- **Remote:** `origin` is `liminal-hq-labs/lintel` on GitHub (public, created 2026-12-12). Open a pull request for each change as `docs/platen-gaps.md` describes, and never push `main` or tag or publish unless asked. Local `main` may run ahead of `origin/main`: work lands locally first (UIK-262, UIK-273).
 
 ## Licence headers
 
