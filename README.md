@@ -9,7 +9,7 @@
 
 A Rust UI toolkit for Liminal HQ apps: a retained widget tree, the Afterglow look, our own title bar and menus, and the same pixels on Linux and Windows. The first app built on it is the ReactOS remix builder.
 
-> **Status:** experimental and local only. The workspace, the design tokens and the message catalogue exist. Every other crate is a stub that registers the modules the work packages will fill, and the gallery prints its version. There is no remote and nothing is published.
+> **Status:** experimental. The workspace, the design tokens and the message catalogue exist. Every other crate is a stub that registers the modules the work packages will fill, and the gallery prints its version. Nothing is released.
 
 ## What it's for
 

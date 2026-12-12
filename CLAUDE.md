@@ -13,7 +13,7 @@ Lintel is a Liminal HQ Labs experiment: A Rust UI toolkit for Liminal HQ apps. E
 - **Git.** Topic branches, merge commits only, branches deleted on merge. Never push, tag, publish or dispatch workflows unless asked. Never `git add -A` or `git commit -a`. `PLAN.md` stays out of git.
 - **Formatting.** Tabs everywhere except YAML. Rust uses rustfmt with hard tabs (`rustfmt.toml`).
 - **Toolchain.** Rust 1.98.0 (`rust-toolchain.toml`), `cargo nextest`. `make validate` is the single local gate. Markdown, shell and workflow checks run in Docker. Cap memory and time on new tests (`ulimit -v`, `timeout`).
-- **Local only.** No remote: never add one or push. Worktrees live under `~/source/worktrees/lintel/<topic>`.
+- **Remote.** `origin` is `liminal-hq-labs/lintel` (public). Push topic branches and open pull requests only as the plan says; never push `main`, tag or publish unless asked. Worktrees live under `~/source/worktrees/lintel/<topic>`.
 - **Architecture.** `lintel-tokens`, `-i18n`, `-scene`, `-text` and `-core` have no platform dependency; only `lintel-shell` touches the OS window. One display list, two backends (CPU for goldens and fallback, GPU behind the default `gpu` feature). Widgets read theme roles, never hex values, and take `UiText`, never `&str` (`cargo xtask check-i18n`). One module per widget. `lintel-shell`'s `Platform` trait is the seam between `src/linux/**` and `src/windows/**`. `SPEC.md` first.
 - **Headers.** SPDX header on every source, script, YAML, TOML and SVG file: summary line, blank, "(c) Copyright 2026 Liminal HQ, Scott Morris", `SPDX-License-Identifier: Apache-2.0 OR MIT`.
 - **CI.** One job per check. Shared images come from `liminal-hq/.github`. Dependabot is off unless the project opts in.
