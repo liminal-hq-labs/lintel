@@ -37,7 +37,8 @@ fn tall(page: Page) -> f64 {
 		Page::Toasts => 590.0,
 		Page::Dialogs => 970.0,
 		Page::Ribbon => 1000.0,
-		Page::Canvas | Page::Inputs | Page::Layout => 660.0,
+		Page::Canvas => 1000.0,
+		Page::Inputs | Page::Layout => 660.0,
 	}
 }
 
@@ -362,4 +363,29 @@ fn opening_a_dialog_without_a_shell_does_nothing() {
 fn the_title_is_from_the_catalogue() {
 	let ui = page(Page::Chrome);
 	assert_eq!(ui.app().title().resolve(), "Window chrome — Lintel gallery");
+}
+
+/// The picture's box in the canvas page's accessibility tree: where the image viewer draws it.
+fn viewer_picture(ui: &mut Harness<Gallery>) -> String {
+	ui.a11y_text()
+		.lines()
+		.find(|line| line.contains("Image name=\"Test pattern\""))
+		.expect("the viewer's picture is in the tree")
+		.trim()
+		.to_string()
+}
+
+#[test]
+fn the_image_viewers_zoom_buttons_change_what_it_shows() {
+	let mut ui = page(Page::Canvas);
+	let fitted = viewer_picture(&mut ui);
+	ui.click_named("Zoom in");
+	let zoomed = viewer_picture(&mut ui);
+	assert_ne!(fitted, zoomed, "zooming in changes the picture's box");
+	ui.click_named("Fit");
+	assert_eq!(
+		viewer_picture(&mut ui),
+		fitted,
+		"Fit goes back to the whole picture"
+	);
 }

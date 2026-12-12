@@ -332,7 +332,7 @@ impl Gallery {
 			window_menu: None,
 			always_on_top: false,
 			toolbar: toolbar::State,
-			image_view: image_view::State,
+			image_view: image_view::State::default(),
 			tile_grid: tile_grid::State,
 			number_field: number_field::State,
 			slider: slider::State,

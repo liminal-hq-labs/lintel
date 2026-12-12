@@ -1,0 +1,7 @@
+Window name="Image viewer" focused bounds=(0,0 392x272)
+  Group name="Preview" actions=[Focus] bounds=(16,16 360x240)
+    Image name="Test chart" bounds=(47,24 299x224)
+    ListBox name="Selections" bounds=(16,16 360x240)
+    ListBoxOption name="Selection 1" toggled=True actions=[Click,Focus] bounds=(77,76 90x75)
+    ListBoxOption name="Selection 2" actions=[Click,Focus] bounds=(166,103 91x82)
+    ListBoxOption name="Selection 3" actions=[Click,Focus] bounds=(256,136 60x75)

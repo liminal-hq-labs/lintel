@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test budget log-budget lists-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
+.PHONY: validate fmt clippy test budget log-budget lists-budget image-view-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
 
-validate: fmt clippy test budget log-budget lists-budget goldens parity headers i18n tokens size deny markdown banner
+validate: fmt clippy test budget log-budget lists-budget image-view-budget goldens parity headers i18n tokens size deny markdown banner
 
 fmt:
 	cargo fmt --all -- --check
@@ -37,6 +37,13 @@ log-budget:
 lists-budget:
 	cargo test --release --locked -p lintel-test --test lists_budget --no-run
 	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test lists_budget -- --nocapture
+
+# The image viewer's speed budgets (8 ms a frame dragging a handle with 50 marquees over a 1 megapixel
+# picture, 16 ms with a new picture each frame, 8 ms for Platen's live overlay case), release only,
+# capped the same way: built without a cap, run at 6 GB of address space and 5 minutes.
+image-view-budget:
+	cargo test --release --locked -p lintel-test --test image_view_budget --no-run
+	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test image_view_budget -- --nocapture --test-threads=1
 
 i18n:
 	cargo xtask check-i18n
