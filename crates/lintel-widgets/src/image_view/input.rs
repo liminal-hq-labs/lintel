@@ -203,6 +203,7 @@ impl<Msg: 'static> ImageView<Msg> {
 				cx.consume();
 			}
 			WidgetEvent::Wheel { delta } => self.wheel(cx, *delta),
+			WidgetEvent::Key(key) => self.key(cx, key),
 			WidgetEvent::FocusLost => {
 				cx.state_mut::<Interact>().space = false;
 			}
@@ -419,7 +420,12 @@ impl<Msg: 'static> ImageView<Msg> {
 	}
 
 	/// Sends `view` when it shows something other than the current one.
-	fn send_view_if_changed(&self, cx: &mut EventCx<'_, Msg>, layout: &Layout, view: View) {
+	pub(super) fn send_view_if_changed(
+		&self,
+		cx: &mut EventCx<'_, Msg>,
+		layout: &Layout,
+		view: View,
+	) {
 		let geometry = self.geometry(layout.rect.size());
 		if view.resolve(&geometry) != layout.transform {
 			self.emit_view(cx, view);

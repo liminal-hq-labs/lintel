@@ -1180,6 +1180,9 @@
 # --- image_view ---
 # Keys for the image viewer go below this line, as `image_view.*`, each with a translator note.
 
+# translator: Accessible name of the list of selection rectangles on an image, in the image viewer. Read by a screen reader before the rectangles' own names.
+"image_view.selections" = "Selections"
+
 # --- marquee ---
 # Keys for the selection rectangles go below this line, as `marquee.*`, each with a translator note.
 

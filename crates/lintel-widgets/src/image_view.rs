@@ -21,7 +21,9 @@
 //! [`MarqueeEvent::Create`]) with the constrained, snapped result. Escape during a drag sends
 //! [`MarqueeEvent::Cancelled`] and the rectangles go back.
 
+mod access;
 mod input;
+mod keys;
 mod paint;
 mod transform;
 
@@ -31,7 +33,7 @@ use lintel_core::cursor::{CursorCx, CursorShape};
 use lintel_core::element::Element;
 use lintel_core::event::WidgetEvent;
 use lintel_core::geometry::{Point, Rect, Size};
-use lintel_core::widget::{Bounds, EventCx, MeasureCx, PaintCx, Widget};
+use lintel_core::widget::{Access, AccessCx, Bounds, EventCx, MeasureCx, PaintCx, Widget};
 use lintel_i18n::UiText;
 use lintel_scene::image::Image;
 
@@ -124,6 +126,7 @@ type ContextCallback<Msg> = Rc<dyn Fn(Option<MarqueeId>, Point, Point) -> Msg>;
 
 /// The image viewer.
 pub struct ImageView<Msg> {
+	label: UiText,
 	content: Size,
 	picture: Option<(Image, Rect)>,
 	picture_label: Option<UiText>,
@@ -143,6 +146,7 @@ pub struct ImageView<Msg> {
 	dim_outside: Option<f32>,
 	show_marquees: bool,
 	overlays: Vec<RegionOverlay>,
+	marquee_label: Option<UiText>,
 	on_view: Option<Callback<View, Msg>>,
 	on_marquee: Option<Callback<MarqueeEvent, Msg>>,
 	on_context: Option<ContextCallback<Msg>>,
@@ -150,10 +154,11 @@ pub struct ImageView<Msg> {
 }
 
 impl<Msg> ImageView<Msg> {
-	/// A viewer for content `content` units across. It shows no picture
+	/// A viewer for content `content` units across, as a group named `label`. It shows no picture
 	/// and no marquees until it is given them.
-	pub fn new(content: Size) -> Self {
+	pub fn new(label: UiText, content: Size) -> Self {
 		ImageView {
+			label,
 			content,
 			picture: None,
 			picture_label: None,
@@ -173,6 +178,7 @@ impl<Msg> ImageView<Msg> {
 			dim_outside: None,
 			show_marquees: true,
 			overlays: Vec::new(),
+			marquee_label: None,
 			on_view: None,
 			on_marquee: None,
 			on_context: None,
@@ -292,6 +298,12 @@ impl<Msg> ImageView<Msg> {
 		self
 	}
 
+	/// The accessible name of the list of marquees (default "Selections").
+	pub fn marquee_label(mut self, label: UiText) -> Self {
+		self.marquee_label = Some(label);
+		self
+	}
+
 	/// Reports a new [`View`] when the user zooms or pans.
 	pub fn on_view(mut self, f: impl Fn(View) -> Msg + 'static) -> Self {
 		self.on_view = Some(Rc::new(f));
@@ -372,6 +384,10 @@ impl<Msg: 'static> Widget<Msg> for ImageView<Msg> {
 
 	fn cursor(&self, cx: &CursorCx<'_>, pos: Point) -> Option<CursorShape> {
 		self.cursor_at(cx, pos)
+	}
+
+	fn access(&self, cx: &AccessCx<'_>) -> Option<Access> {
+		self.describe(cx)
 	}
 
 	fn focusable(&self) -> bool {
