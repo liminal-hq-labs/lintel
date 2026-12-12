@@ -21,14 +21,17 @@
 //! [`MarqueeEvent::Create`]) with the constrained, snapped result. Escape during a drag sends
 //! [`MarqueeEvent::Cancelled`] and the rectangles go back.
 
+mod input;
 mod paint;
 mod transform;
 
-use std::marker::PhantomData;
+use std::rc::Rc;
 
+use lintel_core::cursor::{CursorCx, CursorShape};
 use lintel_core::element::Element;
-use lintel_core::geometry::{Rect, Size};
-use lintel_core::widget::{Bounds, MeasureCx, PaintCx, Widget};
+use lintel_core::event::WidgetEvent;
+use lintel_core::geometry::{Point, Rect, Size};
+use lintel_core::widget::{Bounds, EventCx, MeasureCx, PaintCx, Widget};
 use lintel_i18n::UiText;
 use lintel_scene::image::Image;
 
@@ -112,6 +115,13 @@ pub enum MarqueeEvent {
 	Open(Option<MarqueeId>),
 }
 
+/// What the viewer's builder methods keep for the callbacks.
+type Callback<In, Msg> = Rc<dyn Fn(In) -> Msg>;
+
+/// The context callback's arguments: the marquee under the pointer, the window point and the
+/// content point.
+type ContextCallback<Msg> = Rc<dyn Fn(Option<MarqueeId>, Point, Point) -> Msg>;
+
 /// The image viewer.
 pub struct ImageView<Msg> {
 	content: Size,
@@ -128,10 +138,15 @@ pub struct ImageView<Msg> {
 	active: Option<MarqueeId>,
 	selected: Vec<MarqueeId>,
 	rules: MarqueeRules,
+	nudge_steps: (f64, f64, f64),
+	empty_drag: EmptyDrag,
 	dim_outside: Option<f32>,
 	show_marquees: bool,
 	overlays: Vec<RegionOverlay>,
-	messages: PhantomData<fn() -> Msg>,
+	on_view: Option<Callback<View, Msg>>,
+	on_marquee: Option<Callback<MarqueeEvent, Msg>>,
+	on_context: Option<ContextCallback<Msg>>,
+	on_pointer: Option<Callback<Option<Point>, Msg>>,
 }
 
 impl<Msg> ImageView<Msg> {
@@ -153,10 +168,15 @@ impl<Msg> ImageView<Msg> {
 			active: None,
 			selected: Vec::new(),
 			rules: MarqueeRules::default(),
+			nudge_steps: (1.0, 10.0, 0.1),
+			empty_drag: EmptyDrag::Draw,
 			dim_outside: None,
 			show_marquees: true,
 			overlays: Vec::new(),
-			messages: PhantomData,
+			on_view: None,
+			on_marquee: None,
+			on_context: None,
+			on_pointer: None,
 		}
 	}
 
@@ -238,6 +258,19 @@ impl<Msg> ImageView<Msg> {
 		self
 	}
 
+	/// How far an arrow key nudges, in content units: `small` for a plain arrow, `large` with
+	/// Shift and `fine` with Ctrl.
+	pub fn nudge_steps(mut self, small: f64, large: f64, fine: f64) -> Self {
+		self.nudge_steps = (small, large, fine);
+		self
+	}
+
+	/// What a primary drag on empty content does (default: draw a rectangle).
+	pub fn empty_drag(mut self, what: EmptyDrag) -> Self {
+		self.empty_drag = what;
+		self
+	}
+
 	/// Dims the content outside the marquees by `opacity` (Platen: 0.35). `None` draws no dim.
 	pub fn dim_outside(mut self, opacity: Option<f32>) -> Self {
 		self.dim_outside = opacity;
@@ -256,6 +289,34 @@ impl<Msg> ImageView<Msg> {
 	/// the others cached.
 	pub fn overlays(mut self, overlays: Vec<RegionOverlay>) -> Self {
 		self.overlays = overlays;
+		self
+	}
+
+	/// Reports a new [`View`] when the user zooms or pans.
+	pub fn on_view(mut self, f: impl Fn(View) -> Msg + 'static) -> Self {
+		self.on_view = Some(Rc::new(f));
+		self
+	}
+
+	/// Reports what the user did to the marquees.
+	pub fn on_marquee(mut self, f: impl Fn(MarqueeEvent) -> Msg + 'static) -> Self {
+		self.on_marquee = Some(Rc::new(f));
+		self
+	}
+
+	/// Reports a secondary click: the marquee under it, the window point and the content point.
+	pub fn on_context(
+		mut self,
+		f: impl Fn(Option<MarqueeId>, Point, Point) -> Msg + 'static,
+	) -> Self {
+		self.on_context = Some(Rc::new(f));
+		self
+	}
+
+	/// Reports the content point under the pointer whenever it changes, and `None` when the
+	/// pointer leaves.
+	pub fn on_pointer(mut self, f: impl Fn(Option<Point>) -> Msg + 'static) -> Self {
+		self.on_pointer = Some(Rc::new(f));
 		self
 	}
 
@@ -299,7 +360,18 @@ impl<Msg: 'static> Widget<Msg> for ImageView<Msg> {
 	}
 
 	fn paint(&self, cx: &mut PaintCx<'_>) {
-		paint::paint(self, cx, &[]);
+		let proposal = cx
+			.state::<input::Interact>()
+			.map_or_else(Vec::new, |state| state.proposal().to_vec());
+		paint::paint(self, cx, &proposal);
+	}
+
+	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
+		self.handle(cx, event);
+	}
+
+	fn cursor(&self, cx: &CursorCx<'_>, pos: Point) -> Option<CursorShape> {
+		self.cursor_at(cx, pos)
 	}
 
 	fn focusable(&self) -> bool {

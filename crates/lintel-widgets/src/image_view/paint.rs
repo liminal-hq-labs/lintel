@@ -20,7 +20,7 @@ use lintel_tokens::{Rgba, Scheme};
 use super::transform::Transform;
 use super::{ImageView, RegionOverlay};
 use crate::marquee::{
-	self, Handle, Marquee, MarqueeId, MarqueeRect, Quarter, handle_position, tick_position,
+	self, Drag, Handle, Marquee, MarqueeId, MarqueeRect, Quarter, handle_position, tick_position,
 };
 
 /// A handle's visible side, in logical pixels.
@@ -57,6 +57,12 @@ impl Layout {
 	pub fn to_window(self, p: Point) -> Point {
 		let s = self.transform.to_screen(p);
 		Point::new(self.rect.x0 + s.x, self.rect.y0 + s.y)
+	}
+
+	/// A window point in content units.
+	pub fn content_at(self, p: Point) -> Point {
+		self.transform
+			.to_content(Point::new(p.x - self.rect.x0, p.y - self.rect.y0))
 	}
 
 	/// A content rectangle in window coordinates.
@@ -272,8 +278,13 @@ pub(super) fn paint<Msg>(
 				a: alpha,
 			},
 		);
-		for shown in &marquees {
-			let shape = outline(&layout, &shown.rect);
+		let drawn = proposal
+			.iter()
+			.find(|(id, _)| *id == Drag::NEW)
+			.map(|(_, rect)| rect);
+		let rects = marquees.iter().map(|shown| &shown.rect).chain(drawn);
+		for each in rects {
+			let shape = outline(&layout, each);
 			let bounds = shape.bounding_box();
 			if bounds.intersect(rect).is_zero_area() {
 				continue;
@@ -297,6 +308,11 @@ pub(super) fn paint<Msg>(
 
 	if marked {
 		paint_marquees(view, cx, &layout, &colours, &marquees);
+	}
+	if let Some((_, drawn)) = proposal.iter().find(|(id, _)| *id == Drag::NEW) {
+		let corners = window_corners(&layout, drawn);
+		cx.stroke(dashed(&corners, Point::new(1.0, 1.0)), 1.0, colours.dark);
+		cx.stroke(dashed(&corners, Point::ZERO), 1.0, colours.accent);
 	}
 	paint_indicators(cx, &layout, &colours);
 	cx.pop_clip();
@@ -643,6 +659,19 @@ pub(super) fn thumb(layout: &Layout, axis: Axis, rtl: bool) -> Option<Rect> {
 			};
 			Rect::new(x0, rect.y0 + at, x1, rect.y0 + at + length)
 		}
+	})
+}
+
+/// The strip along the edge that takes a press as a scroll indicator's, when the content overflows
+/// on `axis`.
+pub(super) fn gutter(layout: &Layout, axis: Axis, rtl: bool) -> Option<Rect> {
+	thumb(layout, axis, rtl)?;
+	let rect = layout.rect;
+	let width = THUMB_INSET * 2.0 + THUMB_WIDTH;
+	Some(match axis {
+		Axis::Horizontal => Rect::new(rect.x0, rect.y1 - width, rect.x1, rect.y1),
+		Axis::Vertical if rtl => Rect::new(rect.x0, rect.y0, rect.x0 + width, rect.y1),
+		Axis::Vertical => Rect::new(rect.x1 - width, rect.y0, rect.x1, rect.y1),
 	})
 }
 
