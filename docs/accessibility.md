@@ -34,6 +34,10 @@ An `ImageView` is a focusable `Group` named by the app, and one Tab stop. Its pi
 
 A `TextField` with `spin` (and so every `NumberField`) is a `SpinButton` named by its label, with a numeric value, minimum, maximum and step, and the unit after the number in its value text ("300 dpi"). Its `hint` or `error` is its description, and an error marks it invalid. `SetValue` commits through the same path as Enter, so a screen reader sets a number that is clamped, snapped and rounded like a typed one. The two steppers are `Button` parts named "Increase {label}" and "Decrease {label}" with their bounds; core has no action for them, so assistive technology changes the number with `SetValue` (UIK-315).
 
+## Sections and split panes
+
+A `section` heading is a focusable `Button` named by the title with `expanded` set; its body is a `Group` named by the title and is in the tree only while open. A trailing element is a sibling of the heading, never inside it, so its own node stays reachable. The heading does not set `controls` (a widget cannot name a sibling's node id; UIK-322), and the accessibility goldens do not print `expanded` (UIK-324), so the section's tests read it from the node. A `split` divider is a focusable `Splitter` named by the app's label, vertical, with the first pane's width as its numeric value, the limits as minimum and maximum and the key step; it has no `SetValue` (UIK-328).
+
 ## Bridges
 
 AT-SPI on Linux and UI Automation on Windows, both through accesskit_winit.

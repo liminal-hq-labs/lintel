@@ -1,0 +1,4 @@
+Window name="Split" bounds=(0,0 800x200)
+  Button name="First" actions=[Click,Focus] bounds=(0,0 300x200)
+  Splitter name="Settings width" now=300 min=200 max=400 focused actions=[Focus] bounds=(300,0 6x200)
+  Button name="Second" actions=[Click,Focus] bounds=(306,0 494x200)

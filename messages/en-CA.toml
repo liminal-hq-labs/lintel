@@ -667,6 +667,45 @@
 # translator: Heading of the collapsible section and split pane section of the layout page.
 "gallery.layout.section_split" = "Sections and split panes"
 
+# translator: Caption under the heading of the sections and split panes section of the layout page. Describes how to use the divider and the section headings.
+"gallery.layout.section_split.caption" = "Drag the divider, or focus it and use the arrow keys. Double-click it to restore its width. Open and close a section by clicking its heading or pressing Enter or Space on it."
+
+# translator: Name of the divider between the two panes of the split on the layout page. Read aloud by a screen reader, with the width of the left pane as its value.
+"gallery.layout.section_split.divider" = "Settings width"
+
+# translator: Title of the first collapsible section of the settings column on the layout page. The section is about how the scanner reads the page.
+"gallery.layout.section_split.mode" = "Scan mode"
+
+# translator: Text in the open "Scan mode" section on the layout page. It is long on purpose, to show text wrapping inside a narrow column instead of widening it.
+"gallery.layout.section_split.mode_hint" = "Pick how the scanner reads the page. A long explanation like this one wraps at the width of the column instead of making the column wider."
+
+# translator: Title of the second collapsible section of the settings column on the layout page. The section is about how sharp the scan is.
+"gallery.layout.section_split.resolution" = "Resolution"
+
+# translator: One line shown under the "Resolution" section's title while the section is closed, summarising what is inside it.
+"gallery.layout.section_split.resolution_summary" = "300 dpi, 24-bit colour"
+
+# translator: Text in the "Resolution" section on the layout page, shown when the section is open.
+"gallery.layout.section_split.resolution_hint" = "More dots per inch keeps finer detail and makes a larger file."
+
+# translator: Name of the short switch at the end of the "Resolution" section's heading. Turning it on shows this setting's effect in the preview pane.
+"gallery.layout.section_split.preview_switch" = "Preview"
+
+# translator: Title of the third collapsible section of the settings column on the layout page. The section is about colour corrections.
+"gallery.layout.section_split.adjustments" = "Colour adjustments"
+
+# translator: One line shown under the "Colour adjustments" section's title while the section is closed, summarising what is inside it.
+"gallery.layout.section_split.adjustments_summary" = "Automatic exposure, contrast +10"
+
+# translator: Text in the "Colour adjustments" section on the layout page, shown when the section is open.
+"gallery.layout.section_split.adjustments_hint" = "Exposure, contrast and colour balance apply to the whole scan."
+
+# translator: Text in the large pane beside the settings column on the layout page. The pane stands in for an image preview.
+"gallery.layout.section_split.preview" = "Preview"
+
+# translator: Short instruction in the preview pane on the layout page, telling the reader how to hide or restore the settings column from the divider.
+"gallery.layout.section_split.collapse_hint" = "Focus the divider and press Enter to hide or restore the settings column."
+
 # translator: Heading of the two-axis scrolling section of the layout page.
 "gallery.layout.scroll" = "Scrolling in two directions"
 

@@ -2,6 +2,24 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-12 — WP-UIK-24: the collapsible section and the split pane
+
+### Done
+
+- `lintel_widgets::section::section` with `trailing`, `leading`, `summary` and `description` (UIK-321 to UIK-324): a 32 px heading row with a mirrored chevron, wrapping title and summary, Enter, Space and click toggling, a trailing element that is its own Tab stop, and the `expanded` heading with a body group.
+- `lintel_widgets::split::split` with `limits`, `default_position`, `collapsed`, `on_collapse` and `step` (UIK-325 to UIK-328): a 6 px divider with the column-resize cursor, drag, double click, keys in both reading directions, collapse, and the `Splitter` node.
+- The Layout page's sections and split panes section (UIK-329) and `make section-split-budget` in `make validate`.
+- `crates/lintel-test/tests/section_split.rs` (27 tests, goldens `widgets/section-*` and `widgets/split-*`, the Layout page's goldens; the test window for Layout is 900 px tall).
+
+### Next
+
+- WP-UIK-26 fills the scrolling half of the Layout page. Platen swaps its fixed 340 px column for `split(..).limits(300.0, 460.0, 360.0)` and its `Section` for `section`.
+- Core could let a heading name its body (`controls`), add `expanded` to the accessibility dump, and a semibold face could be bundled for the title (UIK-322 to UIK-324).
+
+### Not verified
+
+- No real screen reader or Windows run; the dumps are the harness's. The divider and the heading were driven by the harness, not a mouse, and the cursor shape was read from the runtime, not seen on a desktop.
+
 ## 2026-12-12 — WP-UIK-23: text field hints and errors, and the number field
 
 ### Done
