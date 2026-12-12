@@ -14,6 +14,7 @@ pub mod clip;
 pub mod image;
 pub mod layer;
 pub mod list;
+pub mod live;
 pub mod paint;
 pub mod shape;
 pub mod text_run;

@@ -8,9 +8,12 @@
 //! Shadows are blurred once per theme load on the CPU and drawn as nine-slice images by both
 //! backends, so they are deterministic and cheap. The display list only carries them.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use crate::shape::Insets;
+
+pub use crate::live::{LiveImage, LiveTag, RowBands};
 
 /// How an image is resampled when it is drawn at a size other than its own.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -47,6 +50,8 @@ pub struct Image {
 	pub height: u32,
 	/// `width * height * 4` bytes, row by row, premultiplied.
 	pub pixels: Arc<[u8]>,
+	/// Set on a snapshot of a [`LiveImage`]: which live image it is and what changed lately.
+	pub(crate) live: Option<Arc<LiveTag>>,
 }
 
 impl Image {
@@ -60,8 +65,24 @@ impl Image {
 			width,
 			height,
 			pixels,
+			live: None,
 		})
 	}
+
+	/// The live image this is a snapshot of, with its generation and recent changes, or `None` for
+	/// a plain image. Backends key a live image by its id and update their copy in place.
+	pub fn live(&self) -> Option<&LiveTag> {
+		self.live.as_deref()
+	}
+}
+
+/// Multiplies a straight RGBA8 pixel by its alpha, rounded to nearest.
+pub(crate) fn premultiplied(pixel: [u8; 4]) -> [u8; 4] {
+	let alpha = u32::from(pixel[3]);
+	// (c * a + 127) / 255 is exact rounding for 8-bit values, and integer-only so it is the
+	// same on every machine.
+	let scale = |channel: u8| ((u32::from(channel) * alpha + 127) / 255) as u8;
+	[scale(pixel[0]), scale(pixel[1]), scale(pixel[2]), pixel[3]]
 }
 
 impl Image {
@@ -77,16 +98,7 @@ impl Image {
 		}
 		let mut pixels = Vec::with_capacity(expected);
 		for pixel in straight.as_chunks::<4>().0 {
-			let alpha = u32::from(pixel[3]);
-			// (c * a + 127) / 255 is exact rounding for 8-bit values, and integer-only so it is the
-			// same on every machine.
-			let scale = |channel: u8| ((u32::from(channel) * alpha + 127) / 255) as u8;
-			pixels.extend_from_slice(&[
-				scale(pixel[0]),
-				scale(pixel[1]),
-				scale(pixel[2]),
-				pixel[3],
-			]);
+			pixels.extend_from_slice(&premultiplied(*pixel));
 		}
 		Image::new(width, height, pixels)
 	}
@@ -103,54 +115,89 @@ impl Image {
 		if (width, height) == (self.width, self.height) {
 			return Some(self.clone());
 		}
-		let columns = spans(self.width, width);
-		let rows = spans(self.height, height);
+		let mut out = vec![0_u8; width as usize * height as usize * 4];
+		self.downscaled_rows(width, height, 0..height, &mut out);
+		Image::new(width, height, out)
+	}
+
+	/// Averages the output rows `rows` of the `width` by `height` average of this image into `into`,
+	/// the whole output's `width * height * 4` bytes, and leaves the other rows alone. It is the
+	/// code [`downscaled`](Image::downscaled) runs, so a band of rows is byte for byte what the
+	/// whole average holds there, and it allocates nothing. Returns `false` and writes nothing
+	/// when the size is zero or larger than the image's own, when `into` is the wrong length or
+	/// when `rows` reaches past `height`.
+	pub fn downscaled_rows(
+		&self,
+		width: u32,
+		height: u32,
+		rows: Range<u32>,
+		into: &mut [u8],
+	) -> bool {
+		let wanted = width as usize * height as usize * 4;
+		if width == 0
+			|| height == 0
+			|| width > self.width
+			|| height > self.height
+			|| into.len() != wanted
+			|| rows.end > height
+		{
+			return false;
+		}
 		let stride = self.width as usize * 4;
 		let area = u64::from(self.width) * u64::from(self.height);
-		let mut out = Vec::with_capacity(width as usize * height as usize * 4);
-		for row in &rows {
-			for column in &columns {
+		let (from_x, to_x) = (u64::from(self.width), u64::from(width));
+		let (from_y, to_y) = (u64::from(self.height), u64::from(height));
+		for row in rows {
+			let (first_y, last_y, start_y, end_y) = cover(u64::from(row), from_y, to_y);
+			// The columns are walked in order, so each one's first source pixel follows from the
+			// last of the one before and no division is needed per pixel.
+			let mut last_x = 0_u64;
+			for column in 0..width {
+				let start_x = u64::from(column) * from_x;
+				let end_x = start_x + from_x;
+				let first_x = if column == 0 {
+					0
+				} else {
+					last_x + u64::from((last_x + 1) * to_x <= start_x)
+				};
+				last_x = first_x;
+				while (last_x + 1) * to_x < end_x {
+					last_x += 1;
+				}
 				let mut sum = [0_u64; 4];
-				for (y, weight_y) in row {
-					for (x, weight_x) in column {
-						let weight = u64::from(*weight_x) * u64::from(*weight_y);
-						let at = *y as usize * stride + *x as usize * 4;
-						for (channel, total) in sum.iter_mut().enumerate() {
-							*total += u64::from(self.pixels[at + channel]) * weight;
+				for y in first_y..=last_y {
+					let weight_y = overlap(y, to_y, start_y, end_y);
+					let line = y as usize * stride;
+					let span =
+						&self.pixels[line + first_x as usize * 4..line + (last_x as usize + 1) * 4];
+					for (x, pixel) in (first_x..=last_x).zip(span.as_chunks::<4>().0) {
+						let weight = overlap(x, to_x, start_x, end_x) * weight_y;
+						for (total, channel) in sum.iter_mut().zip(pixel) {
+							*total += u64::from(*channel) * weight;
 						}
 					}
 				}
-				for total in sum {
-					out.push(((total + area / 2) / area) as u8);
+				let at = (row as usize * width as usize + column as usize) * 4;
+				for (channel, total) in sum.into_iter().enumerate() {
+					into[at + channel] = ((total + area / 2) / area) as u8;
 				}
 			}
 		}
-		Image::new(width, height, out)
+		true
 	}
 }
 
-/// For each of `to` new pixels, the source pixels (of `from`) it covers and how much of each, in
-/// units of `1 / to` of a source pixel.
-type Spans = Vec<Vec<(u32, u32)>>;
+/// The source pixels new pixel `new` of `to` covers out of `from`: the first and last, and the
+/// span in units where a source pixel is `to` wide.
+fn cover(new: u64, from: u64, to: u64) -> (u64, u64, u64, u64) {
+	let (start, end) = (new * from, (new + 1) * from);
+	(start / to, (end - 1) / to, start, end)
+}
 
-fn spans(from: u32, to: u32) -> Spans {
-	let (from, to) = (u64::from(from), u64::from(to));
-	(0..to)
-		.map(|new| {
-			// New pixel `new` covers [new * from, (new + 1) * from) in units where a source pixel is
-			// `to` wide.
-			let (start, end) = (new * from, (new + 1) * from);
-			let first = start / to;
-			let last = (end - 1) / to;
-			(first..=last)
-				.map(|source| {
-					let (low, high) = (source * to, (source + 1) * to);
-					let overlap = end.min(high) - start.max(low);
-					(source as u32, overlap as u32)
-				})
-				.collect()
-		})
-		.collect()
+/// How much of source pixel `source` the span `start..end` covers, in units of `1 / to` of a
+/// source pixel.
+fn overlap(source: u64, to: u64, start: u64, end: u64) -> u64 {
+	end.min((source + 1) * to) - start.max(source * to)
 }
 
 /// An image whose corners keep their size and whose edges and middle stretch, so one small image
@@ -207,5 +254,55 @@ mod tests {
 		let image = Image::new(2, 2, vec![7; 16]).unwrap();
 		assert_eq!(image.downscaled(9, 9).unwrap(), image);
 		assert!(image.downscaled(0, 1).is_none());
+	}
+
+	/// A deterministic spread of bytes, so band tests need no random number crate.
+	fn noise(len: usize, mut seed: u32) -> Vec<u8> {
+		(0..len)
+			.map(|_| {
+				seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+				(seed >> 24) as u8
+			})
+			.collect()
+	}
+
+	#[test]
+	fn bands_of_rows_average_to_the_same_bytes_as_the_whole() {
+		for (from, to, seed) in [
+			((37, 53), (11, 7), 1),
+			((64, 64), (63, 1), 2),
+			((10, 90), (10, 31), 3),
+			((101, 5), (100, 5), 4),
+			((9, 9), (4, 4), 5),
+		] {
+			let image =
+				Image::new(from.0, from.1, noise((from.0 * from.1 * 4) as usize, seed)).unwrap();
+			let whole = image.downscaled(to.0, to.1).unwrap();
+			let (width, height) = (whole.width, whole.height);
+			// Start from garbage and fill the output in uneven bands, out of order.
+			let mut out = vec![0xAB_u8; (width * height * 4) as usize];
+			let cuts = [0, 1.min(height), height / 3, height / 2, height];
+			let mut bands: Vec<_> = cuts.windows(2).map(|pair| pair[0]..pair[1]).collect();
+			bands.reverse();
+			for band in bands {
+				assert!(image.downscaled_rows(width, height, band, &mut out));
+			}
+			assert_eq!(&*whole.pixels, &out[..], "{from:?} to {to:?}");
+		}
+	}
+
+	#[test]
+	fn a_band_writes_only_its_rows_and_bad_arguments_write_nothing() {
+		let image = Image::new(4, 4, noise(64, 9)).unwrap();
+		let mut out = vec![0_u8; 2 * 2 * 4];
+		assert!(image.downscaled_rows(2, 2, 1..2, &mut out));
+		assert_eq!(&out[..8], &[0; 8]);
+		assert_ne!(&out[8..], &[0; 8]);
+		let mut out = vec![0_u8; 16];
+		assert!(!image.downscaled_rows(2, 2, 0..2, &mut out[..15]));
+		assert!(!image.downscaled_rows(2, 2, 0..3, &mut out));
+		assert!(!image.downscaled_rows(5, 2, 0..1, &mut [0; 40]));
+		assert!(!image.downscaled_rows(0, 2, 0..1, &mut []));
+		assert_eq!(out, vec![0; 16]);
 	}
 }
