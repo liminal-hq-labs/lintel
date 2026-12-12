@@ -1231,6 +1231,12 @@
 # --- number_field ---
 # Keys for the number field go below this line, as `number_field.*`, each with a translator note.
 
+# translator: Accessible name of the small up button on a number field, which raises the number by one step. {label} is the field's own name, such as "Resolution".
+"number_field.increase" = "Increase {label}"
+
+# translator: Accessible name of the small down button on a number field, which lowers the number by one step. {label} is the field's own name, such as "Resolution".
+"number_field.decrease" = "Decrease {label}"
+
 # --- section ---
 # Keys for the collapsible section go below this line, as `section.*`, each with a translator note.
 
