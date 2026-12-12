@@ -50,6 +50,8 @@ Platen's twenty-two gaps become twelve packages. Some gaps are one widget, some 
 
 ## 1. Core input: click count, pointer position, cursors, wrapping (WP-UIK-18)
 
+**Built** (see `SPEC.md`, "Platen's additions", and UIK-274 for the details the contract left open); the contract below is what shipped.
+
 Small additions to `lintel-core`, the shell's shared files and the harness. They are accessors and a default trait method, so no existing match on `WidgetEvent` changes and no golden changes (UIK-263, UIK-264).
 
 ### Click count

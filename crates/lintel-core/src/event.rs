@@ -10,8 +10,80 @@
 //! pointer events to the widget under the pointer, keys and IME to the focused widget, and a click
 //! once a press and a release land on the same widget.
 
+use std::time::Duration;
+
 use crate::appearance::Appearance;
 use crate::geometry::{Point, Vec2};
+use crate::id::WidgetId;
+
+/// The longest gap between two presses that still count as a double click.
+pub const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+
+/// How far, in logical pixels on each axis, a press may land from the last one and still count as
+/// the same click.
+pub const DOUBLE_CLICK_SLOP: f64 = 6.0;
+
+/// Counts successive presses of one button on one widget: what
+/// [`EventCx::click_count`](crate::widget::EventCx::click_count) reports.
+#[derive(Debug, Default)]
+pub(crate) struct ClickTracker {
+	last: Option<LastPress>,
+	/// The count of the press whose release has not come yet; 0 when none is down.
+	active: u8,
+}
+
+#[derive(Debug)]
+struct LastPress {
+	widget: WidgetId,
+	button: PointerButton,
+	at: Duration,
+	pos: Point,
+	count: u8,
+}
+
+impl ClickTracker {
+	/// Records a press on `widget` at `now` and returns its count, which stays current until
+	/// [`release`](ClickTracker::release).
+	pub(crate) fn press(
+		&mut self,
+		widget: WidgetId,
+		button: PointerButton,
+		pos: Point,
+		now: Duration,
+	) -> u8 {
+		let count = match &self.last {
+			Some(last)
+				if last.widget == widget
+					&& last.button == button
+					&& now.saturating_sub(last.at) <= DOUBLE_CLICK
+					&& (last.pos.x - pos.x).abs() <= DOUBLE_CLICK_SLOP
+					&& (last.pos.y - pos.y).abs() <= DOUBLE_CLICK_SLOP =>
+			{
+				last.count.saturating_add(1)
+			}
+			_ => 1,
+		};
+		self.last = Some(LastPress {
+			widget,
+			button,
+			at: now,
+			pos,
+			count,
+		});
+		self.active = count;
+		count
+	}
+
+	/// The count of the press that is down, or 0.
+	pub(crate) fn active(&self) -> u8 {
+		self.active
+	}
+
+	/// The button came up (or the press was abandoned).
+	pub(crate) fn release(&mut self) {
+		self.active = 0;
+	}
+}
 
 /// A pointer button.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]

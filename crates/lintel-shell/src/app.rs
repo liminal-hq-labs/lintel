@@ -18,6 +18,7 @@
 use std::sync::Arc;
 
 use lintel_core::app::App;
+use lintel_core::cursor::CursorShape;
 use lintel_core::event::{Event, Key, KeyEvent, Modifiers, PointerButton};
 use lintel_core::geometry::{Point, Size, Vec2};
 use lintel_core::runtime::{Outcome, Runtime};
@@ -304,6 +305,8 @@ struct Surface {
 	native: Option<Box<dyn NativeWindow>>,
 	/// The window's popup surfaces, when the platform has them.
 	popups: Option<crate::popup::Popups>,
+	/// The cursor last set on the window, so it is set again only when it changes.
+	cursor: Option<CursorIcon>,
 }
 
 impl Surface {
@@ -342,6 +345,20 @@ impl Surface {
 		for event in events {
 			let outcome = self.host.handle_event(event);
 			self.note(outcome);
+		}
+		self.sync_cursor();
+	}
+
+	/// Puts the cursor the host asks for on the window, unless the pointer is on a resize edge,
+	/// which always wins. Sets it only when it differs from what is showing.
+	fn sync_cursor(&mut self) {
+		let icon = match self.hit() {
+			Some(Hit::Resize(edge)) => cursor_for(edge),
+			_ => icon_for(self.host.cursor()),
+		};
+		if self.cursor != Some(icon) {
+			self.window.set_cursor(icon);
+			self.cursor = Some(icon);
 		}
 	}
 
@@ -682,6 +699,7 @@ impl<H: WindowHooks> Shell<H> {
 			on_close,
 			native,
 			popups: None,
+			cursor: None,
 		};
 		if child.is_none() && std::env::var("LINTEL_POPUPS").as_deref() != Ok("off") {
 			surface.popups = self
@@ -895,6 +913,7 @@ impl<H: WindowHooks> Shell<H> {
 			},
 			WindowEvent::RedrawRequested => {
 				self.surfaces[index].redraw();
+				self.surfaces[index].sync_cursor();
 				self.surfaces[index].sync_popups(event_loop);
 				self.finish(event_loop, index);
 			}
@@ -960,12 +979,8 @@ impl<H: WindowHooks> Shell<H> {
 					return;
 				}
 				match surface.hit() {
-					Some(Hit::Resize(edge)) => {
-						surface.window.set_cursor(cursor_for(edge));
-						surface.feed([Event::PointerLeft]);
-					}
+					Some(Hit::Resize(_)) => surface.feed([Event::PointerLeft]),
 					_ => {
-						surface.window.set_cursor(CursorIcon::Default);
 						let margin = surface.margin();
 						surface.feed([Event::PointerMoved {
 							pos: Point::new(logical.0 - margin, logical.1 - margin),
@@ -1354,6 +1369,26 @@ fn to_winit_edge(edge: Edge) -> ResizeDirection {
 	}
 }
 
+/// The window cursor for a shape a widget asked for.
+pub fn icon_for(shape: CursorShape) -> CursorIcon {
+	match shape {
+		CursorShape::Default => CursorIcon::Default,
+		CursorShape::Pointer => CursorIcon::Pointer,
+		CursorShape::Text => CursorIcon::Text,
+		CursorShape::Crosshair => CursorIcon::Crosshair,
+		CursorShape::Move => CursorIcon::Move,
+		CursorShape::Grab => CursorIcon::Grab,
+		CursorShape::Grabbing => CursorIcon::Grabbing,
+		CursorShape::NotAllowed => CursorIcon::NotAllowed,
+		CursorShape::ResizeEw => CursorIcon::EwResize,
+		CursorShape::ResizeNs => CursorIcon::NsResize,
+		CursorShape::ResizeNwse => CursorIcon::NwseResize,
+		CursorShape::ResizeNesw => CursorIcon::NeswResize,
+		CursorShape::ResizeColumn => CursorIcon::ColResize,
+		CursorShape::ResizeRow => CursorIcon::RowResize,
+	}
+}
+
 /// The resize cursor for an edge.
 pub fn cursor_for(edge: Edge) -> CursorIcon {
 	match edge {
@@ -1569,6 +1604,16 @@ mod tests {
 			Some(Event::ModifiersChanged(Modifiers::NONE))
 		);
 		assert_eq!(modifiers_event(shift, shift), None);
+	}
+
+	#[test]
+	fn widget_cursors_map_to_window_cursors() {
+		assert_eq!(icon_for(CursorShape::Default), CursorIcon::Default);
+		assert_eq!(icon_for(CursorShape::Text), CursorIcon::Text);
+		assert_eq!(icon_for(CursorShape::ResizeColumn), CursorIcon::ColResize);
+		assert_eq!(icon_for(CursorShape::ResizeRow), CursorIcon::RowResize);
+		assert_eq!(icon_for(CursorShape::ResizeNesw), CursorIcon::NeswResize);
+		assert_eq!(icon_for(CursorShape::Grabbing), CursorIcon::Grabbing);
 	}
 
 	#[test]

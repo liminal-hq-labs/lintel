@@ -99,7 +99,7 @@ Built in `lintel-widgets` (`list`, `selection`, `filter`, `tabs`, `sidebar`, `sc
 
 ### Text and locales
 
-Every visible string comes from the catalogue (`UiText`; a literal passed to `UiText::data` fails `cargo xtask check-i18n`). The gallery renders en-CA, en-XA (accented, 30% longer, bracketed), ar-XB (right to left) and the small Arabic sample `ar`; every gallery page has a golden in the two pseudo-locales. Text is shaped by parley with the bundled fonts; no system font lookup by default. A label has no width of its own in layout, so text that may run long is given one (UIK-189).
+Every visible string comes from the catalogue (`UiText`; a literal passed to `UiText::data` fails `cargo xtask check-i18n`). The gallery renders en-CA, en-XA (accented, 30% longer, bracketed), ar-XB (right to left) and the small Arabic sample `ar`; every gallery page has a golden in the two pseudo-locales. Text is shaped by parley with the bundled fonts; no system font lookup by default. A label has no width of its own in layout, so text that may run long is given one (UIK-189), or opts in to wrapping with `Label::wrap` (UIK-264).
 
 ### Accessibility
 
@@ -115,9 +115,9 @@ Eight pages (window chrome, form controls, menus, lists and navigation, progress
 
 ### Platen's additions
 
-Not built yet. The contracts are in [docs/platen-gaps.md](docs/platen-gaps.md) (UIK-261 to UIK-273, UIK-290 to UIK-295); each package rewrites its own bullet when it lands.
+The contracts are in [docs/platen-gaps.md](docs/platen-gaps.md) (UIK-261 to UIK-273, UIK-290 to UIK-295); each package rewrites its own bullet when it lands, and one that has not says "Not built yet".
 
-- **Core input** (WP-UIK-18): `EventCx::click_count` and `pointer`, `Widget::cursor` with `CursorShape` applied by the shell, and `Label::wrap` with `Bounds::min_content`. Not built yet.
+- **Core input** (WP-UIK-18, built): `EventCx::click_count` counts presses of one button on one widget within 500 ms and 6 logical pixels of the last (on the runtime's clock, so `Harness::advance` drives it) and is valid during `PointerDown`, `PointerUp` and `Click`, 0 otherwise. `EventCx::pointer` is the pointer's window position, `None` once it has left, and is set for a wheel event too. `Widget::cursor(&CursorCx, Point) -> Option<CursorShape>` (default `None`) is asked after every event, rebuild and frame: the widget holding a press first, else the innermost widget under the pointer and then its ancestors, the first answer winning, else `Default`; disabled widgets are skipped. `Runtime::cursor` returns the result, `Host::cursor` hands it to the shell, and `lintel-shell` maps it to winit's `CursorIcon` and calls `set_cursor` only when it changes, with the window's resize edges still winning; the headless runner records it. `Bounds::min_content` is set when layout asks a leaf for its least width, and `Label::wrap(true)` answers it with its longest unbreakable run and wraps at the width layout then gives it, so a wrapping label beside another widget or inside a narrow window shrinks instead of pushing its neighbours out; without `wrap` nothing measures differently. The desktop's own double-click time is not read (the constants `DOUBLE_CLICK` and `DOUBLE_CLICK_SLOP` in `lintel_core::event` are the default), and press-and-hold is not built. See [docs/platen-gaps.md](docs/platen-gaps.md) section 1 and UIK-263, UIK-264, UIK-274.
 - **Marquee model** (WP-UIK-19): `lintel_widgets::marquee`, turned rectangles in content units with hit-testing, drags, nudges and constraints. Not built yet.
 - **Image viewer** (WP-UIK-20): `ImageView`, a picture with zoom, pan, progressive rows, a marquee layer and per-region overlays. Not built yet.
 - **Live images** (WP-UIK-21): `LiveImage`, a picture updated by rows or rectangles that both backends redraw without starting over. Not built yet.
@@ -138,6 +138,7 @@ Not built yet. The contracts are in [docs/platen-gaps.md](docs/platen-gaps.md) (
 - `Presenter` (in `lintel-shell::window`): puts a display list on a window; the renderer package supplies the real one.
 - `Host` (in `lintel-shell::child`): what a window shows; implemented for core's `Runtime`.
 - `App::width_changed` (in `lintel-core`): the window's logical width changed; return true when the view fits itself to it (the ribbon does), so the view is rebuilt.
+- `EventCx::click_count` and `pointer`, `Widget::cursor`, `lintel_core::cursor::{CursorShape, CursorCx}`, `Runtime::cursor`, `Host::cursor` (in `lintel-shell::child`), `Bounds::min_content` and `Label::wrap` (core input); `Harness::{cursor, double_click, drag, press_button}` (in `lintel-test`).
 - `PaintCx::image`, `image_with`, `fill_brush` and `fill_linear_gradient`, `Image::from_rgba8`, `ImageFilter` and `lintel_widgets::picture::Picture` (pictures and gradients); `WindowConfig::icon`, `WindowIcon` and `ChildSpec::icon` (window icon); `Element::region`, `lintel_core::region::{Region, Landmark}` and `Command::FocusRegion` (focus regions).
 - `WindowControls` and `TextMeasure` (in `lintel-core`): the traits the title bar and layout use.
 - `cargo xtask check-i18n`, `check-tokens` and `size` (`size --report` prints the sizes and passes): the repository's checks.
