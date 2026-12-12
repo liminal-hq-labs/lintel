@@ -26,10 +26,15 @@ const TOLERANCE: f64 = 0.05;
 /// How many prepared images are kept before the cache starts again.
 const IMAGE_CACHE_LIMIT: usize = 256;
 
+/// An image not drawn in this many builds is dropped, so the limit is reached only by images that
+/// are in use. The CPU backend's value.
+const STALE_AFTER: u64 = 120;
+
 /// What identifies a prepared image: the address of its bytes, its size, and then either, for a
 /// nine-slice, its insets in whole image pixels (kind 1), or, for a plain image, the size it was
-/// averaged down to (kind 0).
-type ImageKey = (usize, u32, u32, [u32; 4], u8);
+/// averaged down to (kind 0). A live image (kind 2) is keyed by its id alone, and by the size it was
+/// averaged down to when that is smaller than itself.
+type ImageKey = (u64, u32, u32, [u32; 4], u8);
 
 #[derive(Clone)]
 enum Prepared {
@@ -38,15 +43,20 @@ enum Prepared {
 }
 
 struct Cached {
-	/// Keeps the bytes alive, so their address cannot be reused while the entry lives.
-	_source: Arc<[u8]>,
+	/// Keeps the bytes alive, so their address cannot be reused while the entry lives. A live
+	/// image has none: its key is its id.
+	_source: Option<Arc<[u8]>>,
 	prepared: Prepared,
+	/// The build that last drew it.
+	last_used: u64,
+	/// The generation and source size of a live image's entry.
+	live: Option<(u64, (u32, u32))>,
 }
 
 fn key_of(image: &Image, insets: Option<Insets>) -> ImageKey {
 	let whole = |value: f64| value.round().max(0.0) as u32;
 	(
-		Arc::as_ptr(&image.pixels).cast::<u8>() as usize,
+		Arc::as_ptr(&image.pixels).cast::<u8>() as usize as u64,
 		image.width,
 		image.height,
 		insets.map_or([0; 4], |i| {
@@ -59,7 +69,7 @@ fn key_of(image: &Image, insets: Option<Insets>) -> ImageKey {
 /// The key of a plain image drawn at `shrunk` pixels, which is its own size when it is not shrunk.
 fn key_of_whole(image: &Image, shrunk: (u32, u32)) -> ImageKey {
 	(
-		Arc::as_ptr(&image.pixels).cast::<u8>() as usize,
+		Arc::as_ptr(&image.pixels).cast::<u8>() as usize as u64,
 		image.width,
 		image.height,
 		[shrunk.0, shrunk.1, 0, 0],
@@ -71,6 +81,8 @@ fn key_of_whole(image: &Image, shrunk: (u32, u32)) -> ImageKey {
 #[derive(Default)]
 pub(crate) struct Translator {
 	images: HashMap<ImageKey, Cached>,
+	/// How many builds have started.
+	frame: u64,
 	/// A transparent pixel, drawn off screen in a frame that has no gradient or image (see
 	/// [`Translator::build`]).
 	keep_alive: Option<ImageBrush>,
@@ -88,6 +100,7 @@ impl Translator {
 		height: u32,
 	) {
 		out.reset();
+		self.frame += 1;
 		let mut patched = false;
 		let base =
 			Affine::translate((f64::from(origin[0]), f64::from(origin[1]))) * Affine::scale(scale);
@@ -209,6 +222,9 @@ impl Translator {
 		for _ in 0..clips + layers {
 			out.pop_layer();
 		}
+		let frame = self.frame;
+		self.images
+			.retain(|_, cached| frame - cached.last_used < STALE_AFTER);
 		// vello 0.12 throws its image atlas away in a frame with no gradient or image in it, yet its
 		// cache still counts the images as uploaded, so the next frame that uses one draws nothing.
 		// A transparent pixel drawn off screen is enough to keep the atlas.
@@ -234,15 +250,41 @@ impl Translator {
 		insets: Option<Insets>,
 		shrunk: (u32, u32),
 	) -> Option<Prepared> {
-		let key = match insets {
-			Some(_) => key_of(image, insets),
-			None => key_of_whole(image, shrunk),
+		// A live image is uploaded whole when its generation changes. vello 0.12 has no partial
+		// update through its image API: an `ImageData` is a blob the atlas writes in full, keyed by
+		// the blob's id (so a new generation is a new blob), and the one other route,
+		// `Renderer::override_image` with a `wgpu::Texture`, needs a device and a texture of the
+		// app's own that this translator does not have.
+		let live = image.live().filter(|_| insets.is_none());
+		let own = (image.width, image.height);
+		let key = match (insets, live) {
+			(Some(_), _) => key_of(image, insets),
+			(None, Some(tag)) => {
+				let class = if shrunk == own {
+					[0; 2]
+				} else {
+					[shrunk.0, shrunk.1]
+				};
+				(tag.id, 0, 0, [class[0], class[1], 0, 0], 2)
+			}
+			(None, None) => key_of_whole(image, shrunk),
 		};
-		if let Some(cached) = self.images.get(&key) {
-			return Some(cached.prepared.clone());
+		let frame = self.frame;
+		if let Some(cached) = self.images.get_mut(&key) {
+			cached.last_used = frame;
+			// A live image's entry is current only at the generation (and size) it was made at.
+			let current = match (live, cached.live) {
+				(Some(tag), Some((generation, source))) => {
+					generation == tag.generation && source == own
+				}
+				_ => true,
+			};
+			if current {
+				return Some(cached.prepared.clone());
+			}
 		}
 		let prepared = match insets {
-			None if shrunk == (image.width, image.height) => {
+			None if shrunk == own => {
 				Prepared::Whole(brush_of(image.pixels.clone(), image.width, image.height)?)
 			}
 			None => {
@@ -251,14 +293,21 @@ impl Translator {
 			}
 			Some(_) => Prepared::Cells(cut_cells(image, key.3)?),
 		};
-		if self.images.len() >= IMAGE_CACHE_LIMIT {
-			self.images.clear();
+		// A live image's entry is replaced in place, so a fast-changing picture never adds one.
+		if !self.images.contains_key(&key) && self.images.len() >= IMAGE_CACHE_LIMIT {
+			self.images
+				.retain(|_, cached| frame - cached.last_used < STALE_AFTER);
+			if self.images.len() >= IMAGE_CACHE_LIMIT {
+				self.images.clear();
+			}
 		}
 		self.images.insert(
 			key,
 			Cached {
-				_source: image.pixels.clone(),
+				_source: live.is_none().then(|| image.pixels.clone()),
 				prepared: prepared.clone(),
+				last_used: frame,
+				live: live.map(|tag| (tag.generation, own)),
 			},
 		);
 		Some(prepared)
