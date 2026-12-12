@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget number-field-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
+.PHONY: validate fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget number-field-budget section-split-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
 
-validate: fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget number-field-budget goldens parity headers i18n tokens size deny markdown banner
+validate: fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget number-field-budget section-split-budget goldens parity headers i18n tokens size deny markdown banner
 
 fmt:
 	cargo fmt --all -- --check
@@ -57,6 +57,12 @@ live-image-budget:
 number-field-budget:
 	cargo test --release --locked -p lintel-test --test number_field --no-run
 	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test number_field a_step_from_key -- --nocapture --test-threads=1
+
+# The divider's speed budget (a drag frame in under 8 ms, p95, at 1280 by 800 at 1x on the CPU
+# backend), release only, capped the same way.
+section-split-budget:
+	cargo test --release --locked -p lintel-test --test section_split --no-run
+	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test section_split a_divider_drag_frame -- --nocapture --test-threads=1
 
 i18n:
 	cargo xtask check-i18n
