@@ -121,7 +121,7 @@ Not built yet. The contracts are in [docs/platen-gaps.md](docs/platen-gaps.md) (
 - **Marquee model** (WP-UIK-19): `lintel_widgets::marquee`, turned rectangles in content units with hit-testing, drags, nudges and constraints. Not built yet.
 - **Image viewer** (WP-UIK-20): `ImageView`, a picture with zoom, pan, progressive rows, a marquee layer and per-region overlays. Not built yet.
 - **Live images** (WP-UIK-21): `LiveImage`, a picture updated by rows or rectangles that both backends redraw without starting over. Not built yet.
-- **Icon buttons and the toolbar** (WP-UIK-22): `Button::icon`, `icon_only` and `toggled`, `segmented_icons`, `toolbar`, and the canvas glyphs. Not built yet.
+- **Icon buttons and the toolbar** (WP-UIK-22): `Button::icon`, `icon_only`, `toggled` and `on_hold`, `segmented_icons`, `toolbar`, and the canvas glyphs. Not built yet.
 - **Number field** (WP-UIK-23): `NumberField`, and `TextField::hint`, `error`, `suffix`, `draft`, `on_commit` and `spin`. Not built yet.
 - **Section and split pane** (WP-UIK-24): `section` and `split`. Not built yet.
 - **Slider** (WP-UIK-25): `Slider` and `slider_with_field`. Not built yet.

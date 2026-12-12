@@ -11,7 +11,7 @@ Platen's seventeen gaps become eleven packages. Some gaps are one widget, some a
 | Platen gap | Decision | Package | Needed by Platen | Also useful to |
 | --- | --- | --- | --- | --- |
 | G1 Image viewer with zoom, pan and marquees | **Build**, as two packages: the marquee model (pure geometry, testable alone) and the viewer widget | WP-UIK-19, WP-UIK-20 | P2 (also P5's detected selections, P6's adjusted preview) | Folio (its spread canvas has rotatable frames and zoom) |
-| (new) Per-region processed preview | **Build** into the viewer: overlays clipped to a marquee | WP-UIK-20 | P6 | Folio (a frame's adjusted picture) |
+| (new) Per-region processed preview | **Build** into the viewer: overlays clipped to a marquee (Platen's per-selection adjustments, shown live; "Before" is the overlay left out) | WP-UIK-20 | P6 | Folio (a frame's adjusted picture) |
 | G2 Cursor shapes from a widget | **Build** in core and the shell's shared files; no `Platform` change | WP-UIK-18 | P2 polish; the split pane and slider use it | Every app (text fields want an I-beam) |
 | G9 Double-click and press-and-hold | **Build** the click count; **drop** press-and-hold (nothing in `ui.md` uses it) | WP-UIK-18 | P2 polish, J2's reset | Remix Builder (its chooser's double-click), every list |
 | (new) Wheel position | **Build**: zoom about the pointer needs it | WP-UIK-18 | P2 | Folio |
@@ -30,6 +30,8 @@ Platen's seventeen gaps become eleven packages. Some gaps are one widget, some a
 | G12 Combo box | **Not now.** `ui.md` S6 already specifies a dropdown of common values ending in "Custom…" that reveals a number field, which needs no new widget | — | — | Revisit when a second app needs free entry with suggestions |
 | G14 Drag a file out of the window | **Not now.** Needs a drag source on Wayland, X11 and Windows through the `Platform` seam, for a P8 nicety; Platen has "Open folder" and "Copy path" | — | — | — |
 | G17 GPU frames presented by the shell | **Not here.** It is Lintel's own roadmap item (the shell draws on the CPU, `SPEC.md` "What the shell presents today"), and Platen's budgets assume the CPU | — | — | — |
+| (seen in `ui.md`, per-selection adjustments) A levels strip: a histogram with three draggable markers | **Not now.** It is specific to Platen; it stays app-local, built from three `Slider`s' semantics, and moves here if a second app needs a multi-thumb slider | — | — | — |
+| (seen in `ui.md`) A row pinned under a section's heading while the column scrolls | **Not now.** Core has no sticky positioning; Platen keeps the scope row outside the scrolling body | — | — | — |
 | (seen in `ui.md`) A status dot inside the scanner dropdown | **Not now.** Platen draws a 6 px dot beside the field; a dot on `DropdownOption` can come later | — | — | — |
 
 ## Conventions every contract follows
@@ -359,11 +361,13 @@ pub fn section<Msg: 'static>(
 ) -> Section<Msg>;
 impl<Msg> Section<Msg> {
 	pub fn trailing(self, element: Element<Msg>) -> Self; // a switch or a reset button in the heading row
+	pub fn leading(self, element: Element<Msg>) -> Self;  // after the chevron, before the title (Platen's selection chip)
+	pub fn summary(self, text: UiText) -> Self;           // one muted line under the title while closed
 	pub fn description(self, text: UiText) -> Self;
 }
 ```
 
-- A 32 px heading row (title in `ui-semibold`, a 12 px chevron at the start that points to the end when closed and down when open, mirrored in right to left), then the body when open. The heading is a Tab stop; Enter and Space toggle; a click anywhere on the heading row except the trailing element toggles. The trailing element is its own Tab stop after the heading.
+- A 32 px heading row (an optional leading element, then the title in `ui-semibold` with the summary under it while closed, a 12 px chevron at the start that points to the end when closed and down when open, mirrored in right to left), then the body when open. The heading is a Tab stop; Enter and Space toggle; a click anywhere on the heading row except the trailing element toggles. The trailing element is its own Tab stop after the heading.
 - **Accessibility.** The heading is a `Button` named by the title with `expanded` set, and it `controls` the body's node; the body is a `Group` named by the title.
 - No animation (reduced motion or not): the body appears and goes at once.
 
@@ -422,6 +426,7 @@ impl<Msg> Button<Msg> {
 	pub fn icon(self, icon: RibbonIcon) -> Self;   // a 16 px glyph before the label
 	pub fn icon_only(self, icon: RibbonIcon) -> Self; // a square 28 px button; the label is its name and tooltip
 	pub fn toggled(self, on: Option<bool>) -> Self; // a toggle button (pressed state); None for a plain one
+	pub fn on_hold(self, start: Msg, end: Msg) -> Self; // start on press (pointer or Space), end on release, leave or focus loss
 }
 pub fn segmented_icons<Msg: 'static>(
 	label: UiText, options: impl IntoIterator<Item = (RibbonIcon, UiText)>, selected: usize,
@@ -432,6 +437,7 @@ pub fn toolbar<Msg: 'static>(label: UiText, groups: Vec<Vec<Element<Msg>>>) -> E
 
 - **Glyphs** added to the ribbon set, each with an SVG master in `assets/icons/` in the house stroke style: ZoomIn, ZoomOut, ZoomFit, ZoomSelection, RotateLeft, RotateRight, Add, Duplicate, Remove, Detect, Refresh, Portrait, Landscape, Reset, Tick. Rotate left and right and Portrait and Landscape never mirror (they describe a turn and a shape, not a direction).
 - **Toolbar.** One row, a hairline between groups, one Tab stop: Tab lands on the last focused control (else the first) and the next Tab leaves the toolbar; Left and Right (swapped in right to left), Home and End move among the enabled controls. A `Toolbar` node named by `label`. It holds any controls (buttons, a segmented control, a dropdown); a control that uses Left and Right itself (a segmented control) keeps them, and the toolbar moves on at its ends.
+- **Hold.** A button with `on_hold` sends `start` when pressed by the pointer or Space and `end` when released, when the pointer leaves while pressed, or when it loses the focus; it shows its pressed state meanwhile (Platen's "Before", held to compare).
 - Tooltips come from `tooltip` as today; an icon-only button's tooltip is its name, shortcut and disabled reason.
 
 **Tests.** Icon buttons in every variant and state; a toggled button's pressed state in the tree; the toolbar's Tab and arrow behaviour, with a segmented control inside; glyph goldens at 16 px in each theme. Goldens: `widgets/button-icon-*`, `widgets/segmented-icons-*`, `widgets/toolbar-*` (LTR and ar-XB). Gallery: the Canvas page, the toolbar section (Platen's tool strip shape: View, Detect, Selections, Rotate, Zoom). Budget: binary growth under 40 KB.
@@ -558,6 +564,9 @@ Each swap is one small change in Platen, done when the Lintel package is merged 
 | A muted label under a field, placed by the app | `TextField::hint`, `TextField::error` | Replace the extra label |
 | `widgets/section.rs` `Section` | `lintel_widgets::section::section` | Same arguments (`open`, `on_toggle`, a trailing switch for "Show in preview") |
 | `widgets/slider.rs` `Slider` with a field beside it | `slider::Slider` and `slider_with_field` | Delete the file; J2's double-click reset is `reset_to(0.0)` |
+| Section headings with the selection chip and folded summaries | `section(..).leading(chip).summary(text)` | — |
+| "Before" held to compare | `Button::on_hold(BeforeOn, BeforeOff)` and leaving that selection's overlay out | — |
+| `LevelsStrip` (app-local) | Stays app-local | — |
 | Fixed 340 px settings column | `split::split(..).limits(300.0, 460.0, 360.0)` | The column's width moves into the model and persists |
 | Tool strip of plain buttons, rotate and orientation as text segments | `Button::icon_only`, `segmented_icons`, `toolbar` | One Tab stop for the strip, as `ui.md` asks |
 | `widgets/tile.rs` and `preview/items.rs` tiles in a `Grid` | `tile_grid::TileGrid` with `TileLayout::Wrap` (Items view) and `TileLayout::Strip` (P7's page strip) | Delete `tile.rs`; `items.rs` maps selections to `Tile`s |
