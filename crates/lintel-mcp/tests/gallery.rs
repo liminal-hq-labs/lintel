@@ -123,7 +123,7 @@ fn drive_the_gallery(mcp: &mut Mcp, folder: &std::path::Path) {
 	let rows = mcp.ok(
 		"lintel_query",
 		json!({"select": {"role": "ListItem", "within": {"role": "List", "name": "Pages"}}, "sort": "reading",
-			"fields": ["name"], "expect": [{"count": {"eq": 8}}, {"equal": "height"}, {"no_overlap": true}, {"all": {"visible": true}}]}),
+			"fields": ["name"], "expect": [{"count": {"eq": 11}}, {"equal": "height"}, {"no_overlap": true}, {"all": {"visible": true}}]}),
 	);
 	assert_eq!(rows["ok"], true, "{rows}");
 	let failing = mcp.ok(
