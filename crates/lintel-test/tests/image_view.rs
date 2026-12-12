@@ -8,10 +8,12 @@
 //! top one at half opacity), nearest-neighbour pixels above 400%, the pseudo-locales and the light
 //! theme. Goldens are in `tests/golden/widgets/image_view-*`.
 
+use std::rc::Rc;
+
 use lintel_core::app::App;
 use lintel_core::cursor::CursorShape;
 use lintel_core::element::Element;
-use lintel_core::event::{Event, Modifiers, PointerButton};
+use lintel_core::event::{Event, Key, KeyEvent, Modifiers, PointerButton};
 use lintel_core::geometry::{Point, Rect, Size};
 use lintel_core::layout::{Dim, Padding, Space, column};
 use lintel_core::task::Task;
@@ -25,6 +27,7 @@ use lintel_widgets::image_view::{
 use lintel_widgets::marquee::{
 	self, Handle, Marquee, MarqueeId, MarqueeRect, MarqueeRules, Quarter,
 };
+use lintel_widgets::shortcuts::{NamedKey, Shortcut, ShortcutHost, Shortcuts};
 
 /// The viewer's size in logical pixels.
 const VIEWER: (f64, f64) = (360.0, 240.0);
@@ -95,7 +98,7 @@ fn marquee(id: u64, centre: (f64, f64), size: (f64, f64), angle: f64) -> Marquee
 		chip: Some(UiText::data(id.to_string())), // check-i18n: allow
 		checked: None,
 		turn: Quarter::Up,
-		name: text("Selection"),
+		name: UiText::data(format!("Selection {id}")), // check-i18n: allow
 		description: None,
 		locked: false,
 	}
@@ -119,6 +122,7 @@ enum Msg {
 	Marquee(MarqueeEvent),
 	Pointer(Option<Point>),
 	Context(Option<MarqueeId>, Point, Point),
+	Escape,
 }
 
 #[derive(Clone)]
@@ -154,7 +158,8 @@ impl Lab {
 	}
 
 	fn viewer(&self) -> ImageView<Msg> {
-		let mut viewer = ImageView::new(Size::new(CONTENT.0, CONTENT.1))
+		let mut viewer = ImageView::new(text("Preview"), Size::new(CONTENT.0, CONTENT.1))
+			.picture_label(text("Test chart"))
 			.pixels_per_unit(2.0)
 			.view(self.view)
 			.rows_ready(self.ready)
@@ -214,7 +219,7 @@ impl Lab {
 				}
 				MarqueeEvent::Changing(_) | MarqueeEvent::Cancelled | MarqueeEvent::Open(_) => {}
 			},
-			Msg::Pointer(_) | Msg::Context(..) => {}
+			Msg::Pointer(_) | Msg::Context(..) | Msg::Escape => {}
 		}
 	}
 }
@@ -854,4 +859,319 @@ fn dragging_the_scroll_indicator_pans() {
 	// At four logical pixels a unit the viewport shows 90 units, so the middle stops at 155.
 	assert!(centre.x > 140.0, "{centre:?}");
 	assert!(events(&ui).is_empty());
+}
+
+// --- Keyboard, Space and accessibility ---------------------------------------------------------
+
+#[test]
+fn escape_during_a_drag_cancels_and_puts_everything_back() {
+	let mut ui = harness(one());
+	let from = win(ui.app(), 50.0, 60.0);
+	ui.press_pointer(from.x, from.y);
+	ui.hover(from.x + 30.0, from.y);
+	ui.hover(from.x + 40.0, from.y);
+	ui.press(Key::Escape);
+	ui.hover(from.x + 60.0, from.y);
+	ui.release_pointer(from.x + 60.0, from.y);
+	let events = events(&ui);
+	assert_eq!(count(&events, |e| *e == MarqueeEvent::Cancelled), 1);
+	assert_eq!(count(&events, |e| matches!(e, MarqueeEvent::Changed(_))), 0);
+	assert_eq!(ui.app().marquees[0].rect.centre, Point::new(50.0, 60.0));
+}
+
+/// A viewer inside an app with its own Escape shortcut.
+struct Guarded(Lab);
+
+impl App for Guarded {
+	type Msg = Msg;
+
+	fn update(&mut self, message: Msg) -> Task<Msg> {
+		self.0.apply(&message);
+		self.0.log.push(message);
+		Task::none()
+	}
+
+	fn view(&self) -> Element<Msg> {
+		let table = Shortcuts::new().bind(Shortcut::named(NamedKey::Escape), Msg::Escape);
+		let content = column([Element::from(self.0.viewer())
+			.width(Dim::Px(VIEWER.0 as f32))
+			.height(Dim::Px(VIEWER.1 as f32))])
+		.padding(Padding::all(Space::S4));
+		ShortcutHost::new(Rc::new(table), None).wrap(content)
+	}
+
+	fn title(&self) -> UiText {
+		text("Image viewer")
+	}
+}
+
+#[test]
+fn escape_is_the_apps_unless_a_drag_is_running() {
+	let mut ui = Harness::builder()
+		.size(WINDOW.0, WINDOW.1)
+		.build(Guarded(one()));
+	ui.describe();
+	ui.tab();
+	ui.press(Key::Escape);
+	assert_eq!(
+		ui.app().0.log,
+		vec![Msg::Escape],
+		"the app's Escape still works"
+	);
+	let from = win(&ui.app().0, 50.0, 60.0);
+	ui.press_pointer(from.x, from.y);
+	ui.hover(from.x + 30.0, from.y);
+	ui.press(Key::Escape);
+	let escapes = ui.app().0.log.iter().filter(|m| **m == Msg::Escape).count();
+	assert_eq!(escapes, 1, "a drag's Escape is the viewer's alone");
+	assert!(
+		ui.app()
+			.0
+			.log
+			.contains(&Msg::Marquee(MarqueeEvent::Cancelled))
+	);
+}
+
+/// A viewer with two marquees (one ticked), the first active, and the keyboard focus.
+fn keyed() -> Harness<Lab> {
+	let mut lab = Lab::new();
+	let mut first = marquee(1, (50.0, 60.0), (60.0, 50.0), 0.0);
+	first.checked = Some(false);
+	lab.marquees = vec![first, marquee(2, (140.0, 100.0), (40.0, 30.0), 0.0)];
+	lab.active = Some(MarqueeId(1));
+	let mut ui = harness(lab);
+	ui.tab();
+	ui
+}
+
+fn changed(ui: &Harness<Lab>) -> Vec<(MarqueeId, MarqueeRect)> {
+	events(ui)
+		.into_iter()
+		.rev()
+		.find_map(|e| match e {
+			MarqueeEvent::Changed(changes) => Some(changes),
+			_ => None,
+		})
+		.expect("a Changed event")
+}
+
+#[test]
+fn arrows_move_the_selection_by_the_small_large_and_fine_steps() {
+	let mut ui = keyed();
+	ui.press(Key::ArrowRight);
+	assert!(near(changed(&ui)[0].1.centre.x, 51.0));
+	ui.press_with(Key::ArrowDown, Modifiers::SHIFT);
+	assert!(near(ui.app().marquees[0].rect.centre.y, 70.0));
+	ui.press_with(Key::ArrowLeft, Modifiers::CTRL);
+	assert!(near(ui.app().marquees[0].rect.centre.x, 50.9));
+}
+
+#[test]
+fn alt_arrows_resize_from_the_bottom_right_corner() {
+	let mut ui = keyed();
+	ui.press_with(
+		Key::ArrowRight,
+		Modifiers {
+			alt: true,
+			..Modifiers::NONE
+		},
+	);
+	let rect = ui.app().marquees[0].rect;
+	assert!(
+		near(rect.size.width, 61.0) && near(rect.size.height, 50.0),
+		"{rect:?}"
+	);
+	assert!(
+		near(rect.centre.x, 50.5),
+		"the top left corner stays: {rect:?}"
+	);
+}
+
+#[test]
+fn a_locked_marquee_does_not_nudge() {
+	let ui = keyed();
+	let mut lab = ui.app().clone();
+	lab.marquees[0].locked = true;
+	let mut ui = harness(lab);
+	ui.tab();
+	ui.press(Key::ArrowRight);
+	assert!(events(&ui).is_empty());
+}
+
+#[test]
+fn arrows_pan_by_a_tenth_of_the_viewport_with_no_active_marquee() {
+	let mut lab = Lab::new();
+	lab.view = View {
+		zoom: Zoom::Scale(2.0),
+		centre: None,
+	};
+	let mut ui = harness(lab);
+	ui.tab();
+	ui.press(Key::ArrowDown);
+	let centre = ui.app().view.centre.expect("a centre");
+	assert!(near(centre.y, 75.0 + 0.1 * VIEWER.1 / 4.0), "{centre:?}");
+	ui.press_with(Key::ArrowRight, Modifiers::SHIFT);
+	let centre = ui.app().view.centre.expect("a centre");
+	assert!(near(centre.x, 100.0 + 0.9 * VIEWER.0 / 4.0), "{centre:?}");
+}
+
+#[test]
+fn tab_walks_the_marquees_then_leaves_the_viewer() {
+	let mut lab = Lab::new();
+	lab.marquees = vec![
+		marquee(1, (30.0, 30.0), (20.0, 20.0), 0.0),
+		marquee(2, (90.0, 30.0), (20.0, 20.0), 0.0),
+		marquee(3, (150.0, 30.0), (20.0, 20.0), 0.0),
+	];
+	let mut ui = harness(lab);
+	ui.tab();
+	ui.tab();
+	assert_eq!(
+		ui.app().active,
+		Some(MarqueeId(1)),
+		"Tab with none active takes the first"
+	);
+	ui.tab();
+	ui.tab();
+	assert_eq!(ui.app().active, Some(MarqueeId(3)));
+	let before = events(&ui).len();
+	ui.tab();
+	assert_eq!(
+		events(&ui).len(),
+		before,
+		"past the last, Tab is left for core"
+	);
+	ui.shift_tab();
+	assert_eq!(ui.app().active, Some(MarqueeId(2)));
+}
+
+#[test]
+fn shift_tab_with_none_active_takes_the_last() {
+	let mut lab = Lab::new();
+	lab.marquees = vec![
+		marquee(1, (30.0, 30.0), (20.0, 20.0), 0.0),
+		marquee(2, (90.0, 30.0), (20.0, 20.0), 0.0),
+	];
+	let mut ui = harness(lab);
+	ui.tab();
+	ui.shift_tab();
+	assert_eq!(ui.app().active, Some(MarqueeId(2)));
+}
+
+#[test]
+fn delete_and_backspace_remove_the_selection() {
+	let mut ui = keyed();
+	ui.press(Key::Delete);
+	assert_eq!(events(&ui), vec![MarqueeEvent::Remove(vec![MarqueeId(1)])]);
+	assert_eq!(ui.app().marquees.len(), 1);
+	assert_eq!(ui.app().active, None, "the app dropped the active one");
+	let mut ui = keyed();
+	ui.press(Key::Backspace);
+	assert_eq!(events(&ui), vec![MarqueeEvent::Remove(vec![MarqueeId(1)])]);
+}
+
+#[test]
+fn enter_opens_the_active_marquee_and_home_end_move_among_them() {
+	let mut ui = keyed();
+	ui.press(Key::Enter);
+	assert_eq!(events(&ui), vec![MarqueeEvent::Open(Some(MarqueeId(1)))]);
+	ui.press(Key::End);
+	assert_eq!(ui.app().active, Some(MarqueeId(2)));
+	ui.press(Key::Home);
+	assert_eq!(ui.app().active, Some(MarqueeId(1)));
+}
+
+#[test]
+fn space_toggles_the_tick_of_the_active_marquee() {
+	let mut ui = keyed();
+	ui.press(Key::Space);
+	assert_eq!(events(&ui), vec![MarqueeEvent::Toggle(MarqueeId(1))]);
+	assert_eq!(ui.app().marquees[0].checked, Some(true));
+}
+
+fn space(ui: &mut Harness<Lab>, down: bool) {
+	let mut event = KeyEvent::press(Key::Space);
+	event.pressed = down;
+	ui.event(Event::Key(event));
+}
+
+#[test]
+fn space_held_with_a_drag_pans_and_does_not_toggle() {
+	let mut lab = keyed().app().clone();
+	lab.view = View {
+		zoom: Zoom::Scale(2.0),
+		centre: None,
+	};
+	let mut ui = harness(lab);
+	ui.tab();
+	space(&mut ui, true);
+	let from = Point::new(200.0, 140.0);
+	ui.hover(from.x, from.y);
+	assert_eq!(
+		ui.cursor(),
+		CursorShape::Grab,
+		"Space held shows the open hand"
+	);
+	ui.press_pointer(from.x, from.y);
+	ui.hover(from.x - 40.0, from.y);
+	assert_eq!(ui.cursor(), CursorShape::Grabbing);
+	ui.release_pointer(from.x - 40.0, from.y);
+	space(&mut ui, false);
+	let centre = ui.app().view.centre.expect("a centre");
+	assert!(near(centre.x, 110.0), "{centre:?}");
+	assert!(
+		events(&ui).is_empty(),
+		"no marquee event: {:?}",
+		events(&ui)
+	);
+}
+
+#[test]
+fn the_accessibility_tree_names_the_group_picture_and_options() {
+	let mut lab = marked();
+	lab.marquees[0].description = Some(text("Left of the chart"));
+	let mut ui = harness(lab);
+	ui.assert_a11y("widgets/image_view");
+	let tree = ui.a11y_text();
+	assert!(tree.contains("Group name=\"Preview\""), "{tree}");
+	assert!(tree.contains("Image name=\"Test chart\""), "{tree}");
+	assert!(tree.contains("ListBox name=\"Selections\""), "{tree}");
+	assert!(
+		tree.contains("ListBoxOption name=\"Selection 2\""),
+		"{tree}"
+	);
+}
+
+#[test]
+fn the_options_carry_their_place_selection_tick_and_the_active_descendant() {
+	let mut lab = marked();
+	lab.marquees[0].description = Some(text("Left of the chart"));
+	let mut ui = harness(lab);
+	let update = ui.accessibility();
+	let options: Vec<_> = update
+		.nodes
+		.iter()
+		.filter(|(_, node)| node.role() == accesskit::Role::ListBoxOption)
+		.collect();
+	assert_eq!(options.len(), 3);
+	for (index, (_, node)) in options.iter().enumerate() {
+		assert_eq!(node.position_in_set(), Some(index + 1));
+		assert_eq!(node.size_of_set(), Some(3));
+	}
+	assert_eq!(options[0].1.description(), Some("Left of the chart"));
+	assert_eq!(options[0].1.is_selected(), Some(true), "the selected one");
+	assert_eq!(
+		options[1].1.is_selected(),
+		Some(true),
+		"the active one is always selected"
+	);
+	assert_eq!(options[2].1.is_selected(), Some(false));
+	assert_eq!(options[0].1.toggled(), Some(accesskit::Toggled::True));
+	assert_eq!(options[1].1.toggled(), None, "no tick, no toggled state");
+	let group = update
+		.nodes
+		.iter()
+		.find(|(_, node)| node.role() == accesskit::Role::Group && node.label() == Some("Preview"))
+		.expect("the group");
+	assert_eq!(group.1.active_descendant(), Some(options[1].0));
 }
