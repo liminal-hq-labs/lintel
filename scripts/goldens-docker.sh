@@ -43,7 +43,9 @@ cache="${LINTEL_DOCKER_CACHE:-$HOME/.cache/lintel-goldens-docker}"
 mkdir -p "$cache/cargo" "$cache/target"
 
 # Runs as the calling user so the goldens it writes are owned by them. The target folder and the
-# cargo home are outside the checkout, so nothing large is left in it.
+# cargo home are outside the checkout, so nothing large is left in it. Debug information and
+# incremental builds are off: neither changes a frame, and together they made the target folder
+# grow past 35 GB.
 timeout 1800 docker run --rm \
 	--memory=8g --cpus=4 \
 	--user "$(id -u):$(id -g)" \
@@ -51,6 +53,9 @@ timeout 1800 docker run --rm \
 	-e CARGO_HOME=/cache/cargo \
 	-e CARGO_TARGET_DIR=/cache/target \
 	-e RUSTUP_AUTO_INSTALL=0 \
+	-e CARGO_PROFILE_DEV_DEBUG=0 \
+	-e CARGO_PROFILE_TEST_DEBUG=0 \
+	-e CARGO_INCREMENTAL=0 \
 	-e LINTEL_UPDATE_GOLDEN="$update" \
 	-e LINTEL_GOLDEN_FAILURES=/cache/golden-failures \
 	-v "$root":/work \
