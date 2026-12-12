@@ -5,10 +5,13 @@
 
 //! The gallery's window and what its pages share.
 
+pub(crate) mod canvas;
 mod chrome;
 mod commands;
 mod dialogs;
 mod forms;
+pub(crate) mod inputs;
+pub(crate) mod layout;
 mod lists;
 mod menus;
 mod progress;
@@ -282,6 +285,9 @@ impl Gallery {
 			Page::Toasts => self.toasts_page(),
 			Page::Dialogs => self.dialogs_page(),
 			Page::Ribbon => self.ribbon_page(),
+			Page::Canvas => self.canvas_page(),
+			Page::Inputs => self.inputs_page(),
+			Page::Layout => self.layout_page(),
 		});
 		column(content)
 			.gap(Space::S4)

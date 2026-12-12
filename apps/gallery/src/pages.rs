@@ -27,11 +27,17 @@ pub enum Page {
 	Dialogs,
 	/// The ribbon and the classic toolbar.
 	Ribbon,
+	/// The toolbar, the image viewer and the tile grid.
+	Canvas,
+	/// The number field and the slider.
+	Inputs,
+	/// Sections, split panes and two-axis scrolling.
+	Layout,
 }
 
 impl Page {
 	/// Every page, in sidebar order.
-	pub const ALL: [Page; 8] = [
+	pub const ALL: [Page; 11] = [
 		Page::Chrome,
 		Page::Forms,
 		Page::Menus,
@@ -40,6 +46,9 @@ impl Page {
 		Page::Toasts,
 		Page::Dialogs,
 		Page::Ribbon,
+		Page::Canvas,
+		Page::Inputs,
+		Page::Layout,
 	];
 
 	/// The name `--page` takes, and the golden folder uses.
@@ -53,6 +62,9 @@ impl Page {
 			Page::Toasts => "toasts",
 			Page::Dialogs => "dialogs",
 			Page::Ribbon => "ribbon",
+			Page::Canvas => "canvas",
+			Page::Inputs => "inputs",
+			Page::Layout => "layout",
 		}
 	}
 
@@ -77,6 +89,9 @@ impl Page {
 			Page::Toasts => msg::GALLERY_PAGE_TOASTS,
 			Page::Dialogs => msg::GALLERY_PAGE_DIALOGS,
 			Page::Ribbon => msg::GALLERY_PAGE_RIBBON,
+			Page::Canvas => msg::GALLERY_PAGE_CANVAS,
+			Page::Inputs => msg::GALLERY_PAGE_INPUTS,
+			Page::Layout => msg::GALLERY_PAGE_LAYOUT,
 		}
 	}
 
@@ -91,6 +106,9 @@ impl Page {
 			Page::Toasts => msg::GALLERY_INTRO_TOASTS,
 			Page::Dialogs => msg::GALLERY_INTRO_DIALOGS,
 			Page::Ribbon => msg::GALLERY_INTRO_RIBBON,
+			Page::Canvas => msg::GALLERY_INTRO_CANVAS,
+			Page::Inputs => msg::GALLERY_INTRO_INPUTS,
+			Page::Layout => msg::GALLERY_INTRO_LAYOUT,
 		}
 	}
 }

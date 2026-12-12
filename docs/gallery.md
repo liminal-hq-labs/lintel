@@ -4,7 +4,7 @@
 
 ## Pages
 
-The sidebar lists eight pages. Each shows its widgets in their states: at rest, disabled and invalid, with the first of each kind live (it changes the model) so a person can click and type.
+The sidebar lists eleven pages. Each shows its widgets in their states: at rest, disabled and invalid, with the first of each kind live (it changes the model) so a person can click and type.
 
 | Page | Shows |
 | --- | --- |
@@ -15,6 +15,11 @@ The sidebar lists eight pages. Each shows its widgets in their states: at rest, 
 | Progress and log | Determinate, indeterminate (on the frame clock), finished and failed bars, the phase list, and a log view that a pretend build streams into from a thread |
 | Toasts | A button for each tone; toasts float over the window, go by themselves (errors stay) and are announced |
 | Dialogs and file picker | Buttons that open the four message dialogs as modal windows, a dialog drawn inside the page, the last answer, and the folder picker with its Browse button |
+| Canvas and toolbars | Empty until WP-UIK-20, 22 and 28 fill it: the toolbar, the image viewer and the tile grid |
+| Number and slider inputs | Empty until WP-UIK-23 and 25 fill it: the number field and the slider |
+| Sections, splits and scrolling | Empty until WP-UIK-24 and 26 fill it: collapsible sections, split panes and two-axis scrolling |
+
+The Canvas, Inputs and Layout pages are the ninth to eleventh rows. Each has one section file per planned widget (`view/canvas/{toolbar,image_view,tile_grid}.rs`, `view/inputs/{number_field,slider}.rs`, `view/layout/{section_split,scroll}.rs`) that is a heading and nothing else until its package fills it in; each section holds its own `State` and `Event`, and `Gallery` forwards the matching `Msg` variant to it (UIK-270).
 
 The Ribbon page is the eighth row: the ribbon in its full, compact, simplified and collapsed forms and the classic toolbar, as disabled samples. The live ribbon is under the menu bar on every page.
 

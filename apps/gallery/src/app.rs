@@ -33,6 +33,9 @@ use lintel_widgets::window_buttons::ControlsStyle;
 use crate::pages::Page;
 use crate::settings::{CommandsRow, Settings};
 use crate::text::ShellText;
+use crate::view::canvas::{image_view, tile_grid, toolbar};
+use crate::view::inputs::{number_field, slider};
+use crate::view::layout::{scroll, section_split};
 
 /// The title bar's controls style on this platform.
 #[cfg(windows)]
@@ -218,6 +221,21 @@ pub enum Msg {
 	Browse,
 	/// The chooser answered.
 	PathPicked(Option<String>),
+	// Canvas, inputs and layout: each section's own messages.
+	/// The toolbar section.
+	Toolbar(toolbar::Event),
+	/// The image viewer section.
+	ImageView(image_view::Event),
+	/// The tile grid section.
+	TileGrid(tile_grid::Event),
+	/// The number field section.
+	NumberField(number_field::Event),
+	/// The slider section.
+	Slider(slider::Event),
+	/// The sections and split panes section.
+	SectionSplit(section_split::Event),
+	/// The two-axis scrolling section.
+	Scroll(scroll::Event),
 }
 
 /// The gallery.
@@ -260,6 +278,13 @@ pub struct Gallery {
 	pub(crate) width: f32,
 	pub(crate) window_menu: Option<lintel_core::geometry::Point>,
 	pub(crate) always_on_top: bool,
+	pub(crate) toolbar: toolbar::State,
+	pub(crate) image_view: image_view::State,
+	pub(crate) tile_grid: tile_grid::State,
+	pub(crate) number_field: number_field::State,
+	pub(crate) slider: slider::State,
+	pub(crate) section_split: section_split::State,
+	pub(crate) scroll: scroll::State,
 	persist: Option<Saver>,
 }
 
@@ -306,6 +331,13 @@ impl Gallery {
 			width: 0.0,
 			window_menu: None,
 			always_on_top: false,
+			toolbar: toolbar::State,
+			image_view: image_view::State,
+			tile_grid: tile_grid::State,
+			number_field: number_field::State,
+			slider: slider::State,
+			section_split: section_split::State,
+			scroll: scroll::State,
 			persist: None,
 		}
 	}
@@ -632,6 +664,13 @@ impl App for Gallery {
 					self.path = path;
 				}
 			}
+			Msg::Toolbar(event) => return self.toolbar.update(event),
+			Msg::ImageView(event) => return self.image_view.update(event),
+			Msg::TileGrid(event) => return self.tile_grid.update(event),
+			Msg::NumberField(event) => return self.number_field.update(event),
+			Msg::Slider(event) => return self.slider.update(event),
+			Msg::SectionSplit(event) => return self.section_split.update(event),
+			Msg::Scroll(event) => return self.scroll.update(event),
 		}
 		Task::none()
 	}
