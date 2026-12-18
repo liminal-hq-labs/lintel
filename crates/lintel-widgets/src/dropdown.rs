@@ -14,6 +14,10 @@
 //! window going inactive closes it. The focus stays on the field, which tells assistive technology
 //! the list it controls and the option the highlight is on (`active_descendant`).
 //!
+//! The closed field shows the chosen option on one line, whatever the field's width: a label that does
+//! not fit ends in an ellipsis and the field keeps its height. The accessibility tree carries the full
+//! label as the field's value (UIK-392).
+//!
 //! The app owns two things, the chosen option and whether the list is open (`open`, with
 //! `on_open_change` asking for it to change).
 //!
@@ -496,6 +500,9 @@ impl<Msg: 'static> Widget<Msg> for Dropdown<Msg> {
 			(None, Some(placeholder)) => (placeholder.resolve(), cx.theme().text.muted),
 			(None, None) => (String::new(), cx.theme().text.muted),
 		};
+		// One line: a label too long for the field ends in an ellipsis. The full text stays in the
+		// accessibility tree as the field's value.
+		let (text, _) = control::ellipsise(cx, &text, &style, text_area.width().max(0.0));
 		cx.draw_text(&text, &style, text_area, colour, TextAlign::Start);
 		// The chevron sits at the end of the reading direction.
 		let side = f64::from(cx.theme().spacing.s2);

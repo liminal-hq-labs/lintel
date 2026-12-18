@@ -1002,3 +1002,85 @@ fn none_of_the_new_glyphs_mirrors_and_every_master_sits_inside_its_grid() {
 		"the existing arrows still do"
 	);
 }
+
+// --- The rotate glyphs -----------------------------------------------------------------------
+
+/// The two rotate glyphs beside the refresh and the quarter-turn neighbours they must not be
+/// mistaken for, at 16, 20 and 24 px, one row each.
+const TURNS: [RibbonIcon; 4] = [
+	RibbonIcon::RotateLeft,
+	RibbonIcon::RotateRight,
+	RibbonIcon::Refresh,
+	RibbonIcon::Redo,
+];
+
+struct TurnSheet;
+
+impl<M: 'static> Widget<M> for TurnSheet {
+	fn measure(&self, _cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
+		Size::new(CELL * TURNS.len() as f64, 3.0 * ROW)
+	}
+
+	fn paint(&self, cx: &mut PaintCx<'_>) {
+		let rect = cx.rect();
+		let ink = cx.theme().text.primary;
+		for (row, size) in SIZES.into_iter().enumerate() {
+			for (column, icon) in TURNS.into_iter().enumerate() {
+				let x = rect.x0 + column as f64 * CELL + (CELL - size) / 2.0;
+				let y = rect.y0 + row as f64 * ROW + (ROW - size) / 2.0;
+				paint_glyph(cx, icon, (x, y), size, ink);
+			}
+		}
+	}
+}
+
+struct Turns;
+
+impl App for Turns {
+	type Msg = Msg;
+
+	fn update(&mut self, _message: Msg) -> Task<Msg> {
+		Task::none()
+	}
+
+	fn view(&self) -> Element<Msg> {
+		column([Element::new(TurnSheet)]).padding(Padding::all(Space::S2))
+	}
+
+	fn title(&self) -> UiText {
+		text("Turns")
+	}
+}
+
+#[test]
+fn the_rotate_glyphs_are_open_arrows_at_16_20_and_24_px_on_light_and_dark() {
+	for theme in [ThemeId::AfterglowLight, ThemeId::AfterglowDark] {
+		let mut ui = Harness::builder()
+			.size(CELL * TURNS.len() as f64 + 16.0, 3.0 * ROW + 16.0)
+			.theme(theme)
+			.build(Turns);
+		ui.assert_png(&format!("widgets/rotate-sheet-{}", theme.as_str()), 1.0)
+			.assert_png(&format!("widgets/rotate-sheet-{}", theme.as_str()), 2.0);
+	}
+}
+
+#[test]
+fn the_rotate_glyphs_are_a_stroked_arc_and_an_arrowhead_with_no_closed_body() {
+	for icon in [RibbonIcon::RotateLeft, RibbonIcon::RotateRight] {
+		let path = icon.path();
+		let closed = path
+			.elements()
+			.iter()
+			.any(|element| format!("{element:?}").starts_with("ClosePath"));
+		assert!(
+			!closed,
+			"{icon:?} has a closed shape, which reads as a padlock body"
+		);
+		let bounds = lintel_scene::Shape::Path(path.clone()).bounding_box();
+		// The arrow is round: about as wide as it is tall.
+		assert!(
+			(bounds.width() - bounds.height()).abs() < 3.0,
+			"{icon:?}: {bounds:?}"
+		);
+	}
+}

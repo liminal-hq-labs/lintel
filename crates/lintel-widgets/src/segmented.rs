@@ -13,6 +13,11 @@
 //! app owns which is chosen and what shows under it. Accessibility: a tab list whose tabs say
 //! whether they are selected, with their position and the size of the set.
 //!
+//! The track is as wide as its options and sits at the start of its column (UIK-390). A
+//! [`Segmented`] built with [`Segmented::fill`] instead stretches to the width it is given, in a
+//! column, and its options share that width equally, each as wide as the widest option needs.
+//! In a row, give the filling switch a width or a grow factor of its own.
+//!
 //! [`segmented_icons`] is the same switch with a 16 px glyph in each option instead of a label
 //! (UIK-335). The option's name is its accessible name and its tooltip.
 
@@ -116,6 +121,9 @@ impl<Msg: 'static> Widget<Msg> for Inset {
 
 struct Option_<Msg> {
 	label: UiText,
+	/// Every option's label when the options share the track equally, so each measures as the
+	/// widest does.
+	equal: Option<Rc<Vec<UiText>>>,
 	icon: Option<RibbonIcon>,
 	position: usize,
 	count: usize,
@@ -139,8 +147,14 @@ impl<Msg: 'static> Widget<Msg> for Option_<Msg> {
 			return Size::new(GLYPH.0 + GLYPH.1 * 2.0, OPTION.0);
 		}
 		let style = Option_::<Msg>::style(cx.text_style("ui-sm"), true);
-		let text = cx.measure_text(&self.label.resolve(), &style, None);
-		Size::new(text.width + OPTION.1 * 2.0, OPTION.0)
+		let widest = match &self.equal {
+			Some(labels) => labels
+				.iter()
+				.map(|label| cx.measure_text(&label.resolve(), &style, None).width)
+				.fold(0.0, f64::max),
+			None => cx.measure_text(&self.label.resolve(), &style, None).width,
+		};
+		Size::new(widest + OPTION.1 * 2.0, OPTION.0)
 	}
 
 	fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -208,6 +222,74 @@ impl<Msg: 'static> Widget<Msg> for Option_<Msg> {
 	}
 }
 
+/// A segmented switch: the options in one rounded track. [`segmented`] and [`segmented_icons`] build
+/// the usual one; this builder adds [`fill`](Segmented::fill).
+pub struct Segmented<Msg> {
+	label: UiText,
+	options: Vec<(Option<RibbonIcon>, UiText)>,
+	selected: usize,
+	on_select: Select<Msg>,
+	fill: bool,
+}
+
+impl<Msg: 'static> Segmented<Msg> {
+	/// A switch named `label` (what the options switch between) holding `options`, with `selected`
+	/// chosen. `on_select` receives the position of the option to choose.
+	pub fn new(
+		label: UiText,
+		options: impl IntoIterator<Item = UiText>,
+		selected: usize,
+		on_select: impl Fn(usize) -> Msg + 'static,
+	) -> Segmented<Msg> {
+		Segmented {
+			label,
+			options: options.into_iter().map(|label| (None, label)).collect(),
+			selected,
+			on_select: Rc::new(on_select),
+			fill: false,
+		}
+	}
+
+	/// A switch whose options are glyphs: each is a 16 px `RibbonIcon` with the name that assistive
+	/// technology reads and a tooltip shows.
+	pub fn icons(
+		label: UiText,
+		options: impl IntoIterator<Item = (RibbonIcon, UiText)>,
+		selected: usize,
+		on_select: impl Fn(usize) -> Msg + 'static,
+	) -> Segmented<Msg> {
+		Segmented {
+			label,
+			options: options
+				.into_iter()
+				.map(|(icon, name)| (Some(icon), name))
+				.collect(),
+			selected,
+			on_select: Rc::new(on_select),
+			fill: false,
+		}
+	}
+
+	/// Whether the track takes the width it is offered (in a column) and the options share it
+	/// equally, rather than the track being only as wide as its options. Off by default.
+	pub fn fill(mut self, fill: bool) -> Segmented<Msg> {
+		self.fill = fill;
+		self
+	}
+}
+
+impl<Msg: 'static> From<Segmented<Msg>> for Element<Msg> {
+	fn from(switch: Segmented<Msg>) -> Self {
+		build(
+			switch.label,
+			switch.options,
+			switch.selected,
+			switch.on_select,
+			switch.fill,
+		)
+	}
+}
+
 /// A segmented switch named `label` (what the options switch between) holding `options`, with
 /// `selected` chosen. `on_select` receives the position of the option to choose.
 pub fn segmented<Msg: 'static>(
@@ -216,12 +298,7 @@ pub fn segmented<Msg: 'static>(
 	selected: usize,
 	on_select: impl Fn(usize) -> Msg + 'static,
 ) -> Element<Msg> {
-	build(
-		label,
-		options.into_iter().map(|label| (None, label)).collect(),
-		selected,
-		Rc::new(on_select),
-	)
+	Segmented::new(label, options, selected, on_select).into()
 }
 
 /// A segmented switch whose options are glyphs: each is a 16 px `RibbonIcon` with the name that
@@ -233,15 +310,7 @@ pub fn segmented_icons<Msg: 'static>(
 	selected: usize,
 	on_select: impl Fn(usize) -> Msg + 'static,
 ) -> Element<Msg> {
-	build(
-		label,
-		options
-			.into_iter()
-			.map(|(icon, name)| (Some(icon), name))
-			.collect(),
-		selected,
-		Rc::new(on_select),
-	)
+	Segmented::icons(label, options, selected, on_select).into()
 }
 
 fn build<Msg: 'static>(
@@ -249,8 +318,10 @@ fn build<Msg: 'static>(
 	options: Vec<(Option<RibbonIcon>, UiText)>,
 	selected: usize,
 	on_select: Select<Msg>,
+	fill: bool,
 ) -> Element<Msg> {
 	let count = options.len();
+	let equal = fill.then(|| Rc::new(options.iter().map(|(_, label)| label.clone()).collect()));
 	let track = Track {
 		label,
 		selected,
@@ -272,6 +343,7 @@ fn build<Msg: 'static>(
 					let tip = icon.map(|_| tooltip::bubble(TooltipContent::new(label.clone())));
 					let option = Element::new(Option_ {
 						label,
+						equal: equal.clone(),
 						icon,
 						position,
 						count,
@@ -280,7 +352,8 @@ fn build<Msg: 'static>(
 					})
 					.key(position)
 					.align_self(Align::Center)
-					.shrink(0.0);
+					.shrink(0.0)
+					.grow(if fill { 1.0 } else { 0.0 });
 					match tip {
 						Some(tip) => option.child(tip),
 						None => option,
@@ -289,6 +362,8 @@ fn build<Msg: 'static>(
 		)
 		.child(inset())
 		.align(Align::Center)
+		// Only as wide as its options unless it fills; a caller's own `align_self` replaces this.
+		.align_self(if fill { Align::Stretch } else { Align::Start })
 		.gap(Space::None)
 		.padding(lintel_core::layout::Padding::all(Space::None))
 		.height(Dim::Px((OPTION.0 + TRACK.0 * 2.0) as f32))

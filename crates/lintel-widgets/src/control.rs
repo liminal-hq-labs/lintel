@@ -10,6 +10,7 @@
 //! holds a colour or a size of its own; each comes from the theme's roles and scales.
 
 use lintel_core::state::Interaction;
+use lintel_core::text_measure::TextStyle;
 use lintel_core::widget::PaintCx;
 use lintel_tokens::{Rgba, Theme};
 
@@ -96,3 +97,44 @@ pub(crate) fn paint_float(cx: &mut PaintCx<'_>, rect: lintel_core::geometry::Rec
 		border,
 	);
 }
+
+/// `text` shortened at a character to fit `max_width` with an ellipsis after it, and its width. A
+/// text that fits comes back whole.
+pub(crate) fn ellipsise(
+	cx: &PaintCx<'_>,
+	text: &str,
+	style: &TextStyle,
+	max_width: f64,
+) -> (String, f64) {
+	let width_of = |candidate: &str| cx.measure_text(candidate, style, None).width;
+	let whole = width_of(text);
+	if whole <= max_width {
+		return (text.to_string(), whole);
+	}
+	let ends: Vec<usize> = text
+		.char_indices()
+		.map(|(at, ch)| at + ch.len_utf8())
+		.collect();
+	// The most characters that still fit with the ellipsis: widths only grow with length.
+	let (mut low, mut high) = (0, ends.len());
+	while low < high {
+		let middle = (low + high).div_ceil(2);
+		let candidate = format!("{}{ELLIPSIS}", text[..ends[middle - 1]].trim_end());
+		if width_of(&candidate) <= max_width {
+			low = middle;
+		} else {
+			high = middle - 1;
+		}
+	}
+	let kept = if low == 0 {
+		""
+	} else {
+		text[..ends[low - 1]].trim_end()
+	};
+	let shortened = format!("{kept}{ELLIPSIS}");
+	let width = width_of(&shortened);
+	(shortened, width)
+}
+
+/// The mark that ends a shortened title.
+pub(crate) const ELLIPSIS: &str = "…"; // check-i18n: allow
