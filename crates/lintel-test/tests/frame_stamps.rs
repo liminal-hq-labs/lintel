@@ -48,8 +48,8 @@ impl App for Counter {
 
 	fn view(&self) -> Element<u64> {
 		column([
-			Label::new(UiText::data(format!("Applied {}", self.stamp))).into(),
-			Button::new(UiText::data("Apply".to_string()))
+			Label::new(UiText::data(format!("Applied {}", self.stamp))).into(), // check-i18n: allow
+			Button::new(UiText::data("Apply".to_string())) // check-i18n: allow
 				.on_press(self.stamp + 1)
 				.into(),
 		])
@@ -58,7 +58,7 @@ impl App for Counter {
 	}
 
 	fn title(&self) -> UiText {
-		UiText::data("Stamps".to_string())
+		UiText::data("Stamps".to_string()) // check-i18n: allow
 	}
 
 	fn frame_stamp(&self) -> u64 {
