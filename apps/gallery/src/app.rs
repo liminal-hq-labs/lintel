@@ -333,7 +333,7 @@ impl Gallery {
 			always_on_top: false,
 			toolbar: toolbar::State::default(),
 			image_view: image_view::State::default(),
-			tile_grid: tile_grid::State,
+			tile_grid: tile_grid::State::default(),
 			number_field: number_field::State::default(),
 			slider: slider::State::default(),
 			section_split: section_split::State::default(),

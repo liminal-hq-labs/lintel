@@ -37,7 +37,7 @@ fn tall(page: Page) -> f64 {
 		Page::Toasts => 590.0,
 		Page::Dialogs => 970.0,
 		Page::Ribbon => 1000.0,
-		Page::Canvas => 1180.0,
+		Page::Canvas => 1560.0,
 		Page::Inputs => 1120.0,
 		Page::Layout => 1400.0,
 	}
