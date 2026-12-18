@@ -829,6 +829,27 @@
 # translator: Heading of the two-axis scrolling section of the layout page.
 "gallery.layout.scroll" = "Scrolling in two directions"
 
+# translator: Text above the first scrolling view of the layout page, a strip of cards that scrolls sideways.
+"gallery.layout.scroll.caption" = "A strip of cards in a view that scrolls sideways. Hold Shift and turn the wheel, swipe sideways, press Left and Right, or drag the bar along the bottom edge."
+
+# translator: Name of the strip of cards that scrolls sideways, read by a screen reader.
+"gallery.layout.scroll.strip" = "Scans"
+
+# translator: Text above the second scrolling view of the layout page, a board of cards that scrolls both ways.
+"gallery.layout.scroll.board_caption" = "The same cards on a board that scrolls both ways. Each bar shows only when its direction has more to show, and Tab brings the next button into view."
+
+# translator: Name of the board of cards that scrolls both ways, read by a screen reader.
+"gallery.layout.scroll.board" = "Scan board"
+
+# translator: Title of a card in the scrolling views. {number} is the scan's position.
+"gallery.layout.scroll.card" = "Scan {number}"
+
+# translator: Second line of a card in the scrolling views, describing the scan.
+"gallery.layout.scroll.card_hint" = "A4, 300 dpi"
+
+# translator: Label of the button on a card in the scrolling views that opens the scan.
+"gallery.layout.scroll.open" = "Open"
+
 # translator: One line under the title of the chrome page, saying what it shows.
 "gallery.intro.chrome" = "The title bar in each controls style, and the status bar. The window you are in uses the style of your system."
 

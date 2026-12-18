@@ -159,15 +159,23 @@ pub struct UiState {
 	pub modifiers: crate::event::Modifiers,
 }
 
-/// The scroll offset of a `Scroll` container, kept in the state map.
+/// The scroll offsets of a `Scroll` container, kept in the state map.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct ScrollState {
 	/// How far the content is scrolled up, in logical pixels. Core clamps it to the content.
 	pub offset: f32,
+	/// How far the content is scrolled along the reading direction, in logical pixels: zero is
+	/// the start edge in either direction, and a positive value reveals what lies toward the end
+	/// (to the right in left to right, to the left in right to left). Core clamps it to the
+	/// content, and only a container that scrolls sideways reads it.
+	pub offset_x: f32,
 	/// How far below the top of its thumb the pointer took hold of a scroll view's scrollbar,
 	/// while the primary button is down on it. A widget has one kind of state, so this lives here
 	/// beside the offset.
 	pub thumb_grab: Option<f32>,
+	/// The same for the sideways scrollbar: how far along the reading direction from the thumb's
+	/// start the pointer took hold of it.
+	pub thumb_grab_x: Option<f32>,
 }
 
 #[cfg(test)]

@@ -380,19 +380,53 @@ impl PaintCx<'_> {
 	}
 }
 
-/// How far a `Scroll` can scroll.
+/// Which directions a scroll container scrolls in.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ScrollAxis {
+	/// Up and down only.
+	#[default]
+	Vertical,
+	/// Along the reading direction only.
+	Horizontal,
+	/// Both.
+	Both,
+}
+
+impl ScrollAxis {
+	/// Whether the container scrolls up and down.
+	pub fn has_vertical(self) -> bool {
+		matches!(self, ScrollAxis::Vertical | ScrollAxis::Both)
+	}
+
+	/// Whether the container scrolls sideways.
+	pub fn has_horizontal(self) -> bool {
+		matches!(self, ScrollAxis::Horizontal | ScrollAxis::Both)
+	}
+}
+
+/// How far a `Scroll` can scroll. An axis the container does not scroll along reports a content
+/// as large as its viewport, so its farthest offset is zero.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct ScrollInfo {
 	/// The visible height.
 	pub viewport: f32,
 	/// The height of everything inside.
 	pub content: f32,
+	/// The visible width.
+	pub viewport_width: f32,
+	/// The width of everything inside.
+	pub content_width: f32,
 }
 
 impl ScrollInfo {
-	/// The farthest the content can be scrolled.
+	/// The farthest the content can be scrolled up.
 	pub fn max_offset(self) -> f32 {
 		(self.content - self.viewport).max(0.0)
+	}
+
+	/// The farthest the content can be scrolled sideways.
+	pub fn max_offset_x(self) -> f32 {
+		(self.content_width - self.viewport_width).max(0.0)
 	}
 }
 
@@ -622,6 +656,24 @@ impl<Msg> EventCx<'_, Msg> {
 		self.out.replace = true;
 		true
 	}
+
+	/// Scrolls a container sideways by `delta` logical pixels along the reading direction
+	/// (positive reveals what lies toward the end: to the right, or to the left in right to left),
+	/// clamped to its content. Returns whether it moved. A container that does not scroll
+	/// sideways never moves.
+	pub fn scroll_by_x(&mut self, delta: f32) -> bool {
+		let Some(info) = self.scroll else {
+			return false;
+		};
+		let state = self.state.get_mut::<ScrollState>(self.id);
+		let next = (state.offset_x + delta).clamp(0.0, info.max_offset_x());
+		if (next - state.offset_x).abs() < f32::EPSILON {
+			return false;
+		}
+		state.offset_x = next;
+		self.out.replace = true;
+		true
+	}
 }
 
 /// What a widget can read while it describes itself to assistive technology.
@@ -635,6 +687,7 @@ pub struct AccessCx<'a> {
 	pub(crate) state: &'a StateMap,
 	pub(crate) scale: f64,
 	pub(crate) window: WindowState,
+	pub(crate) scroll: Option<ScrollInfo>,
 }
 
 impl AccessCx<'_> {
@@ -687,6 +740,11 @@ impl AccessCx<'_> {
 	/// This widget's remembered state of type `T`, if it has any yet.
 	pub fn state<T: 'static>(&self) -> Option<&T> {
 		self.state.get::<T>(self.id)
+	}
+
+	/// How far this widget scrolls, when it is a scroll container.
+	pub fn scroll_info(&self) -> Option<ScrollInfo> {
+		self.scroll
 	}
 }
 
@@ -790,9 +848,15 @@ pub trait Widget<Msg>: 'static {
 		false
 	}
 
-	/// Whether the widget clips its children and scrolls them vertically.
+	/// Whether the widget clips its children and scrolls them (vertically unless
+	/// [`scroll_axis`](Widget::scroll_axis) says otherwise).
 	fn scrolls(&self) -> bool {
 		false
+	}
+
+	/// Which directions a widget that [`scrolls`](Widget::scrolls) scrolls in.
+	fn scroll_axis(&self) -> ScrollAxis {
+		ScrollAxis::Vertical
 	}
 }
 
