@@ -322,6 +322,10 @@ struct Surface {
 	popups: Option<crate::popup::Popups>,
 	/// The cursor last set on the window, so it is set again only when it changes.
 	cursor: Option<CursorIcon>,
+	/// The stamp of the model the last frame was built from and when that frame was presented, for
+	/// the frame log.
+	#[cfg(feature = "drive")]
+	presented: (u64, u64),
 }
 
 impl Surface {
@@ -482,6 +486,8 @@ impl Surface {
 					layout_us: layout,
 					paint_us: paint,
 					present_us: total.saturating_sub(view + layout + paint),
+					stamp: self.presented.0,
+					t_us: self.presented.1,
 					..Default::default()
 				},
 			);
@@ -531,6 +537,10 @@ impl Surface {
 		let list = self.host.frame();
 		if let Err(error) = self.presenter.present(list, info) {
 			log!("present failed: {error:?}");
+		}
+		#[cfg(feature = "drive")]
+		{
+			self.presented = (self.host.frame_stamp(), lintel_drive::log::now_us());
 		}
 		if self.access_dirty {
 			self.access_dirty = false;
@@ -715,6 +725,8 @@ impl<H: WindowHooks> Shell<H> {
 			native,
 			popups: None,
 			cursor: None,
+			#[cfg(feature = "drive")]
+			presented: (0, 0),
 		};
 		if child.is_none() && std::env::var("LINTEL_POPUPS").as_deref() != Ok("off") {
 			surface.popups = self

@@ -92,6 +92,12 @@ pub trait Host {
 	fn ime_area(&mut self) -> Option<Rect>;
 	/// The window's title.
 	fn title(&self) -> String;
+	/// The stamp of the model the last [`frame`](Host::frame) was built from (see
+	/// [`App::frame_stamp`](lintel_core::app::App::frame_stamp)). Read right after the frame, so it
+	/// belongs to that frame. 0 by default.
+	fn frame_stamp(&self) -> u64 {
+		0
+	}
 	/// The cursor the window shows over its content now. A host with no widgets keeps the arrow.
 	fn cursor(&self) -> lintel_core::cursor::CursorShape {
 		lintel_core::cursor::CursorShape::Default
@@ -204,6 +210,10 @@ impl<A: App> Host for Runtime<A> {
 
 	fn stats(&self) -> Option<lintel_core::runtime::Stats> {
 		Some(Runtime::stats(self))
+	}
+
+	fn frame_stamp(&self) -> u64 {
+		self.app().frame_stamp()
 	}
 
 	fn cursor(&self) -> lintel_core::cursor::CursorShape {

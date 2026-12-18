@@ -601,6 +601,13 @@ pub enum Condition {
 		/// The counter.
 		frame_after: u64,
 	},
+	/// A frame was recorded whose stamp (the app's `frame_stamp`) is at least `stamp_at_least`.
+	/// The reply carries that frame's record as `frame_record`: the first one, oldest first, so its
+	/// `t_us` is when the state reached the screen. Frames from every window count.
+	StampAtLeast {
+		/// The stamp.
+		stamp_at_least: u64,
+	},
 	/// A log line appeared.
 	Log {
 		/// What it must contain.

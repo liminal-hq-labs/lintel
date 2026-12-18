@@ -59,6 +59,14 @@ pub trait App: 'static {
 		false
 	}
 
+	/// A number the app chooses for the state its next view shows (Platen: a counter it bumps when
+	/// an adjusted tile lands). The shell records it with each painted frame in the drive
+	/// interface's frame log, so a test can wait for the first frame that shows a given state and
+	/// read when it reached the screen. Nothing calls it without the drive feature. 0 by default.
+	fn frame_stamp(&self) -> u64 {
+		0
+	}
+
 	/// The person asked to close the main window (its close button, or the platform's own way).
 	/// Return `None` to let it close. Return a message to keep the window open and run that
 	/// message instead, as an app does to ask "Save changes?" first; the app quits itself with
