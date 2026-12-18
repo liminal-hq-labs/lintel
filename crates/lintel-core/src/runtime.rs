@@ -1098,18 +1098,33 @@ impl<A: App> Runtime<A> {
 		// A scrolling key that nothing took scrolls the container under the pointer, else the first
 		// one with something to scroll, so a page scrolls from the keyboard before anything in
 		// it has the focus.
+		let sideways = matches!(key.key, Key::ArrowLeft | Key::ArrowRight);
 		if !consumed
 			&& key.pressed
 			&& !key.modifiers.ctrl
 			&& !key.modifiers.alt
-			&& matches!(
-				key.key,
-				Key::ArrowUp | Key::ArrowDown | Key::PageUp | Key::PageDown | Key::Home | Key::End
-			) {
+			&& (sideways
+				|| matches!(
+					key.key,
+					Key::ArrowUp
+						| Key::ArrowDown | Key::PageUp
+						| Key::PageDown | Key::Home
+						| Key::End
+				)) {
+			// Left and Right only look for a container with room to scroll sideways, and Up and
+			// Down for room to scroll up and down, so a key with nothing to do goes on to whatever
+			// comes next as it always did.
+			let lines = matches!(key.key, Key::ArrowUp | Key::ArrowDown);
 			let scrollable = |index: &usize| {
-				self.tree.nodes[*index]
-					.scroll
-					.is_some_and(|info| info.max_offset() > 0.0)
+				self.tree.nodes[*index].scroll.is_some_and(|info| {
+					if sideways {
+						info.max_offset_x() > 0.0
+					} else if lines {
+						info.max_offset() > 0.0
+					} else {
+						info.max_offset() > 0.0 || info.max_offset_x() > 0.0
+					}
+				})
 			};
 			let target = self
 				.hover_chain
@@ -1120,8 +1135,11 @@ impl<A: App> Runtime<A> {
 				.or_else(|| (0..self.tree.nodes.len()).find(scrollable));
 			if let Some(target) = target {
 				self.deliver(target, &WidgetEvent::Key(key.clone()));
+				return;
 			}
-			return;
+			if !sideways {
+				return;
+			}
 		}
 		if !consumed
 			&& key.pressed
@@ -1295,7 +1313,11 @@ impl<A: App> Runtime<A> {
 		}
 		if let Some(new) = target {
 			self.deliver(new, &WidgetEvent::FocusGained { visible });
-			if visible && self.tree.scroll_into_view(new, &mut self.state) {
+			if visible
+				&& self
+					.tree
+					.scroll_into_view(new, &mut self.state, self.direction)
+			{
 				self.dirty.place = true;
 			}
 		}

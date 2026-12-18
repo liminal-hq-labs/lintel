@@ -155,6 +155,7 @@ fn collect<Msg: 'static>(
 		state: inputs.state,
 		scale: inputs.scale,
 		window: inputs.ui.window,
+		scroll: node.scroll,
 	};
 	// A focus region is a landmark: its widget's node is named by the region when it has no name of
 	// its own, and a widget with no node gets one that holds its children.

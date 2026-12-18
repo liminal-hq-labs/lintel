@@ -2,6 +2,22 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-26: two-axis scrolling
+
+### Done
+
+- `ScrollAxis`, `scroll_view_axis`, core's second offset and widths, `EventCx::scroll_by_x`, keep-in-view on both axes and the node's `scroll_x` and `scroll_y` (UIK-360 to UIK-367). `scroll_view` is the vertical case and every existing golden is byte-identical.
+- The Layout page's scroll section (a strip and a board, UIK-368), `crates/lintel-core/tests/scroll_axis.rs`, `crates/lintel-test/tests/scroll_axis.rs` with goldens `widgets/scroll-horizontal-*` and `widgets/scroll-both-*` (LTR and ar-XB); `make scroll-axis-budget` in `make validate`.
+
+### Next
+
+- Platen's Items strip (WP-UIK-28) sits in a `Horizontal` view and keeps the highlighted tile in view; its settings column on a short window uses a vertical view.
+- Assistive technology has no action to scroll a view (core has none to route), and a focus ring at the very edge of a view is clipped by it, as in the vertical view.
+
+### Not verified
+
+- No real desktop, touchpad, screen reader or Windows run; the wheel, Shift, keys and thumb drags were driven by the harness, and the shell's sign of a sideways wheel delta was read from `app.rs`, not observed.
+
 ## 2026-12-18 — WP-UIK-30: the Afterglow ladder, Charcoal and app-level overrides
 
 ### Done

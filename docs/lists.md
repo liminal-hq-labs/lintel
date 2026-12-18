@@ -43,7 +43,17 @@ Disabled rows are skipped by the keyboard, the ranges and Select all. A typed pr
 
 ## The scroll view
 
-`scroll_view(label, child)` scrolls one child vertically from the wheel and the keyboard (arrows, Page Up, Page Down, Home, End) and draws a thumb in a gutter. Give it a height.
+`scroll_view(label, child)` scrolls one child vertically from the wheel and the keyboard (arrows, Page Up, Page Down, Home, End) and draws a thumb in a gutter that can be dragged. Give it a height.
+
+`scroll_view_axis(label, axis, child)` adds the other directions (UIK-360 to UIK-368). `ScrollAxis::Vertical` is `scroll_view`; `Horizontal` scrolls along the reading direction and `Both` scrolls either way. Give a sideways view a width (or let it fill a column's) and a height for the child and its bar.
+
+- **Content.** A sideways child is as wide as its content wants and is not squeezed to the view. The view keeps 16 px along the end edge for the vertical bar and along the bottom edge for the sideways one.
+- **Start side.** The sideways offset counts from the start side, so a right to left view starts at the right edge and scrolls toward the left.
+- **Wheel.** Shift with the wheel, and a sideways delta, scroll sideways (Shift adds the two deltas, as the image viewer does); the vertical part scrolls up and down. A plain wheel over a view that only scrolls sideways, and a turn that cannot move the view, go on to the page around it.
+- **Keys.** Left and Right scroll a line and mean what the screen shows (Right reveals what is to the right in either reading direction). In a sideways-only view Page Up, Page Down, Home and End go along it; in a two-way view they stay vertical and Shift sends them sideways. Up and Down leave a sideways-only view to the page.
+- **Bars.** Each shows only when its axis overflows; where both show, each stops 16 px short of the corner. Press on the thumb to drag it, on the track to put the thumb's middle there.
+- **Focus.** A focused child is brought into view on both axes, an oversized one at its top and start.
+- **Speed.** A wheel step along a strip of 200 tiles is held under 8 ms at the 95th percentile by `make scroll-axis-budget`.
 
 ## Accessibility
 
@@ -53,7 +63,7 @@ Disabled rows are skipped by the keyboard, the ranges and Select all. A typed pr
 | Tree | `Tree`, `TreeItem` | Level, expanded, position and size among siblings, selected |
 | Tabs | `TabList`, `Tab` | Selected, position, set size, disabled |
 | Sidebar | `List`, `ListItem` | Selected, position, set size, the step state as the description |
-| Scroll view | `ScrollView` | Its name |
+| Scroll view | `ScrollView` | Its name; on a sideways or two-way view also `scroll_x` (and `scroll_y`), from 0 to the farthest offset in logical pixels from the start side |
 
 The list's active descendant is the row the keyboard is on. Only rows in view are described.
 
@@ -61,4 +71,4 @@ The list's active descendant is the row the keyboard is on. Only rows in view ar
 
 - Row text is one line and is clipped at the edge; there is no ellipsis until core can measure text while painting.
 - Shift-click and Ctrl-click need the shell to send modifier changes (UIK-151).
-- The scroll view's thumb is a gutter indicator and cannot be dragged.
+- Assistive technology reads a sideways view's position but has no action to scroll it; core has none to route (UIK-367).
