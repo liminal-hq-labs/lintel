@@ -11,6 +11,8 @@
 
 use lintel_i18n::UiText;
 
+use lintel_tokens::OverrideError;
+
 use crate::appearance::Appearance;
 use crate::element::Element;
 use crate::task::Task;
@@ -35,6 +37,17 @@ pub trait App: 'static {
 	/// what it can; keep what the view needs (the button layout, the accent) in the model. Does
 	/// nothing by default.
 	fn appearance_changed(&mut self, _appearance: &Appearance) -> Task<Self::Msg> {
+		Task::none()
+	}
+
+	/// An app-level colour override was not applied: a name that is no role cannot get this far,
+	/// so it is text or a focus ring that the override would have taken below its minimum contrast
+	/// on the theme being drawn. When it comes from [`Command::SetThemeOverride`](
+	/// crate::task::Command::SetThemeOverride) the previous override stays; when a theme change
+	/// finds the override breaks the new theme, that theme is drawn without it and the override is
+	/// kept for the next change. Core has already written the report to standard error. Does
+	/// nothing by default.
+	fn theme_override_rejected(&mut self, _error: &OverrideError) -> Task<Self::Msg> {
 		Task::none()
 	}
 

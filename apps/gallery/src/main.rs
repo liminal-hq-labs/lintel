@@ -101,6 +101,7 @@ fn run(options: Options) -> ExitCode {
 		},
 		theme,
 		follow_system_theme,
+		theme_override: None,
 		on_ready: Some(Box::new(move |proxy| {
 			let _ = slot.set(proxy);
 		})),

@@ -121,10 +121,14 @@ pub(crate) fn run<A: App>(
 			proxy.wake();
 		})
 	};
-	let runtime = Runtime::with_waker(app, options.theme.clone(), text, {
+	let mut runtime = Runtime::with_waker(app, options.theme.clone(), text, {
 		let wake = Arc::clone(&wake);
 		move || wake()
 	});
+	if let Some(theme_override) = options.theme_override.clone() {
+		// A failure is reported by the runtime (standard error, and the app's hook).
+		let _ = runtime.set_theme_override(Some(theme_override));
+	}
 	let ShellOptions {
 		window,
 		on_ready,
@@ -333,6 +337,7 @@ impl Loop {
 			| Command::AnnounceWith(..)
 			| Command::FocusRegion(_)
 			| Command::SetTheme(_)
+			| Command::SetThemeOverride(_)
 			| Command::RequestFrame => {}
 		}
 	}

@@ -146,6 +146,11 @@ pub struct ShellOptions {
 	/// had asked for [`ThemeRequest::System`](lintel_core::task::ThemeRequest::System): `theme` is
 	/// then only the first frame's. An app that names its theme leaves it `false`.
 	pub follow_system_theme: bool,
+	/// An app-level colour override, laid over `theme` and every theme after it (`None` for none).
+	/// `theme` is the first frame's, so an app that wants it drawn with the override loads it
+	/// with [`Theme::load_with`]. An override that breaks the minimum contrast of text or the focus
+	/// ring is written to standard error and not applied.
+	pub theme_override: Option<lintel_tokens::ThemeOverride>,
 	/// Called once on the event loop's thread with the shell's proxy, before the first event, so the
 	/// app can open child windows and quit.
 	pub on_ready: Option<Box<dyn FnOnce(Arc<ShellProxy>)>>,
@@ -222,10 +227,15 @@ pub fn run<A: App, H: WindowHooks>(
 	// An app that asks for the system's theme follows the desktop's light or dark setting (SPEC,
 	// Settings and defaults); a theme the app named keeps itself.
 	runtime.follow_system_theme(options.follow_system_theme);
+	if let Some(theme_override) = options.theme_override.clone() {
+		// A failure is reported by the runtime (standard error, and the app's hook).
+		let _ = runtime.set_theme_override(Some(theme_override));
+	}
 	let ShellOptions {
 		window,
 		theme,
 		follow_system_theme: _,
+		theme_override: _,
 		on_ready,
 		#[cfg(feature = "drive")]
 			drive: drive_actions,
@@ -879,6 +889,7 @@ impl<H: WindowHooks> Shell<H> {
 					| Command::AnnounceWith(..)
 					| Command::FocusRegion(_)
 					| Command::SetTheme(_)
+					| Command::SetThemeOverride(_)
 					| Command::RequestFrame => {
 						// Core turns an announcement into a live region in its tree and flags the
 						// tree changed, and keeps a frame request to itself, so neither reaches the
