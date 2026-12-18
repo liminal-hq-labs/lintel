@@ -757,6 +757,33 @@
 # translator: Heading of the slider section of the inputs page.
 "gallery.inputs.slider" = "Slider"
 
+# translator: Caption under the heading of the slider section of the inputs page. Describes how to use the sliders below it.
+"gallery.inputs.slider.caption" = "Drag the thumb, press on the track, or focus a slider and use the arrow keys (Shift or Page Up and Page Down for a big step, Home and End for the ends). Double-click a slider to reset it, or press Escape while dragging to put it back. The wheel changes a slider only while it is focused."
+
+# translator: Name and visible label of the brightness slider on the inputs page, which adjusts how light a scan is.
+"gallery.inputs.slider.brightness" = "Brightness"
+
+# translator: Name of the number field beside the brightness slider on the inputs page. It shows the same number as the slider.
+"gallery.inputs.slider.brightness_value" = "Brightness value"
+
+# translator: Name of the reference mark on the brightness slider, where the scanner's automatic setting put the thumb.
+"gallery.inputs.slider.auto" = "Auto"
+
+# translator: Name of the icon button beside the brightness slider that puts brightness back to zero.
+"gallery.inputs.slider.reset" = "Reset brightness"
+
+# translator: Name and visible label of the gamma slider on the inputs page, which adjusts the midtones of a scan.
+"gallery.inputs.slider.gamma" = "Gamma"
+
+# translator: Name and visible label of the quality slider on the inputs page, which sets how much a saved scan is compressed, from 1 to 100.
+"gallery.inputs.slider.quality" = "Quality"
+
+# translator: Name and visible label of the shadow detail slider on the inputs page, which brings out detail in the darkest parts of a scan. Longer than the other labels on purpose.
+"gallery.inputs.slider.shadows" = "Shadow detail"
+
+# translator: Label under a tick mark on the gamma slider of the inputs page. {value} is a number such as "0.5" or "2.0" and stays as it is.
+"gallery.inputs.slider.tick" = "{value}"
+
 # translator: Heading of the collapsible section and split pane section of the layout page.
 "gallery.layout.section_split" = "Sections and split panes"
 
