@@ -59,7 +59,7 @@ impl MarqueeRect {
 
 	/// Where the offset `(x, y)` from the centre, in the rectangle's own frame, lands in content
 	/// space.
-	fn content_at(&self, x: f64, y: f64) -> Point {
+	pub(crate) fn content_at(&self, x: f64, y: f64) -> Point {
 		let (s, c) = self.angle.to_radians().sin_cos();
 		Point::new(self.centre.x + x * c - y * s, self.centre.y + x * s + y * c)
 	}
@@ -144,6 +144,33 @@ pub enum Quarter {
 	/// A quarter turn anticlockwise.
 	Left,
 }
+
+/// How a marquee's chip is coloured.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ChipStyle {
+	/// The theme's raised surface with its text colour.
+	#[default]
+	Themed,
+	/// Dark with light text in every theme, so the chip reads on any picture.
+	Dark,
+}
+
+/// Where a marquee's chip is drawn.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ChipPlacement {
+	/// Inside the marquee, at its top start corner.
+	#[default]
+	Inside,
+	/// Inside, except that a marquee smaller than [`SMALL_WIDTH`] by [`SMALL_HEIGHT`] logical pixels
+	/// on screen draws it outside and above its top edge, so it does not cover the picture
+	/// the marquee frames. The tick box in the chip moves with it.
+	OutsideWhenSmall,
+}
+
+/// The width, in logical pixels, under which a marquee counts as small for [`ChipPlacement`].
+pub const SMALL_WIDTH: f64 = 96.0;
+/// The height, in logical pixels, under which a marquee counts as small for [`ChipPlacement`].
+pub const SMALL_HEIGHT: f64 = 48.0;
 
 /// What constrains the rectangles.
 #[derive(Copy, Clone, Debug, PartialEq)]

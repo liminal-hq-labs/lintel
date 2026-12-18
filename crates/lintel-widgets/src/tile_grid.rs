@@ -345,15 +345,22 @@ impl<Msg: 'static> TileGrid<Msg> {
 		self.actions.contains(&action)
 	}
 
-	fn frame(&self, theme: &Theme, rect: Rect, rtl: bool, offsets: (f64, f64)) -> Frame {
+	fn frame(
+		&self,
+		theme: &Theme,
+		scale: f32,
+		rect: Rect,
+		rtl: bool,
+		offsets: (f64, f64),
+	) -> Frame {
 		let detail = self.has_detail();
 		let count = self.count();
-		let mut m = Metrics::new(theme, self.layout, rect.width().max(0.0), detail);
+		let mut m = Metrics::new(theme, scale, self.layout, rect.width().max(0.0), detail);
 		let mut content = m.content(count, rect.width().max(0.0));
 		// A wrapped grid that is taller than its box makes room for the bar and wraps again.
 		if !m.strip && content.height > rect.height() {
 			let narrow = (rect.width() - GUTTER).max(0.0);
-			m = Metrics::new(theme, self.layout, narrow, detail);
+			m = Metrics::new(theme, scale, self.layout, narrow, detail);
 			content = m.content(count, narrow);
 		}
 		let max_x = if m.strip {
@@ -384,6 +391,7 @@ impl<Msg: 'static> TileGrid<Msg> {
 		let offsets = (state.offset_x, state.offset_y);
 		self.frame(
 			cx.theme(),
+			cx.appearance().clamped_text_scale(),
 			cx.rect(),
 			cx.direction() == Direction::RightToLeft,
 			offsets,
@@ -455,13 +463,14 @@ impl<Msg: 'static> From<TileGrid<Msg>> for Element<Msg> {
 // --- Geometry -------------------------------------------------------------------------------
 
 /// The height of one line of the text style `token`.
-fn line_height(theme: &Theme, token: &str, fallback: f32) -> f64 {
+/// `scale` is the appearance's text scale, which every text style is drawn at.
+fn line_height(theme: &Theme, scale: f32, token: &str, fallback: f32) -> f64 {
 	let height = theme
 		.type_style(token)
 		.map_or(theme.font_size.base * fallback, |style| {
 			style.size * style.line_height
 		});
-	f64::from(height).ceil()
+	f64::from(height * scale).ceil()
 }
 
 /// What a tile measures, at one width.
@@ -480,13 +489,13 @@ struct Metrics {
 }
 
 impl Metrics {
-	fn new(theme: &Theme, layout: TileLayout, width: f64, detail: bool) -> Metrics {
+	fn new(theme: &Theme, scale: f32, layout: TileLayout, width: f64, detail: bool) -> Metrics {
 		let gap = f64::from(theme.spacing.s2);
 		let pad = f64::from(theme.spacing.s2);
 		let inner = f64::from(theme.spacing.s1);
-		let caption_h = line_height(theme, "ui-base", 1.45);
+		let caption_h = line_height(theme, scale, "ui-base", 1.45);
 		let detail_h = if detail {
-			line_height(theme, "ui-sm", 1.4)
+			line_height(theme, scale, "ui-sm", 1.4)
 		} else {
 			0.0
 		};
@@ -879,7 +888,8 @@ struct TileState {
 impl<Msg: 'static> Widget<Msg> for TileGrid<Msg> {
 	fn measure(&self, cx: &MeasureCx<'_>, bounds: Bounds) -> Size {
 		let theme = cx.theme();
-		let m = Metrics::new(theme, self.layout, 0.0, self.has_detail());
+		let scale = cx.appearance().clamped_text_scale();
+		let m = Metrics::new(theme, scale, self.layout, 0.0, self.has_detail());
 		let width = bounds
 			.known_width
 			.map(f64::from)
@@ -889,10 +899,11 @@ impl<Msg: 'static> Widget<Msg> for TileGrid<Msg> {
 				TileLayout::Strip { .. } => m.tile_w * 3.0 + m.gap * 2.0,
 			})
 			.max(0.0);
-		let m = Metrics::new(theme, self.layout, width, self.has_detail());
+		let m = Metrics::new(theme, scale, self.layout, width, self.has_detail());
 		let height = if self.count() == 0 {
 			// Room for the empty text, and for the strip's tiles and bar.
-			let row = line_height(theme, "ui-base", 1.45) + f64::from(theme.spacing.s2) * 2.0;
+			let row =
+				line_height(theme, scale, "ui-base", 1.45) + f64::from(theme.spacing.s2) * 2.0;
 			if m.strip {
 				m.tile_h + GUTTER
 			} else {
@@ -913,7 +924,13 @@ impl<Msg: 'static> Widget<Msg> for TileGrid<Msg> {
 		let offsets = cx
 			.state::<TileState>()
 			.map_or((0.0, 0.0), |state| (state.offset_x, state.offset_y));
-		let frame = self.frame(cx.theme(), rect, rtl, offsets);
+		let frame = self.frame(
+			cx.theme(),
+			cx.appearance().clamped_text_scale(),
+			rect,
+			rtl,
+			offsets,
+		);
 		let opened = interaction.disabled;
 		if opened {
 			cx.push_layer(0.5);
@@ -1053,6 +1070,7 @@ impl<Msg: 'static> Widget<Msg> for TileGrid<Msg> {
 			.map_or((0.0, 0.0), |state| (state.offset_x, state.offset_y));
 		let frame = self.frame(
 			cx.theme(),
+			cx.appearance().clamped_text_scale(),
 			cx.rect(),
 			cx.direction() == Direction::RightToLeft,
 			offsets,

@@ -28,9 +28,26 @@ pub trait App: 'static {
 	/// The tree for the current model. Rebuilt after every message, so it must be cheap.
 	fn view(&self) -> Element<Self::Msg>;
 
-	/// The window's title, as assistive technology announces the window. Always from the
-	/// catalogue, except for a document name, which is data.
+	/// The app's name, from the catalogue. It is the window's title (the task bar, Alt+Tab, what
+	/// assistive technology announces) when the app has no [`instance_title`](App::instance_title).
+	/// An app written before the split may still return its document's name here; the window title
+	/// is then that name, and the title bar's centre stays whatever the app built.
 	fn title(&self) -> UiText;
+
+	/// The name of what the window holds: the open document, scanner or project, data and not a
+	/// catalogue string. `None` (the default) when there is none. It is the window's title in place
+	/// of [`title`](App::title), and the text the app puts in the title bar's centre with
+	/// `TitleBar::instance_title`; the app's own name belongs on the app menu button.
+	fn instance_title(&self) -> Option<UiText> {
+		None
+	}
+
+	/// The title the operating system shows for the window and assistive technology announces:
+	/// the instance's name, or the app's name when there is no instance. Not for the app to
+	/// override; override [`title`](App::title) and [`instance_title`](App::instance_title).
+	fn window_title(&self) -> UiText {
+		self.instance_title().unwrap_or_else(|| self.title())
+	}
 
 	/// The system's appearance changed (the first time is when the window opens): light or dark,
 	/// accent, reduced motion, text scale, the window button layout. Core has already acted on

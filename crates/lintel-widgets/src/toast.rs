@@ -27,7 +27,7 @@
 use accesskit::{Node, Role};
 use lintel_core::element::Element;
 use lintel_core::geometry::{BezPath, Rect, Size};
-use lintel_core::layout::{Align, Padding, Space, column, row, stack};
+use lintel_core::layout::{Align, Dim, Padding, Space, column, row, stack};
 use lintel_core::overlay::{Anchor, Overlay, Place};
 use lintel_core::task::{Command, Task};
 use lintel_core::widget::{Access, AccessCx, Bounds, MeasureCx, PaintCx, TextAlign, Widget};
@@ -204,6 +204,18 @@ pub fn toast_layer<Msg: Clone + 'static>(
 	queue: &ToastQueue<Msg>,
 	on_dismiss: impl Fn(ToastId) -> Msg,
 ) -> Element<Msg> {
+	toast_layer_inset(content, queue, on_dismiss, 0.0)
+}
+
+/// As [`toast_layer`], with the toasts lifted `bottom` logical pixels above their usual place at
+/// the window's bottom end (16 px from the edge). An app with a status bar or a readout row at the
+/// bottom passes that row's height, so the toasts float above it and not over it.
+pub fn toast_layer_inset<Msg: Clone + 'static>(
+	content: Element<Msg>,
+	queue: &ToastQueue<Msg>,
+	on_dismiss: impl Fn(ToastId) -> Msg,
+	bottom: f32,
+) -> Element<Msg> {
 	let cards: Vec<Element<Msg>> = queue
 		.entries
 		.iter()
@@ -215,14 +227,27 @@ pub fn toast_layer<Msg: Clone + 'static>(
 	}
 	// The toasts float on core's overlay stack at the bottom end of the window, over whatever the
 	// content has, so the app composes nothing (UIK-173).
-	let host = column(cards)
-		.gap(Space::S2)
+	let mut column_children = vec![column(cards).gap(Space::S2)];
+	if bottom > 0.0 {
+		column_children.push(Element::new(Lift).height(Dim::Px(bottom)).shrink(0.0));
+	}
+	let host = column(column_children)
+		.gap(Space::None)
 		.padding(Padding::all(Space::S4))
 		.overlay(Overlay::new(Anchor::Window {
 			horizontal: Place::End,
 			vertical: Place::End,
 		}));
 	stack([content, host])
+}
+
+/// The empty space under the toasts that lifts them.
+struct Lift;
+
+impl<Msg: 'static> Widget<Msg> for Lift {
+	fn hit_testable(&self) -> bool {
+		false
+	}
 }
 
 fn card<Msg: Clone + 'static>(entry: &Entry<Msg>, dismiss: Msg) -> Element<Msg> {

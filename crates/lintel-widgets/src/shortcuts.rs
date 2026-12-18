@@ -203,8 +203,20 @@ impl Shortcut {
 		}
 	}
 
-	/// The text a menu shows beside its item, in the active locale: `Ctrl+Shift+S`.
+	/// The text a menu shows beside its item, in the active locale: `Ctrl+Shift+S`. In a
+	/// right-to-left locale it is one left-to-right run: the embeddings that pseudo-localised or
+	/// translated key names carry are removed and the whole is wrapped in a left-to-right
+	/// isolate, so it reads "Ctrl+P" and not "+CtrlP" in the middle of a right-to-left line.
 	pub fn label(&self) -> String {
+		let text = self.label_parts();
+		if lintel_i18n::direction() == lintel_i18n::Direction::RightToLeft {
+			lintel_i18n::isolate_ltr(&text)
+		} else {
+			text
+		}
+	}
+
+	fn label_parts(&self) -> String {
 		let mut text = String::new();
 		if self.ctrl {
 			text.push_str(&t(msg::MENU_SHORTCUT_CTRL).resolve());
@@ -312,6 +324,30 @@ impl<Msg> Shortcuts<Msg> {
 			.iter()
 			.find(|binding| binding.release.is_some() && binding.shortcut == shortcut)
 			.and_then(|binding| binding.release.as_ref())
+	}
+
+	/// Whether `shortcut` is bound to anything.
+	pub(crate) fn binds(&self, shortcut: Shortcut) -> bool {
+		self.bindings
+			.iter()
+			.any(|binding| binding.shortcut == shortcut)
+	}
+
+	/// Adds the bindings of `other` whose shortcut this table does not bind yet.
+	pub(crate) fn absorb_new(&mut self, other: &Shortcuts<Msg>)
+	where
+		Msg: Clone,
+	{
+		for binding in &other.bindings {
+			if !self.binds(binding.shortcut) {
+				self.bindings.push(Binding {
+					shortcut: binding.shortcut,
+					message: binding.message.clone(),
+					enabled: binding.enabled,
+					release: binding.release.clone(),
+				});
+			}
+		}
 	}
 
 	/// Adds every binding of `other`, held ones included, after this table's own.

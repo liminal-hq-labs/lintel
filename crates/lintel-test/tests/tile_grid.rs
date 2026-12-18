@@ -959,3 +959,24 @@ fn a_key_step_over_200_tiles_takes_8_ms_or_less() {
 		assert!(p95 <= 8.0, "p95 {p95:.3} ms is over the 8 ms budget");
 	}
 }
+
+// --- Large text -------------------------------------------------------------------------------
+
+#[test]
+fn tile_captions_make_room_at_200_percent_text() {
+	let mut setup = Setup::wrap(4);
+	setup.detail = true;
+	let mut ui = lab(setup);
+	let normal = ui.rect_named("Page 1").height();
+	ui.event(Event::Appearance(lintel_core::appearance::Appearance {
+		text_scale: 2.0,
+		..Default::default()
+	}));
+	ui.describe();
+	let large = ui.rect_named("Page 1").height();
+	assert!(
+		large > normal + 28.0,
+		"the caption and detail lines grow with the text: {normal} then {large}"
+	);
+	ui.assert_png("widgets/tile_grid-text-200", 1.0);
+}

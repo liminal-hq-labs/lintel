@@ -35,7 +35,7 @@ impl<A: App> DriveTarget for Harness<A> {
 		vec![WindowInfo {
 			window: MAIN_WINDOW,
 			kind: WindowKind::Main,
-			title: self.app().title().resolve().to_string(),
+			title: self.app().window_title().resolve().to_string(),
 			width: size.width,
 			height: size.height,
 			scale: 1.0,

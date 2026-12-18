@@ -2,6 +2,23 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-32: names, quick actions and the review's gaps
+
+### Done
+
+- The names rule: `App::title` (the app's name and fallback), `App::instance_title` and the provided `App::window_title`; `TitleBar::instance_title` (UIK-400, UIK-401). The gallery and the About window follow it (UIK-411).
+- Quick actions: `quick_actions::{QuickAction, QuickActions}`, `TitleBar::quick_actions` and `available_width`, `EventCx::roving_origin` in core (UIK-402 to UIK-405).
+- The gaps: the chip's style, placement and muted outline (UIK-406), `toast_layer_inset` and `Label::align` (UIK-407), the first appearance (UIK-408), tile captions at large text, cursors and the flat menu's keys (UIK-409), the left-to-right isolate (UIK-410).
+- Tests: `crates/lintel-test/tests/quick_actions.rs` (goldens `chrome/quick-actions*`), `gaps_uik32.rs`, the chip tests in `image_view.rs` and the large-text test in `tile_grid.rs`; the gallery goldens are re-recorded.
+
+### Next
+
+- Platen moves to `instance_title` and drops its appearance workaround (PLT-360), its toast and chip workarounds and its own keys for the flat menu; the chip's tooltip (G-PLT-31a) is still to build.
+
+### Not verified
+
+- No real desktop, screen reader or Windows run. The strip's collapse is an estimate from the window width, not a measurement of the bar's content.
+
 ## 2026-12-18 — WP-UIK-31: fixes from the Platen design review
 
 ### Done

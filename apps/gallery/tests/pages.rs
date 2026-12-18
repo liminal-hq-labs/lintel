@@ -384,7 +384,12 @@ fn opening_a_dialog_without_a_shell_does_nothing() {
 #[test]
 fn the_title_is_from_the_catalogue() {
 	let ui = page(Page::Chrome);
-	assert_eq!(ui.app().title().resolve(), "Window chrome — Lintel gallery");
+	assert_eq!(ui.app().window_title().resolve(), "Window chrome");
+	assert_eq!(
+		ui.app().title().resolve(),
+		"Lintel gallery",
+		"the app's own name"
+	);
 }
 
 /// The picture's box in the canvas page's accessibility tree: where the image viewer draws it.

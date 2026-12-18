@@ -143,6 +143,15 @@ struct Tab<Msg> {
 }
 
 impl<Msg: 'static> Widget<Msg> for Tab<Msg> {
+	fn cursor(
+		&self,
+		_cx: &lintel_core::cursor::CursorCx<'_>,
+		_pos: lintel_core::geometry::Point,
+	) -> Option<lintel_core::cursor::CursorShape> {
+		use lintel_core::cursor::CursorShape;
+		(!self.item.disabled).then_some(CursorShape::Pointer)
+	}
+
 	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
 		let theme = cx.theme();
 		let style = cx.text_style("ui-base");
