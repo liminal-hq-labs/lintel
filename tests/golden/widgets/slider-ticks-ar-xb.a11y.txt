@@ -1,0 +1,2 @@
+Window name="Slider" focused bounds=(0,0 356x72)
+  Slider name="Gamma" value="1" now=1 min=0.5 max=3 actions=[Focus,SetValue] bounds=(8,8 340x46)
