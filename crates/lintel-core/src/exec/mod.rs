@@ -19,23 +19,27 @@ mod channel;
 mod local;
 mod pool;
 mod shared;
+mod timer;
 mod tracker;
 
 use std::cell::RefCell;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
-use futures_core::Stream;
+pub use futures_core::Stream;
 
 pub use blocking::{Blocking, blocking, blocking_on};
 pub use channel::{Closed, Receiver, Sender, bounded, channel};
 pub use pool::Pool;
 pub use shared::{AbortOnDrop, CancelToken, TaskFailure, TaskGroup, TaskHandle, TaskKey};
+pub use timer::{Interval, Sleep, interval, sleep};
 pub use tracker::Busy;
 
 pub(crate) use local::Exec;
 pub(crate) use shared::TaskShared;
+pub(crate) use timer::Timers;
 pub(crate) use tracker::{Count, Tracker};
 
 use crate::proxy::Proxy;
@@ -70,6 +74,8 @@ pub(crate) enum Kind<Msg> {
 	Stream(Pin<Box<dyn Stream<Item = Msg> + Send>>),
 	Blocking(Box<dyn FnOnce(&CancelToken) -> Msg + Send>),
 	BlockingStream(StreamWork<Msg>),
+	/// Sends the message once the delay has passed on the runtime's clock, counted from the start.
+	After(Duration, Box<dyn FnOnce() -> Msg + Send>),
 }
 
 /// One async action of a [`Task`](crate::task::Task) and how it is shaped.
@@ -139,6 +145,8 @@ impl<Msg> std::fmt::Debug for Emitter<Msg> {
 #[derive(Clone)]
 pub(crate) struct Ambient {
 	pub(crate) tracker: Arc<Tracker>,
+	/// The clock and the timers of the runtime.
+	pub(crate) timers: Arc<Timers>,
 	/// Set in the harness's inline mode: pool jobs queue here and run on the test thread.
 	pub(crate) inline: Option<Arc<JobQueue>>,
 }

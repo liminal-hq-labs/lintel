@@ -29,7 +29,7 @@ use lintel_tokens::Theme;
 use raw_window_handle::HasDisplayHandle;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, ResizeDirection, Window, WindowAttributes, WindowId, WindowLevel};
@@ -47,8 +47,17 @@ use crate::window::{
 /// The time of a frame on a monotonic clock that starts when the first frame asks for it, which
 /// is what core's frame clock counts from.
 pub(crate) fn frame_time() -> std::time::Duration {
+	clock_epoch().elapsed()
+}
+
+fn clock_epoch() -> std::time::Instant {
 	static EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-	EPOCH.get_or_init(std::time::Instant::now).elapsed()
+	*EPOCH.get_or_init(std::time::Instant::now)
+}
+
+/// The moment a time on the frame clock falls.
+fn clock_instant(time: std::time::Duration) -> std::time::Instant {
+	clock_epoch() + time
 }
 
 /// Logical pixels one wheel notch scrolls.
@@ -922,6 +931,17 @@ impl<H: WindowHooks> Shell<H> {
 		quit
 	}
 
+	/// What a wake does for every window: moves the clock on (which fires the timers that are due),
+	/// polls the woken tasks and runs `update` for what they and the threads posted.
+	fn pump_all(&mut self, event_loop: &ActiveEventLoop) {
+		for index in 0..self.surfaces.len() {
+			self.surfaces[index].host.set_clock(frame_time());
+			let outcome = self.surfaces[index].host.pump();
+			self.surfaces[index].note(outcome);
+			self.finish(event_loop, index);
+		}
+	}
+
 	fn finish(&mut self, event_loop: &ActiveEventLoop, index: usize) {
 		if self.run_commands(index) {
 			event_loop.exit();
@@ -1145,6 +1165,13 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 		}
 	}
 
+	fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+		// The loop slept until a timer's deadline: fire it, then poll what it woke.
+		if matches!(cause, StartCause::ResumeTimeReached { .. }) {
+			self.pump_all(event_loop);
+		}
+	}
+
 	fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
 		for index in 0..self.surfaces.len() {
 			let inputs = match self.surfaces[index].popups.as_mut() {
@@ -1155,7 +1182,16 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 				self.surfaces[index].popup_input(inputs);
 				self.finish(event_loop, index);
 			}
-		}
+		} // Sleep until the earliest timer of any window; with none the loop waits as it always did.
+		let deadline = self
+			.surfaces
+			.iter()
+			.filter_map(|surface| surface.host.next_deadline())
+			.min();
+		event_loop.set_control_flow(match deadline {
+			Some(deadline) => ControlFlow::WaitUntil(clock_instant(deadline)),
+			None => ControlFlow::Wait,
+		});
 	}
 
 	fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
@@ -1182,13 +1218,7 @@ impl<H: WindowHooks> ApplicationHandler<ShellEvent> for Shell<H> {
 
 	fn user_event(&mut self, event_loop: &ActiveEventLoop, event: ShellEvent) {
 		match event {
-			ShellEvent::Wake => {
-				for index in 0..self.surfaces.len() {
-					let outcome = self.surfaces[index].host.pump();
-					self.surfaces[index].note(outcome);
-					self.finish(event_loop, index);
-				}
-			}
+			ShellEvent::Wake => self.pump_all(event_loop),
 			ShellEvent::Access(event) => {
 				let Some(index) = self
 					.surfaces

@@ -20,13 +20,16 @@
 //! maximum (100) and a text value ("45%"). An indeterminate bar has no numeric value and its text
 //! says the work is going on. Steps are a list whose items carry their state as their value.
 
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use accesskit::{AriaCurrent, Node, Role};
 use lintel_core::anim::AnimCx;
 use lintel_core::element::Element;
+use lintel_core::exec::{Interval, Stream, interval};
 use lintel_core::geometry::{BezPath, Rect, Size};
 use lintel_core::task::Task;
 use lintel_core::widget::{Access, AccessCx, Bounds, MeasureCx, PaintCx, TextAlign, Widget};
@@ -70,21 +73,44 @@ impl Phase {
 	}
 }
 
-/// A task that sends `message()` every `period` from a background thread until `stop` is set or
-/// the app has gone. The app turns each message into a [`Phase::advance`] or a toast tick.
+/// A task that sends `message()` every `period` on the runtime's clock until `stop` is set. The
+/// app turns each message into a [`Phase::advance`] or a toast tick. No thread runs and nothing
+/// sleeps: the shell wakes at each deadline, a missed tick is skipped, not bunched, and the test
+/// harness moves the clock by hand (`Harness::advance`). `stop` is read at each tick, so the task
+/// ends at the first tick after it is set, without sending.
 pub fn ticker<Msg: Send + 'static>(
 	period: Duration,
 	stop: Arc<AtomicBool>,
 	message: impl Fn() -> Msg + Send + 'static,
 ) -> Task<Msg> {
-	Task::spawn(move |proxy| {
-		while !stop.load(Ordering::Relaxed) {
-			std::thread::sleep(period);
-			if stop.load(Ordering::Relaxed) || !proxy.send(message()) {
-				break;
-			}
-		}
+	Task::stream(Ticks {
+		interval: interval(period),
+		stop,
+		message: Box::new(message),
 	})
+	.label("ticker")
+}
+
+struct Ticks<Msg> {
+	interval: Interval,
+	stop: Arc<AtomicBool>,
+	message: Box<dyn Fn() -> Msg + Send>,
+}
+
+impl<Msg> Stream for Ticks<Msg> {
+	type Item = Msg;
+
+	fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Msg>> {
+		let this = &mut *self;
+		if this.stop.load(Ordering::Relaxed) {
+			return Poll::Ready(None);
+		}
+		match this.interval.poll_tick(cx) {
+			Poll::Pending => Poll::Pending,
+			Poll::Ready(()) if this.stop.load(Ordering::Relaxed) => Poll::Ready(None),
+			Poll::Ready(()) => Poll::Ready(Some((this.message)())),
+		}
+	}
 }
 
 /// Whether the theme asks for reduced motion: every duration is zero.

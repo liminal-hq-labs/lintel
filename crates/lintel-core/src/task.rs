@@ -228,6 +228,15 @@ impl<Msg: Send + 'static> Task<Msg> {
 	) -> Task<Msg> {
 		Task::from_kind(Kind::BlockingStream(Box::new(work)))
 	}
+
+	/// Sends `message` through `update` once `delay` has passed on the runtime's clock, counted
+	/// from the moment the runtime starts the task. No thread runs: the shell wakes at the
+	/// deadline, and the test harness moves the clock by hand (`Harness::advance`). With
+	/// [`keyed`](Task::keyed) it is a debounce: re-arming replaces the timer, and a replaced timer's
+	/// message is never delivered.
+	pub fn after(delay: std::time::Duration, message: Msg) -> Task<Msg> {
+		Task::from_kind(Kind::After(delay, Box::new(move || message)))
+	}
 }
 
 /// Shaping a task. Each applies to the one async action in the task; a debug assertion checks that

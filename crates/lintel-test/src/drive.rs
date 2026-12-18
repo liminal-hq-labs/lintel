@@ -107,8 +107,7 @@ impl<A: App> DriveTarget for Harness<A> {
 
 	fn idle(&mut self, ms: u64) {
 		self.frames += 1;
-		self.advance(ms);
-		Harness::pump(self);
+		self.advance_clock(ms);
 		// Work on other threads has no clock to move; wait for it to say something (a message, a
 		// job ending) instead of spinning through the virtual time, but never past `ms`.
 		let seen = self.runtime().activity();
