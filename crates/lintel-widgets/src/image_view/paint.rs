@@ -20,7 +20,8 @@ use lintel_tokens::{Rgba, Scheme};
 use super::transform::Transform;
 use super::{ImageView, RegionOverlay};
 use crate::marquee::{
-	self, Drag, Handle, Marquee, MarqueeId, MarqueeRect, Quarter, handle_position, tick_position,
+	self, ChipPlacement, ChipStyle, Drag, Handle, Marquee, MarqueeId, MarqueeRect, Quarter,
+	handle_position,
 };
 
 /// A handle's visible side, in logical pixels.
@@ -291,14 +292,38 @@ fn dashed(corners: &[Point; 4], offset: Point) -> BezPath {
 /// The tick box's centre in window coordinates. It sits at the top start corner in the reading
 /// direction: where [`tick_position`] puts it, or mirrored about the rectangle's vertical axis in
 /// a right-to-left locale.
-pub(super) fn tick_centre(layout: &Layout, rect: &MarqueeRect, rtl: bool) -> Point {
-	layout.to_window(tick_content(rect, layout.slop(), rtl))
+pub(super) fn tick_centre(layout: &Layout, rect: &MarqueeRect, rtl: bool, outside: bool) -> Point {
+	layout.to_window(tick_content(rect, layout.slop(), rtl, outside))
 }
 
+/// Whether the chip of `rect` is drawn outside it under `placement`: the marquee is smaller on
+/// screen than [`marquee::SMALL_WIDTH`] by [`marquee::SMALL_HEIGHT`] logical pixels (`slop` is
+/// [`SLOP`] logical pixels in content units).
+pub(super) fn chip_outside(rect: &MarqueeRect, slop: f64, placement: ChipPlacement) -> bool {
+	if placement != ChipPlacement::OutsideWhenSmall {
+		return false;
+	}
+	let per_pixel = slop / SLOP;
+	rect.size.width / per_pixel < marquee::SMALL_WIDTH
+		|| rect.size.height / per_pixel < marquee::SMALL_HEIGHT
+}
+
+/// How far above the top edge, in logical pixels, an outside chip's centre sits.
+const OUTSIDE_RISE: f64 = CHIP_HEIGHT / 2.0 + 3.0;
+
 /// As [`tick_centre`], in content units: what a click on the tick is tested against.
-pub(super) fn tick_content(rect: &MarqueeRect, slop: f64, rtl: bool) -> Point {
+pub(super) fn tick_content(rect: &MarqueeRect, slop: f64, rtl: bool, outside: bool) -> Point {
+	// How far below the top edge the tick's centre is: in, or above it when the chip is outside.
+	let drop = if outside {
+		-OUTSIDE_RISE * slop / SLOP
+	} else {
+		marquee::TICK_INSET * slop
+	};
 	if !rtl {
-		return tick_position(rect, slop);
+		return rect.content_at(
+			-rect.size.width / 2.0 + marquee::TICK_INSET * slop,
+			-rect.size.height / 2.0 + drop,
+		);
 	}
 	let [top_left, top_right, _, bottom_left] = rect.corners();
 	let (width, height) = (
@@ -315,8 +340,8 @@ pub(super) fn tick_content(rect: &MarqueeRect, slop: f64, rtl: bool) -> Point {
 	);
 	let inset = marquee::TICK_INSET * slop;
 	Point::new(
-		top_right.x - across.0 * inset + down.0 * inset,
-		top_right.y - across.1 * inset + down.1 * inset,
+		top_right.x - across.0 * inset + down.0 * drop,
+		top_right.y - across.1 * inset + down.1 * drop,
 	)
 }
 
@@ -537,6 +562,8 @@ fn paint_marquees<Msg>(
 			stroke_dashed(cx, &dashes, offset, colours.dark);
 			let light = if chosen {
 				colours.accent
+			} else if view.muted_unticked && shown.marquee.checked == Some(false) {
+				colours.light.with_opacity(0.5)
 			} else {
 				colours.light
 			};
@@ -549,7 +576,14 @@ fn paint_marquees<Msg>(
 		}
 	}
 	for shown in &order {
-		paint_chip(cx, layout, colours, shown, rtl);
+		paint_chip(
+			cx,
+			layout,
+			colours,
+			shown,
+			rtl,
+			(view.chip_style, view.chip_placement),
+		);
 	}
 }
 
@@ -586,7 +620,24 @@ fn paint_chip(
 	colours: &Colours,
 	shown: &Shown<'_>,
 	rtl: bool,
+	style_of: (ChipStyle, ChipPlacement),
 ) {
+	let outside = chip_outside(&shown.rect, layout.slop(), style_of.1);
+	// A dark chip is dark with light text whatever the theme, so it reads on any picture.
+	let (fill, edge, ink) = match style_of.0 {
+		ChipStyle::Themed => (colours.raised, colours.hairline, colours.text),
+		ChipStyle::Dark => (
+			Rgba::rgb(0, 0, 0).with_opacity(0.78),
+			Rgba::rgb(255, 255, 255).with_opacity(0.28),
+			Rgba::rgb(255, 255, 255),
+		),
+	};
+	let colours = &Colours {
+		raised: fill,
+		hairline: edge,
+		text: ink,
+		..*colours
+	};
 	let marquee = shown.marquee;
 	let arrow = marquee.turn != Quarter::Up;
 	if marquee.chip.is_none() && marquee.checked.is_none() && !arrow {
@@ -597,7 +648,7 @@ fn paint_chip(
 	let text_width = text
 		.as_ref()
 		.map_or(0.0, |text| cx.measure_text(text, &style, None).width.ceil());
-	let anchor = tick_centre(layout, &shown.rect, rtl);
+	let anchor = tick_centre(layout, &shown.rect, rtl, outside);
 	let sign = if rtl { -1.0 } else { 1.0 };
 	let lead = anchor.x - sign * (CHIP_PAD + TICK_SIDE / 2.0);
 	// `span(from, width)`: the window x range `width` wide, `from` into the chip in reading order.

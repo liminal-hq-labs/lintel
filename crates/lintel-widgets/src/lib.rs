@@ -35,6 +35,7 @@ pub mod number_field;
 pub mod picture;
 pub mod popup_seam;
 pub mod progress;
+pub mod quick_actions;
 pub mod radio;
 pub mod ribbon;
 pub mod scroll;

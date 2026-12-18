@@ -182,8 +182,10 @@ impl App for AboutDialog {
 
 	fn view(&self) -> Element<AboutMsg> {
 		let model = &self.model;
+		// The window is the About page of an app: "About Lintel" is its instance name, in the bar's
+		// centre and in the task bar; the app's own name is the fallback `App::title`.
 		let bar = TitleBar::new()
-			.title(model.title.clone())
+			.instance_title(Some(model.title.clone()))
 			.controls_style(self.style)
 			.button_layout(ButtonLayout {
 				start: Vec::new(),
@@ -256,7 +258,11 @@ impl App for AboutDialog {
 	}
 
 	fn title(&self) -> UiText {
-		self.model.title.clone()
+		self.model.name.clone()
+	}
+
+	fn instance_title(&self) -> Option<UiText> {
+		Some(self.model.title.clone())
 	}
 }
 

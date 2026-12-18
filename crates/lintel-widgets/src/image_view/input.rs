@@ -16,9 +16,9 @@ use lintel_core::event::{PointerButton, WidgetEvent};
 use lintel_core::geometry::{Point, Vec2};
 use lintel_core::widget::EventCx;
 
-use super::paint::{Axis, Layout, gutter, thumb, tick_content};
+use super::paint::{Axis, Layout, chip_outside, gutter, thumb, tick_content};
 use super::{EmptyDrag, ImageView, MarqueeEvent, View, Zoom};
-use crate::marquee::{self, Drag, Handle, Hit, MarqueeId, MarqueeRect};
+use crate::marquee::{self, ChipPlacement, Drag, Handle, Hit, MarqueeId, MarqueeRect};
 
 /// How far the pointer must move, in logical pixels, before a press becomes a drag.
 const DRAG_START: f64 = 3.0;
@@ -149,13 +149,15 @@ impl<Msg: 'static> ImageView<Msg> {
 		match found {
 			Hit::Handle(_, Handle::Rotate) if !self.rules.rotatable => Hit::Nothing,
 			Hit::Handle(..) => found,
-			_ if rtl => self.hit_mirrored(p, slop),
+			_ if rtl || self.chip_placement != ChipPlacement::Inside => {
+				self.hit_mirrored(p, slop, rtl)
+			}
 			_ => found,
 		}
 	}
 
 	/// The hit order of the model with the tick boxes moved to the top right corner.
-	fn hit_mirrored(&self, p: Point, slop: f64) -> Hit {
+	fn hit_mirrored(&self, p: Point, slop: f64, rtl: bool) -> Hit {
 		let order = || {
 			self.marquees
 				.iter()
@@ -169,7 +171,8 @@ impl<Msg: 'static> ImageView<Msg> {
 		};
 		for marquee in order() {
 			if marquee.checked.is_some() {
-				let centre = tick_content(&marquee.rect, slop, true);
+				let outside = chip_outside(&marquee.rect, slop, self.chip_placement);
+				let centre = tick_content(&marquee.rect, slop, rtl, outside);
 				if (p.x - centre.x).abs() <= slop && (p.y - centre.y).abs() <= slop {
 					return Hit::Tick(marquee.id);
 				}

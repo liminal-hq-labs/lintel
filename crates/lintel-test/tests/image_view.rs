@@ -25,7 +25,7 @@ use lintel_widgets::image_view::{
 	ImageView, MarqueeEvent, RegionOverlay, View, ViewGeometry, Zoom,
 };
 use lintel_widgets::marquee::{
-	self, Handle, Marquee, MarqueeId, MarqueeRect, MarqueeRules, Quarter,
+	self, ChipPlacement, ChipStyle, Handle, Marquee, MarqueeId, MarqueeRect, MarqueeRules, Quarter,
 };
 use lintel_widgets::shortcuts::{NamedKey, Shortcut, ShortcutHost, Shortcuts};
 
@@ -138,6 +138,8 @@ struct Lab {
 	dim: Option<f32>,
 	overlays: Vec<RegionOverlay>,
 	rules: MarqueeRules,
+	/// The chip's style and placement, and whether an unticked marquee's outline is muted.
+	chips: Option<(ChipStyle, ChipPlacement, bool)>,
 }
 
 impl Lab {
@@ -154,6 +156,7 @@ impl Lab {
 			dim: None,
 			overlays: Vec::new(),
 			rules: MarqueeRules::default(),
+			chips: None,
 		}
 	}
 
@@ -175,6 +178,12 @@ impl Lab {
 			.on_marquee(Msg::Marquee)
 			.on_context(Msg::Context)
 			.on_pointer(Msg::Pointer);
+		if let Some((style, placement, muted)) = self.chips {
+			viewer = viewer
+				.chip_style(style)
+				.chip_placement(placement)
+				.muted_unticked(muted);
+		}
 		if self.picture {
 			viewer = viewer.picture(chart(), Rect::new(0.0, 0.0, CONTENT.0, CONTENT.1));
 		}
@@ -1230,4 +1239,54 @@ fn a_driver_drags_a_handle_with_act_drag_and_reads_the_new_rectangle() {
 	let height = rects[0]["h"].as_f64().expect("a height");
 	assert!(near(width, 60.0 + 30.0 / k), "{rects}");
 	assert!(near(height, 50.0 + 30.0 / k), "{rects}");
+}
+
+// --- The chip: a dark style, a placement outside small marquees, a muted unticked outline -----
+
+/// A small marquee with an unticked chip and a large one with a ticked chip.
+fn chips() -> Lab {
+	let mut small = marquee(2, (60.0, 90.0), (40.0, 30.0), 0.0);
+	small.checked = Some(false);
+	let mut large = marquee(1, (130.0, 70.0), (110.0, 90.0), 0.0);
+	large.checked = Some(true);
+	let mut lab = Lab::new();
+	lab.marquees = vec![large, small];
+	lab.chips = Some((ChipStyle::Dark, ChipPlacement::OutsideWhenSmall, true));
+	lab
+}
+
+#[test]
+fn a_dark_chip_sits_outside_a_small_marquee_and_inside_a_large_one() {
+	golden(chips(), "chips-dark-outside");
+	let mut lab = chips();
+	lab.chips = Some((ChipStyle::Themed, ChipPlacement::Inside, false));
+	golden(lab, "chips-themed-inside");
+}
+
+#[test]
+fn the_dark_chip_is_dark_with_light_text_in_the_light_theme_too() {
+	let mut ui = Harness::builder()
+		.size(WINDOW.0, WINDOW.1)
+		.theme(ThemeId::AfterglowLight)
+		.build(chips());
+	ui.describe();
+	ui.assert_png("widgets/image_view-chips-dark-light-theme", 1.0);
+}
+
+#[test]
+fn the_tick_of_an_outside_chip_is_clicked_where_it_is_drawn() {
+	let mut ui = harness(chips());
+	let k = scale(ui.app());
+	let rect = ui.app().marquees[1].rect;
+	// Outside: the tick's centre is 13 logical pixels above the top edge.
+	let inside = marquee::tick_position(&rect, 12.0 / k);
+	let top = win(ui.app(), inside.x, rect.centre.y - rect.size.height / 2.0);
+	ui.click(top.x, top.y - 13.0);
+	assert_eq!(events(&ui), vec![MarqueeEvent::Toggle(MarqueeId(2))]);
+	// A large marquee keeps its tick inside.
+	let big = ui.app().marquees[0].rect;
+	let tick = marquee::tick_position(&big, 12.0 / k);
+	let at = win(ui.app(), tick.x, tick.y);
+	ui.click(at.x, at.y);
+	assert!(events(&ui).contains(&MarqueeEvent::Toggle(MarqueeId(1))));
 }

@@ -60,6 +60,15 @@ impl<Msg: 'static> Heading<Msg> {
 }
 
 impl<Msg: 'static> Widget<Msg> for Heading<Msg> {
+	fn cursor(
+		&self,
+		_cx: &lintel_core::cursor::CursorCx<'_>,
+		_pos: lintel_core::geometry::Point,
+	) -> Option<lintel_core::cursor::CursorShape> {
+		use lintel_core::cursor::CursorShape;
+		Some(CursorShape::Pointer)
+	}
+
 	fn paint(&self, cx: &mut PaintCx<'_>) {
 		let interaction = cx.interaction();
 		if interaction.hovered && !interaction.disabled {

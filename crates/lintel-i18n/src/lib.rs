@@ -243,6 +243,14 @@ impl UiText {
 		Self(Kind::Data(text.into()))
 	}
 
+	/// Data text that always reads left to right, inside a right-to-left line: a key name such as
+	/// "Ctrl+P", a file name, a number with units. The text is wrapped in a left-to-right
+	/// isolate (U+2066 and U+2069), so the surrounding line's direction neither reorders it nor
+	/// is changed by it. Any direction marks the text already carries are removed first.
+	pub fn data_ltr(text: impl AsRef<str>) -> Self {
+		Self(Kind::Data(isolate_ltr(text.as_ref())))
+	}
+
 	/// Fills the `{name}` token of a message. Data text ignores it.
 	#[must_use]
 	pub fn arg(mut self, name: &str, value: impl fmt::Display) -> Self {
@@ -318,4 +326,20 @@ fn interpolate(template: &str, count: Option<u64>, args: &[(String, String)]) ->
 	}
 	out.push_str(rest);
 	out
+}
+
+/// `text` as one left-to-right run: its own embeddings, overrides and isolates removed, and the
+/// whole wrapped in a left-to-right isolate (U+2066 and U+2069).
+pub fn isolate_ltr(text: &str) -> String {
+	let mut out = String::with_capacity(text.len() + 6);
+	out.push('\u{2066}');
+	out.extend(text.chars().filter(|c| !is_direction_control(*c)));
+	out.push('\u{2069}');
+	out
+}
+
+/// Whether `c` is a Unicode embedding, override or isolate control (U+202A to U+202E, U+2066 to
+/// U+2069).
+pub fn is_direction_control(c: char) -> bool {
+	matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }

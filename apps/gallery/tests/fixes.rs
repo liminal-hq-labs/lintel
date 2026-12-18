@@ -125,12 +125,12 @@ fn the_scrollbar_thumb_drags_and_a_press_on_the_track_jumps() {
 // --- The title --------------------------------------------------------------------------------
 
 #[test]
-fn the_title_bar_shows_the_view_and_the_window_manager_the_view_and_the_app() {
+fn the_title_bar_and_the_window_manager_show_the_view_and_the_app_menu_the_app() {
 	let mut ui = shown(Settings::default(), Page::Forms, 600.0);
 	assert_eq!(
-		ui.app().title().resolve(),
-		"Form controls — Lintel gallery",
-		"the window manager's title"
+		ui.app().window_title().resolve(),
+		"Form controls",
+		"the window manager's title is the view, the instance"
 	);
 	let update = ui.runtime().accessibility();
 	let values: Vec<String> = update
@@ -148,8 +148,8 @@ fn the_title_bar_shows_the_view_and_the_window_manager_the_view_and_the_app() {
 	);
 	ui.click_named("Window chrome");
 	assert_eq!(
-		ui.app().title().resolve(),
-		"Window chrome — Lintel gallery",
+		ui.app().window_title().resolve(),
+		"Window chrome",
 		"it follows the page"
 	);
 }

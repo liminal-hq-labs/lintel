@@ -685,10 +685,15 @@ impl App for Gallery {
 		true
 	}
 
-	/// The title the window manager shows in its task bar and switcher: the view, then the app.
-	/// The title bar itself shows only the view.
+	/// The app's name: the window's title falls back to it, and the app menu's header shows it.
 	fn title(&self) -> UiText {
-		t(msg::GALLERY_WINDOW_TITLE).arg("view", t(self.page.title()).resolve())
+		t(msg::GALLERY_TITLE)
+	}
+
+	/// The view on show is the gallery's document: the title bar's centre, and the title the window
+	/// manager shows in its task bar and switcher.
+	fn instance_title(&self) -> Option<UiText> {
+		Some(t(self.page.title()))
 	}
 }
 

@@ -674,8 +674,9 @@ fn the_divider_shows_the_resize_cursor_and_keeps_it_through_a_drag() {
 	let at = middle(divider(&mut ui));
 	ui.hover(at.x, at.y);
 	assert_eq!(ui.cursor(), CursorShape::ResizeColumn);
+	// Over the pane's own button the pointer is a hand.
 	ui.hover(100.0, 100.0);
-	assert_eq!(ui.cursor(), CursorShape::Default);
+	assert_eq!(ui.cursor(), CursorShape::Pointer);
 	ui.hover(at.x, at.y);
 	ui.press_pointer(at.x, at.y);
 	ui.hover(at.x + 200.0, 190.0);

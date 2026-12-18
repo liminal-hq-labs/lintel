@@ -43,6 +43,7 @@ pub struct Label {
 	tone: LabelTone,
 	heading: Option<u32>,
 	wrap: bool,
+	align: TextAlign,
 }
 
 impl Label {
@@ -54,6 +55,7 @@ impl Label {
 			tone: LabelTone::Primary,
 			heading: None,
 			wrap: false,
+			align: TextAlign::Start,
 		}
 	}
 
@@ -65,6 +67,7 @@ impl Label {
 			tone: LabelTone::Bright,
 			heading: Some(1),
 			wrap: false,
+			align: TextAlign::Start,
 		}
 	}
 
@@ -86,6 +89,13 @@ impl Label {
 	/// default: a label measures as one line unless something gives it a width.
 	pub fn wrap(mut self, wrap: bool) -> Label {
 		self.wrap = wrap;
+		self
+	}
+
+	/// Where the text sits in the label's box: every line of a wrapped paragraph is placed, not only
+	/// the block, so [`TextAlign::Center`] centres each line. Start by default.
+	pub fn align(mut self, align: TextAlign) -> Label {
+		self.align = align;
 		self
 	}
 
@@ -119,13 +129,7 @@ impl<Msg: 'static> Widget<Msg> for Label {
 	fn paint(&self, cx: &mut PaintCx<'_>) {
 		let style = cx.text_style(self.token);
 		let colour = self.colour(cx.theme());
-		cx.draw_text(
-			&self.text.resolve(),
-			&style,
-			cx.rect(),
-			colour,
-			TextAlign::Start,
-		);
+		cx.draw_text(&self.text.resolve(), &style, cx.rect(), colour, self.align);
 	}
 
 	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {

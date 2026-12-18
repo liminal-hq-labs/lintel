@@ -1348,8 +1348,32 @@
 # translator: Caption above the classic toolbar sample.
 "gallery.ribbon.caption.classic" = "Classic toolbar"
 
-# translator: The window's title in the task bar and window switcher: the page being shown, then the app's name. {view} is the name of a page.
-"gallery.window_title" = "{view} — Lintel gallery"
+# translator: Accessible name of the strip of quick action buttons in the title bar.
+"gallery.quick_actions" = "Quick actions"
+
+# translator: Caption over a sample title bar that has a document name in its centre and quick actions beside the app menu button.
+"gallery.chrome.quick_bar" = "With a document name and quick actions"
+
+# translator: Caption over a sample title bar that has no document name, so its centre is empty.
+"gallery.chrome.no_name_bar" = "No document name: the centre stays empty"
+
+# translator: Caption over a sample title bar whose quick actions have collapsed because the window is narrow.
+"gallery.chrome.collapsed_bar" = "Narrow window: the quick actions collapse"
+
+# translator: Name of a sample quick action that saves, with the unsaved dot on it.
+"gallery.chrome.sample_save" = "Save"
+
+# translator: Words of the dot on the sample Save quick action, said after its name.
+"gallery.chrome.sample_unsaved" = "unsaved changes"
+
+# translator: Name of a sample quick action that is not available.
+"gallery.chrome.sample_undo" = "Undo"
+
+# translator: Name of a sample quick action that is a toggle and is on.
+"gallery.chrome.sample_grid" = "Show grid"
+
+# translator: A sample document's file name, shown in the centre of a sample title bar.
+"gallery.chrome.sample_doc" = "Contract.docx"
 
 # translator: Heading over the group of app menu items that change the window itself (the menu bar, the title bar, the controls).
 "gallery.menu.group.window" = "Window"

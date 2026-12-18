@@ -141,6 +141,15 @@ impl<Msg: 'static> Option_<Msg> {
 }
 
 impl<Msg: 'static> Widget<Msg> for Option_<Msg> {
+	fn cursor(
+		&self,
+		_cx: &lintel_core::cursor::CursorCx<'_>,
+		_pos: lintel_core::geometry::Point,
+	) -> Option<lintel_core::cursor::CursorShape> {
+		use lintel_core::cursor::CursorShape;
+		Some(CursorShape::Pointer)
+	}
+
 	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
 		// Measured in the bold weight so choosing an option never moves its neighbours.
 		if self.icon.is_some() {

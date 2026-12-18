@@ -195,9 +195,11 @@ fn the_app_hears_of_each_change_with_the_button_layout() {
 	app.handle_event(appearance(|a| a.button_layout = Some(layout.clone())));
 	app.handle_event(appearance(|a| a.reduced_motion = true));
 	let heard = &app.app().heard;
-	assert_eq!(heard.len(), 2);
-	assert_eq!(heard[0].button_layout, Some(layout));
-	assert!(heard[1].reduced_motion);
+	// The first is the default appearance, told when the window opens.
+	assert_eq!(heard.len(), 3);
+	assert_eq!(heard[0], Appearance::default());
+	assert_eq!(heard[1].button_layout, Some(layout));
+	assert!(heard[2].reduced_motion);
 	app.advance(Duration::from_millis(16));
 }
 

@@ -250,7 +250,7 @@ impl<A: App> Host for Runtime<A> {
 	}
 
 	fn title(&self) -> String {
-		self.app().title().resolve().to_string()
+		self.app().window_title().resolve().to_string()
 	}
 
 	fn ground(&self) -> Option<[u8; 3]> {
