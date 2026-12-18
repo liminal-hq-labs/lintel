@@ -36,7 +36,7 @@ fn every_token_and_role_resolves_in_every_theme() {
 #[test]
 fn the_default_is_afterglow_and_the_system_picks_light_or_dark() {
 	assert_eq!(ThemeId::default(), ThemeId::Afterglow);
-	assert_eq!(ThemeId::for_system(Scheme::Dark), ThemeId::Afterglow);
+	assert_eq!(ThemeId::for_system(Scheme::Dark), ThemeId::AfterglowDark);
 	assert_eq!(ThemeId::for_system(Scheme::Light), ThemeId::AfterglowLight);
 	assert_eq!(load(ThemeId::AfterglowLight).scheme, Scheme::Light);
 	for id in [

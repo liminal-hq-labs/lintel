@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use accesskit::{Action, NodeId, TreeUpdate};
 use lintel_i18n::Direction;
 use lintel_scene::DisplayList;
-use lintel_tokens::{Theme, ThemeId};
+use lintel_tokens::{Scheme, Theme, ThemeId};
 
 use std::cell::Cell;
 use std::time::Duration;
@@ -467,7 +467,7 @@ impl<A: App> Runtime<A> {
 				self.follow_system_theme = true;
 				self.appearance
 					.scheme
-					.map_or(ThemeId::Afterglow, ThemeId::for_system)
+					.map_or(ThemeId::for_system(Scheme::Dark), ThemeId::for_system)
 			}
 		};
 		if let Ok(theme) = Theme::load(id) {

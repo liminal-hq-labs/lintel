@@ -183,6 +183,7 @@ fn main() {
 			..WindowConfig::default()
 		},
 		theme,
+		follow_system_theme: false,
 		#[cfg(feature = "drive")]
 		drive: None,
 		on_ready: Some(Box::new(move |proxy| {

@@ -140,12 +140,12 @@ fn light_or_dark_switches_the_theme_only_when_asked_to_follow() {
 
 	let (_, _, mut app) = reader();
 	app.follow_system_theme(true);
-	let dark = app.theme().ground();
 	app.handle_event(appearance(|a| a.scheme = Some(Scheme::Light)));
 	let light = app.theme().ground();
-	assert_ne!(light, dark);
+	assert_eq!(app.theme().id, ThemeId::AfterglowLight);
 	app.handle_event(appearance(|a| a.scheme = Some(Scheme::Dark)));
-	assert_eq!(app.theme().ground(), dark);
+	assert_eq!(app.theme().id, ThemeId::AfterglowDark);
+	assert_ne!(app.theme().ground(), light);
 }
 
 #[test]
@@ -225,11 +225,13 @@ fn an_app_can_change_the_theme_and_ask_to_follow_the_system() {
 	let theme = Theme::load(ThemeId::Afterglow).expect("the default theme loads");
 	let mut app = Runtime::new(Switcher, theme, FakeMeasure);
 	app.set_viewport(Size::new(400.0, 300.0), 1.0);
-	let dark = app.theme().ground();
+	let near_black = app.theme().ground();
+	let dark = Theme::load(ThemeId::AfterglowDark).expect("loads").ground();
 	let light = Theme::load(ThemeId::AfterglowLight)
 		.expect("loads")
 		.ground();
 	assert_ne!(dark, light);
+	assert_ne!(dark, near_black);
 
 	app.dispatch(ThemeRequest::Fixed(ThemeId::AfterglowLight));
 	assert_eq!(app.theme().ground(), light);
@@ -242,9 +244,31 @@ fn an_app_can_change_the_theme_and_ask_to_follow_the_system() {
 
 	app.dispatch(ThemeRequest::System);
 	assert_eq!(app.theme().ground(), dark, "the desktop said dark");
+	assert_eq!(app.theme().id, ThemeId::AfterglowDark);
 	app.handle_event(appearance(|a| a.scheme = Some(Scheme::Light)));
 	assert_eq!(app.theme().ground(), light, "and now follows it");
 
+	assert_eq!(app.theme().id, ThemeId::AfterglowLight);
+
 	app.dispatch(ThemeRequest::Fixed(ThemeId::Afterglow));
-	assert_eq!(app.theme().ground(), dark);
+	assert_eq!(app.theme().ground(), near_black);
+	assert_eq!(app.theme().id, ThemeId::Afterglow);
+}
+
+#[test]
+fn the_system_theme_is_afterglow_dark_on_a_dark_desktop_and_light_on_a_light_one() {
+	let theme = Theme::load(ThemeId::Afterglow).expect("the default theme loads");
+	let mut app = Runtime::new(Switcher, theme, FakeMeasure);
+	app.set_viewport(Size::new(400.0, 300.0), 1.0);
+	// Before the desktop has said, "system" is the dark one.
+	app.dispatch(ThemeRequest::System);
+	assert_eq!(app.theme().id, ThemeId::AfterglowDark);
+	app.handle_event(appearance(|a| a.scheme = Some(Scheme::Light)));
+	assert_eq!(app.theme().id, ThemeId::AfterglowLight);
+	app.handle_event(appearance(|a| a.scheme = Some(Scheme::Dark)));
+	assert_eq!(app.theme().id, ThemeId::AfterglowDark);
+	// A named theme stops the following, including a named Afterglow.
+	app.dispatch(ThemeRequest::Fixed(ThemeId::Afterglow));
+	app.handle_event(appearance(|a| a.scheme = Some(Scheme::Light)));
+	assert_eq!(app.theme().id, ThemeId::Afterglow);
 }

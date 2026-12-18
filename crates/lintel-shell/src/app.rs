@@ -142,6 +142,10 @@ pub struct ShellOptions {
 	pub window: WindowConfig,
 	/// The theme the app draws with; its ground colour is what the presenter clears to.
 	pub theme: Theme,
+	/// Whether the window follows the desktop's light or dark setting from the start, as if the app
+	/// had asked for [`ThemeRequest::System`](lintel_core::task::ThemeRequest::System): `theme` is
+	/// then only the first frame's. An app that names its theme leaves it `false`.
+	pub follow_system_theme: bool,
 	/// Called once on the event loop's thread with the shell's proxy, before the first event, so the
 	/// app can open child windows and quit.
 	pub on_ready: Option<Box<dyn FnOnce(Arc<ShellProxy>)>>,
@@ -215,12 +219,13 @@ pub fn run<A: App, H: WindowHooks>(
 		let wake = Arc::clone(&wake);
 		move || wake()
 	});
-	// The default theme follows the system's light or dark setting (SPEC, Settings and defaults); a
-	// theme the app named keeps itself.
-	runtime.follow_system_theme(options.theme.id == lintel_tokens::ThemeId::Afterglow);
+	// An app that asks for the system's theme follows the desktop's light or dark setting (SPEC,
+	// Settings and defaults); a theme the app named keeps itself.
+	runtime.follow_system_theme(options.follow_system_theme);
 	let ShellOptions {
 		window,
 		theme,
+		follow_system_theme: _,
 		on_ready,
 		#[cfg(feature = "drive")]
 			drive: drive_actions,

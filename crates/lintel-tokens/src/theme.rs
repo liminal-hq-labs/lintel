@@ -86,10 +86,10 @@ impl ThemeId {
 		ThemeId::Afterglow,
 	];
 
-	/// The theme "system" means: Afterglow for a dark desktop, Afterglow light for a light one.
+	/// The theme "system" means: Afterglow dark for a dark desktop, Afterglow light for a light one.
 	pub const fn for_system(scheme: Scheme) -> ThemeId {
 		match scheme {
-			Scheme::Dark => ThemeId::Afterglow,
+			Scheme::Dark => ThemeId::AfterglowDark,
 			Scheme::Light => ThemeId::AfterglowLight,
 		}
 	}
@@ -382,7 +382,7 @@ impl Theme {
 		})
 	}
 
-	/// The theme for the desktop's colour scheme: Afterglow, or Afterglow light.
+	/// The theme for the desktop's colour scheme: Afterglow dark, or Afterglow light.
 	pub fn for_system(scheme: Scheme) -> Result<Theme, TokenError> {
 		Theme::load(ThemeId::for_system(scheme))
 	}

@@ -13,7 +13,7 @@
 | `afterglow-light` | Warm paper surfaces with deeper brand colours |
 | `afterglow-classic` | The boot palette: navy `#121741`, cream `#fff3de`, gold `#e89930`, opt-in (`themes/afterglow-classic.json`) |
 
-**System** follows the desktop's colour scheme: dark maps to `afterglow` and light to `afterglow-light`.
+**System** follows the desktop's colour scheme: dark maps to `afterglow-dark` and light to `afterglow-light` (`ThemeId::for_system`). Until the desktop has said, System is dark.
 
 ## Type
 

@@ -30,8 +30,9 @@ pub enum Politeness {
 /// Which theme [`Command::SetTheme`] asks for.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ThemeRequest {
-	/// Follow the desktop's light or dark setting from now on: the default theme while it is dark or
-	/// unknown, the light one while it is light, switching as the desktop does.
+	/// Follow the desktop's light or dark setting from now on: Afterglow dark while it is dark or
+	/// unknown, Afterglow light while it is light, switching as the desktop does (see
+	/// [`ThemeId::for_system`]).
 	System,
 	/// Draw with this theme and stop following the desktop.
 	Fixed(ThemeId),

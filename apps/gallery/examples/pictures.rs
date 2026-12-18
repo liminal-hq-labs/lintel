@@ -165,6 +165,7 @@ fn main() {
 			..WindowConfig::default()
 		},
 		theme: Theme::load(ThemeId::Afterglow).expect("a shipped theme loads"),
+		follow_system_theme: false,
 		#[cfg(feature = "drive")]
 		drive: None,
 		on_ready: None,

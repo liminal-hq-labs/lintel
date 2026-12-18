@@ -151,7 +151,7 @@ The contracts are in [docs/platen-gaps.md](docs/platen-gaps.md) (UIK-261 to UIK-
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Theme | `afterglow`, following the system's light or dark setting to `afterglow-light` | Other themes: `afterglow-dark`, `afterglow-classic`. An app changes it at run time with `Command::SetTheme` (UIK-255) |
+| Theme | `afterglow`, or what the app names; an app that asks for the system's theme (`ThemeRequest::System`, or `ShellOptions::follow_system_theme`) gets `afterglow-dark` on a dark desktop and `afterglow-light` on a light one | Other themes: `afterglow-dark`, `afterglow-charcoal`, `afterglow-classic`. An app changes it at run time with `Command::SetTheme` (UIK-255) |
 | Base font size | 13 px | Inter body, Space Grotesk headings, JetBrains Mono code |
 | Renderer | `auto` | `LINTEL_RENDERER` or `--renderer` |
 | Window controls style | `gnome` on Linux (or the desktop's own layout), `win11` on Windows | |
