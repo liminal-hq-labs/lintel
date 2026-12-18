@@ -2,6 +2,24 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-31: fixes from the Platen design review
+
+### Done
+
+- `Segmented` builder with `fill(bool)`; the plain `segmented` and `segmented_icons` now hug their options at the start of their column (UIK-390).
+- A disabled `Button` draws its label at 40% of the primary text colour and a bordered one's outline in `border-subtle` (UIK-391).
+- `Dropdown`'s closed label is one line with an ellipsis, in a field of any width, with the full text as its accessible value (UIK-392). `control::ellipsise` is shared with the title bar.
+- `RotateLeft` and `RotateRight` redrawn as open circular arrows (UIK-393), with a sheet golden at 16, 20 and 24 px on light and dark.
+- A narrow-column demo at the end of the Canvas toolbar section (UIK-394), `crates/lintel-test/tests/review_fixes.rs` and its goldens, and the re-recorded goldens listed in the pull request.
+
+### Next
+
+- Platen adopts `Segmented::new(..).fill(true)` in the column, the plain switch in Preferences, the one-line dropdown, and drops the glyph catalogue strings for the rotate icons.
+
+### Not verified
+
+- No real desktop, screen reader or Windows run. The dropdown has no tooltip for a cut label; assistive technology reads the full value.
+
 ## 2026-12-18 — WP-UIK-28: the tile grid and strip
 
 ### Done
