@@ -42,6 +42,9 @@ pub(crate) struct Node<Msg> {
 	pub scroll: Option<ScrollInfo>,
 	/// How far a scroll container has scrolled its content, in logical pixels; zero otherwise.
 	pub scroll_offset: f64,
+	/// How far a container that scrolls sideways has scrolled its content along the reading
+	/// direction, in logical pixels; zero otherwise.
+	pub scroll_offset_x: f64,
 	/// Set when the node floats above the content.
 	pub overlay: Option<Box<Overlay<Msg>>>,
 	/// Set when the node is a focus region.
@@ -140,6 +143,7 @@ impl<Msg: 'static> Tree<Msg> {
 			clip: Rect::ZERO,
 			scroll: None,
 			scroll_offset: 0.0,
+			scroll_offset_x: 0.0,
 			overlay,
 			region,
 			flow: None,
@@ -331,7 +335,7 @@ impl<Msg: 'static> Tree<Msg> {
 		let mut total = 0.0;
 		let mut at = self.nodes[index].parent;
 		while at != NO_PARENT {
-			total += self.nodes[at].scroll_offset;
+			total += self.nodes[at].scroll_offset + self.nodes[at].scroll_offset_x;
 			at = self.nodes[at].parent;
 		}
 		total
@@ -341,36 +345,70 @@ impl<Msg: 'static> Tree<Msg> {
 	fn place_children(&mut self, index: usize, state: &StateMap, world: &World<'_>) {
 		let (rect, clip) = (self.nodes[index].rect, self.nodes[index].clip);
 		let mut offset = 0.0_f64;
+		let mut offset_x = 0.0_f64;
 		let mut child_clip = clip;
 		if self.nodes[index].widget.scrolls() {
-			let content = self.nodes[index]
-				.flow_children()
+			let axis = self.nodes[index].widget.scroll_axis();
+			let flow = self.nodes[index].flow_children();
+			let content = flow
 				.iter()
 				.map(|child| self.locals[*child].y1)
 				.fold(0.0_f64, f64::max)
 				+ f64::from(self.nodes[index].style.padding.bottom.px(world.theme));
+			let content_width = flow
+				.iter()
+				.map(|child| self.locals[*child].x1)
+				.fold(0.0_f64, f64::max)
+				+ f64::from(self.nodes[index].style.padding.end.px(world.theme));
+			// An axis the container does not scroll along has no room to scroll in.
 			let info = ScrollInfo {
 				viewport: rect.height() as f32,
-				content: content as f32,
+				content: if axis.has_vertical() {
+					content as f32
+				} else {
+					rect.height() as f32
+				},
+				viewport_width: rect.width() as f32,
+				content_width: if axis.has_horizontal() {
+					content_width as f32
+				} else {
+					rect.width() as f32
+				},
 			};
-			let wanted = state
-				.get::<ScrollState>(self.nodes[index].id)
-				.map_or(0.0, |scroll| scroll.offset);
-			offset = f64::from(wanted.clamp(0.0, info.max_offset()));
+			let wanted = state.get::<ScrollState>(self.nodes[index].id);
+			offset = f64::from(
+				wanted
+					.map_or(0.0, |scroll| scroll.offset)
+					.clamp(0.0, info.max_offset()),
+			);
+			offset_x = f64::from(
+				wanted
+					.map_or(0.0, |scroll| scroll.offset_x)
+					.clamp(0.0, info.max_offset_x()),
+			);
 			self.nodes[index].scroll = Some(info);
 			self.nodes[index].scroll_offset = offset;
+			self.nodes[index].scroll_offset_x = offset_x;
 			child_clip = clip.intersect(rect);
 		} else {
 			self.nodes[index].scroll = None;
 			self.nodes[index].scroll_offset = 0.0;
+			self.nodes[index].scroll_offset_x = 0.0;
 		}
+		// The offset moves the content toward the start: left in left to right, right in right
+		// to left.
+		let shift_x = if world.direction == Direction::RightToLeft {
+			offset_x
+		} else {
+			-offset_x
+		};
 		for position in 0..self.nodes[index].flow_children().len() {
 			let child = self.nodes[index].flow_children()[position];
 			let local = mirror(self.locals[child], rect.width(), world.direction);
 			self.nodes[child].rect = Rect::new(
-				rect.x0 + local.x0,
+				rect.x0 + local.x0 + shift_x,
 				rect.y0 + local.y0 - offset,
-				rect.x0 + local.x1,
+				rect.x0 + local.x1 + shift_x,
 				rect.y0 + local.y1 - offset,
 			);
 			self.nodes[child].clip = child_clip;
@@ -640,8 +678,15 @@ impl<Msg: 'static> Tree<Msg> {
 		}
 	}
 
-	/// Scrolls every scroll container above `index` so that the node is in view.
-	pub fn scroll_into_view(&self, index: usize, state: &mut StateMap) -> bool {
+	/// Scrolls every scroll container above `index` so that the node is in view, along each axis
+	/// the container scrolls in. A node larger than the view shows its start edge: the top, and
+	/// the start side along the reading direction.
+	pub fn scroll_into_view(
+		&self,
+		index: usize,
+		state: &mut StateMap,
+		direction: Direction,
+	) -> bool {
 		let target = self.nodes[index].rect;
 		let mut changed = false;
 		let mut child = index;
@@ -666,6 +711,33 @@ impl<Msg: 'static> Tree<Msg> {
 					let next = (scroll.offset + delta as f32).clamp(0.0, info.max_offset());
 					if (next - scroll.offset).abs() > f32::EPSILON {
 						scroll.offset = next;
+						changed = true;
+					}
+				}
+				// The move that brings the target's edges inside, on screen (negative moves the
+				// content right), then turned into an offset along the reading direction.
+				let right_to_left = direction == Direction::RightToLeft;
+				let screen = if right_to_left {
+					if target.x1 > view.x1 {
+						target.x1 - view.x1
+					} else if target.x0 < view.x0 {
+						(target.x0 - view.x0).max(target.x1 - view.x1)
+					} else {
+						0.0
+					}
+				} else if target.x0 < view.x0 {
+					target.x0 - view.x0
+				} else if target.x1 > view.x1 {
+					(target.x1 - view.x1).min(target.x0 - view.x0)
+				} else {
+					0.0
+				};
+				if screen != 0.0 {
+					let delta = if right_to_left { -screen } else { screen };
+					let scroll = state.get_mut::<ScrollState>(node.id);
+					let next = (scroll.offset_x + delta as f32).clamp(0.0, info.max_offset_x());
+					if (next - scroll.offset_x).abs() > f32::EPSILON {
+						scroll.offset_x = next;
 						changed = true;
 					}
 				}
