@@ -1269,6 +1269,7 @@ name = "lintel-core"
 version = "0.0.0"
 dependencies = [
  "accesskit",
+ "futures-core",
  "lintel-i18n",
  "lintel-scene",
  "lintel-tokens",

@@ -24,6 +24,14 @@ lintel-tokens   lintel-i18n   lintel-scene
 
 Elm style: an app implements `update(&mut self, Msg) -> Task<Msg>` and `view(&self) -> Element<Msg>`. The view is rebuilt after each message. Widget state (focus, caret, scroll, open menus) is kept in core, keyed by path and an optional `.key()`. `Proxy<Msg>` is a cloneable sender any thread can post through, over winit's `EventLoopProxy`. Small trees make a full rebuild cheap.
 
+## Async tasks
+
+`lintel-core/src/exec/` holds Lintel's own executor, written on `std` alone with `futures-core` for `Stream` (UIK-412). Each `Runtime` owns an `Exec`: a slab of futures and streams, a ready queue that per-task wakers feed (each waker also calls the shell's wake function, so nothing new reaches winit), the keys of replaceable tasks and a scope that aborts everything when the window closes. `Runtime::pump` polls each woken task once, takes the inbox, runs `update` for everything queued and repeats, giving the thread back after 4 ms (UIK-413). Blocking work goes to a `Pool` (a priority queue in front of threads started as needed), and a job's messages come back through the same inbox as proxy messages, tagged with their task so an aborted task's messages are dropped where they are taken in and again where they are run (UIK-418).
+
+Idle accounting (UIK-422): the tracker of a runtime counts `Busy` guards and the sources linked to it (a channel counts producers' guards and an item waiting for a parked job). A job blocked in `Receiver::recv_blocking` lowers the count while it waits. `Runtime::activity` and `wait_for_activity` expose a condition variable, which is how the harness waits without sleeping.
+
+The executor is not generic over the message type (bodies are erased and the keys, scope, pool and queues are shared code), which keeps the three runtimes of the gallery from tripling its size (UIK-428). Never block inside a future: a poll that holds the UI thread misses frames, and in a debug build a poll over 2 ms writes the task's label to standard error. Do not call `pollster::block_on` inside a task; `lintel-render` blocks on wgpu's set-up once, before the loop.
+
 ## Layout
 
 Taffy behind core's own `Row`, `Column`, `Stack`, `Grid`, `Scroll` and `Spacer`. Padding and gap take token names, not pixels. Right-to-left mirrors `Row` and alignment.

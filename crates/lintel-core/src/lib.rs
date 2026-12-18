@@ -17,6 +17,7 @@ pub mod appearance;
 pub mod cursor;
 pub mod element;
 pub mod event;
+pub mod exec;
 pub mod focus;
 pub mod geometry;
 pub mod id;

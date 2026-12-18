@@ -15,7 +15,7 @@ use crate::pages::Page;
 
 /// The gallery's registry.
 pub fn actions() -> DriveActions<Gallery> {
-	let names: Vec<&str> = Page::ALL.iter().map(|page| page.name()).collect();
+	let names: Vec<&str> = Page::EVERY.iter().map(|page| page.name()).collect();
 	let show = json!({
 		"type": "object",
 		"required": ["page"],
@@ -30,7 +30,7 @@ pub fn actions() -> DriveActions<Gallery> {
 			|gallery: &Gallery, _: Value| {
 				Ok(json!({
 					"page": gallery.page.name(),
-					"pages": Page::ALL.iter().map(|page| page.name()).collect::<Vec<_>>(),
+					"pages": Page::EVERY.iter().map(|page| page.name()).collect::<Vec<_>>(),
 				}))
 			},
 		)

@@ -15,6 +15,7 @@ use lintel_tokens::OverrideError;
 
 use crate::appearance::Appearance;
 use crate::element::Element;
+use crate::exec::TaskFailure;
 use crate::task::Task;
 
 /// An application.
@@ -74,6 +75,26 @@ pub trait App: 'static {
 	/// again and not rebuilt.
 	fn width_changed(&mut self, _width: f32) -> bool {
 		false
+	}
+
+	/// Called once for each window, before its first frame is painted, after the first
+	/// [`appearance_changed`](App::appearance_changed) and [`width_changed`](App::width_changed)
+	/// and before any message from a task is handled. Start long-lived work here. A task it returns
+	/// is running when the first frame is on screen. The same in every runner: the window, the
+	/// headless runner, the test harness and the drive interface. Does nothing by default.
+	fn started(&mut self) -> Task<Self::Msg> {
+		Task::none()
+	}
+
+	/// A task panicked: a poll of a future or stream, or a blocking job. Nothing more comes from
+	/// it, and nothing is delivered for it. Does nothing but report by default: the label and the
+	/// panic's text go to standard error.
+	fn task_failed(&mut self, failure: &TaskFailure) -> Task<Self::Msg> {
+		eprintln!(
+			"lintel: the task {:?} panicked: {}",
+			failure.label, failure.message
+		);
+		Task::none()
 	}
 
 	/// A number the app chooses for the state its next view shows (Platen: a counter it bumps when

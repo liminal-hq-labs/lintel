@@ -22,7 +22,8 @@ use lintel_scene::DisplayList;
 use lintel_tokens::{OverrideError, Scheme, Theme, ThemeId, ThemeOverride};
 
 use std::cell::Cell;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::a11y;
 use crate::anim::Clock;
@@ -30,10 +31,11 @@ use crate::app::App;
 use crate::appearance::Appearance;
 use crate::cursor::{CursorCx, CursorShape};
 use crate::event::{ClickTracker, Event, Key, KeyEvent, PointerButton, WidgetEvent};
+use crate::exec::{Exec, TaskFailure, TaskShared};
 use crate::focus;
 use crate::geometry::{Point, Rect, Size};
 use crate::id::WidgetId;
-use crate::proxy::{Inbox, Proxy};
+use crate::proxy::{Delivery, Inbox, Proxy};
 use crate::state::{Interaction, StateMap, UiState};
 use crate::task::{Action as TaskAction, Command, Politeness, Task, ThemeRequest};
 use crate::text_measure::TextMeasure;
@@ -117,6 +119,28 @@ impl Held {
 	}
 }
 
+/// How long one [`pump`](Runtime::pump) polls and updates before it hands the thread back: half the
+/// 8 ms CPU frame budget.
+pub const TIME_SLICE: Duration = Duration::from_millis(4);
+
+/// How many announcements wait for the tree before the oldest is dropped.
+const MOST_QUEUED_ANNOUNCEMENTS: usize = 16;
+
+/// What waits to be run through `update` or `task_failed`.
+enum Queued<Msg> {
+	/// A message, and the task that produced it, if one did.
+	Message(Option<Arc<TaskShared>>, Msg),
+	/// A task that panicked.
+	Failed(Arc<TaskShared>, TaskFailure),
+}
+
+impl<Msg> Queued<Msg> {
+	/// A message nobody can take back.
+	fn plain(message: Msg) -> Queued<Msg> {
+		Queued::Message(None, message)
+	}
+}
+
 /// The app loop.
 pub struct Runtime<A: App> {
 	app: A,
@@ -141,13 +165,21 @@ pub struct Runtime<A: App> {
 	cursor: CursorShape,
 	list: DisplayList,
 	dirty: Dirty,
-	pending: VecDeque<A::Msg>,
+	pending: VecDeque<Queued<A::Msg>>,
 	commands: Vec<Command>,
 	proxy: Proxy<A::Msg>,
 	inbox: Inbox<A::Msg>,
+	/// The futures, streams and jobs of the app's tasks.
+	exec: Exec,
+	/// Whether the app has been told it started (see [`App::started`]).
+	started: bool,
+	/// Whether the app has been told a width.
+	width_told: bool,
 	described: bool,
 	announcement: Option<a11y::Announcement>,
 	alert: Option<a11y::Announcement>,
+	/// Announcements not yet given to the tree: it takes one per update, oldest first.
+	announce_queue: VecDeque<(String, Politeness)>,
 	now: Duration,
 	reduced_motion: bool,
 	appearance: Appearance,
@@ -190,6 +222,7 @@ impl<A: App> Runtime<A> {
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Runtime<A> {
 		let (proxy, inbox) = Proxy::channel(wake);
+		let exec = Exec::new(Arc::clone(proxy.tracker()), proxy.wake_fn());
 		Runtime {
 			app,
 			motion: theme.motion,
@@ -219,9 +252,13 @@ impl<A: App> Runtime<A> {
 			commands: Vec::new(),
 			proxy,
 			inbox,
+			exec,
+			started: false,
+			width_told: false,
 			described: false,
 			announcement: None,
 			alert: None,
+			announce_queue: VecDeque::new(),
 			now: Duration::ZERO,
 			reduced_motion: false,
 			appearance: Appearance::default(),
@@ -267,15 +304,70 @@ impl<A: App> Runtime<A> {
 	/// that are waiting and those posted through proxies since the last [`pump`](Runtime::pump).
 	/// Taking the proxies' messages in does not run them.
 	pub fn pending_len(&mut self) -> usize {
-		self.pending.extend(self.inbox.drain());
+		self.take_inbox();
 		self.pending.len()
 	}
 
-	/// Whether the runtime has nothing left to do by itself: no queued message and no animation
-	/// that wants another frame. Work running on another thread is not visible here until it
-	/// posts its result.
+	/// Moves what threads posted into the queue, in the order it arrived. A message from a task
+	/// that was aborted is dropped on the way in.
+	fn take_inbox(&mut self) {
+		for delivery in self.inbox.deliveries() {
+			match delivery {
+				Delivery::Message { origin, message } => {
+					if !origin.as_ref().is_some_and(|origin| origin.is_cancelled()) {
+						self.pending.push_back(Queued::Message(origin, message));
+					}
+				}
+				Delivery::Failed { origin, failure } => {
+					self.pending.push_back(Queued::Failed(origin, failure));
+				}
+			}
+		}
+	}
+
+	/// Whether the runtime has nothing left to do by itself: no queued message, no animation that
+	/// wants another frame and no tracked work (see [`has_work`](Runtime::has_work)). Exact: work
+	/// on another thread counts while it runs, and a future parked on a waker does not.
 	pub fn is_settled(&mut self) -> bool {
-		self.pending_len() == 0 && !self.frame_wanted.get()
+		!self.frame_wanted.get() && !self.has_work()
+	}
+
+	/// Whether tracked work is left: a queued message, a task woken and not yet polled, a queued or
+	/// running blocking job, or a producer holding a [`Busy`](crate::exec::Busy) guard. Waiting is
+	/// not work: a future parked on a waker, a stream whose producer is quiet, a pool job blocked in
+	/// `recv_blocking`. Tasks marked [`untracked`](Task::untracked) do not count.
+	pub fn has_work(&mut self) -> bool {
+		self.pending_len() != 0 || self.exec.has_work()
+	}
+
+	/// A number that changes whenever work starts, ends or sends a message, for
+	/// [`wait_for_activity`](Runtime::wait_for_activity).
+	pub fn activity(&self) -> u64 {
+		self.proxy.tracker().epoch()
+	}
+
+	/// Waits (on a condition variable, never a sleep) until [`activity`](Runtime::activity) is not
+	/// `seen` or `timeout` has passed; whether it changed. Read `activity` before looking at the
+	/// runtime, so a change in between is not missed.
+	pub fn wait_for_activity(&self, seen: u64, timeout: Duration) -> bool {
+		self.proxy.tracker().wait_after(seen, timeout)
+	}
+
+	/// The labels of the tracked tasks still going, for a message about what a wait is stuck on.
+	pub fn running_tasks(&self) -> Vec<&'static str> {
+		self.exec.running()
+	}
+
+	/// Makes blocking jobs wait on a queue that [`run_inline_job`](Runtime::run_inline_job) takes
+	/// from, so they run on the caller's thread in queue order. For tests of exact message order:
+	/// a job that waits for something only the UI can send deadlocks there.
+	pub fn set_inline_blocking(&mut self, inline: bool) {
+		self.exec.set_inline(inline);
+	}
+
+	/// Runs the next queued job of inline mode on this thread; whether there was one.
+	pub fn run_inline_job(&mut self) -> bool {
+		self.exec.run_inline_job()
 	}
 
 	/// Sets whether animations collapse to their end state.
@@ -397,13 +489,10 @@ impl<A: App> Runtime<A> {
 
 	/// Sets the window's logical size and its scale factor (physical pixels per logical pixel).
 	pub fn set_viewport(&mut self, size: Size, scale: f64) -> Outcome {
-		if !self.appearance_told {
-			// The first appearance is always told, so an app that starts its work in
-			// `appearance_changed` starts on a desktop that reports nothing.
-			self.take_appearance(self.appearance.clone());
-		}
-		if size != self.viewport || (scale - self.scale).abs() > f64::EPSILON {
-			let wider = (size.width - self.viewport.width).abs() > f64::EPSILON;
+		self.tell_appearance();
+		if size != self.viewport || (scale - self.scale).abs() > f64::EPSILON || !self.width_told {
+			let wider = (size.width - self.viewport.width).abs() > f64::EPSILON || !self.width_told;
+			self.width_told = true;
 			let resized = size != self.viewport;
 			self.viewport = size;
 			self.scale = scale;
@@ -418,7 +507,29 @@ impl<A: App> Runtime<A> {
 				self.flush();
 			}
 		}
+		self.start();
 		self.outcome()
+	}
+
+	/// Tells the app the first appearance, always, even when the system has nothing to report, so
+	/// an app that starts its work in `appearance_changed` starts on a desktop with no settings
+	/// portal.
+	fn tell_appearance(&mut self) {
+		if !self.appearance_told {
+			self.take_appearance(self.appearance.clone());
+		}
+	}
+
+	/// Calls [`App::started`] once, and runs the task it returns. Called after the first
+	/// appearance and width, before the first frame and before any message from a task is handled.
+	fn start(&mut self) {
+		if self.started {
+			return;
+		}
+		self.started = true;
+		let task = self.app.started();
+		self.run(task);
+		self.dirty.view = true;
 	}
 
 	/// Switches theme: sizes may change, so layout runs again.
@@ -462,7 +573,7 @@ impl<A: App> Runtime<A> {
 	/// Runs `message` through `update`, as if a widget had sent it.
 	pub fn dispatch(&mut self, message: A::Msg) -> Outcome {
 		self.ensure_current();
-		self.pending.push_back(message);
+		self.pending.push_back(Queued::plain(message));
 		self.flush();
 		self.refresh_cursor();
 		self.outcome()
@@ -480,11 +591,44 @@ impl<A: App> Runtime<A> {
 		}
 	}
 
-	/// Runs the messages posted through proxies since the last call.
+	/// What the shell does on a wake: polls the futures and streams that were woken, takes the
+	/// messages threads posted, and runs `update` for everything queued, again while work is
+	/// ready. A task's first poll comes after the `update` that returned it, never inside it. A
+	/// pump gives up after [`TIME_SLICE`] and wakes the loop again, so input and painting are never
+	/// starved.
 	pub fn pump(&mut self) -> Outcome {
 		self.ensure_current();
-		self.pending.extend(self.inbox.drain());
-		self.flush();
+		let began = Instant::now();
+		loop {
+			let mut out: Vec<A::Msg> = Vec::new();
+			let pending = std::cell::RefCell::new(&mut self.pending);
+			self.exec.poll_round(
+				&mut out,
+				&mut |origin, out| {
+					let out = out
+						.downcast_mut::<Vec<A::Msg>>()
+						.expect("the bodies of this runtime push this runtime's messages");
+					pending.borrow_mut().extend(
+						out.drain(..)
+							.map(|message| Queued::Message(Some(Arc::clone(origin)), message)),
+					);
+				},
+				&mut |origin, failure| {
+					pending
+						.borrow_mut()
+						.push_back(Queued::Failed(Arc::clone(origin), failure));
+				},
+			);
+			self.take_inbox();
+			self.flush();
+			if !self.exec.has_ready() && self.pending.is_empty() {
+				break;
+			}
+			if began.elapsed() >= TIME_SLICE {
+				self.proxy.wake_fn()();
+				break;
+			}
+		}
 		self.refresh_cursor();
 		self.outcome()
 	}
@@ -588,17 +732,45 @@ impl<A: App> Runtime<A> {
 	/// screen reader speaks at once, apart from the polite pair, so an error is not queued behind
 	/// what is being read.
 	pub fn announce_with(&mut self, text: &str, politeness: Politeness) -> Outcome {
-		let slot = match politeness {
-			Politeness::Polite => &mut self.announcement,
-			Politeness::Assertive => &mut self.alert,
-		};
-		let count = slot.as_ref().map_or(1, |last| last.count + 1);
-		*slot = Some(a11y::Announcement {
-			text: text.to_string(),
-			count,
-		});
+		if self.announce_queue.len() >= MOST_QUEUED_ANNOUNCEMENTS {
+			self.announce_queue.pop_front();
+		}
+		self.announce_queue
+			.push_back((text.to_string(), politeness));
 		self.dirty.access = true;
 		self.outcome()
+	}
+
+	/// Puts the oldest queued announcement of each politeness into its live region: one polite and
+	/// one assertive per update.
+	fn take_announcement(&mut self) {
+		for kind in [Politeness::Polite, Politeness::Assertive] {
+			let Some(at) = self
+				.announce_queue
+				.iter()
+				.position(|(_, politeness)| *politeness == kind)
+			else {
+				continue;
+			};
+			let Some((text, _)) = self.announce_queue.remove(at) else {
+				continue;
+			};
+			let slot = match kind {
+				Politeness::Polite => &mut self.announcement,
+				Politeness::Assertive => &mut self.alert,
+			};
+			let count = slot.as_ref().map_or(1, |last| last.count + 1);
+			*slot = Some(a11y::Announcement { text, count });
+		}
+	}
+
+	/// Gives the tree every queued announcement at once, so the live regions hold the last of each
+	/// kind: what a reader that was not listening hears, and what a test that reads the tree once
+	/// wants.
+	pub fn collapse_announcements(&mut self) {
+		while !self.announce_queue.is_empty() {
+			self.take_announcement();
+		}
 	}
 
 	/// Forgets that the tree was described, so the next [`accessibility`](Runtime::accessibility)
@@ -613,6 +785,9 @@ impl<A: App> Runtime<A> {
 	/// tree is described again when one connects, so nothing is lost, and the shell stops being told
 	/// the tree changed.
 	pub fn discard_accessibility(&mut self) {
+		// Nobody is listening: the last announcement of each kind is what a reader that connects
+		// later is told, as it always was.
+		self.collapse_announcements();
 		self.described = false;
 		self.dirty.access = false;
 	}
@@ -687,6 +862,10 @@ impl<A: App> Runtime<A> {
 
 	/// The display list for the current state, built if anything changed.
 	pub fn frame(&mut self) -> &DisplayList {
+		// A runtime painted without a viewport still tells the app its first appearance and that
+		// it started, before the first frame.
+		self.tell_appearance();
+		self.start();
 		self.ensure_current();
 		self.refresh_cursor();
 		if self.dirty.paint {
@@ -723,6 +902,9 @@ impl<A: App> Runtime<A> {
 	/// as a platform adapter's first update must.
 	pub fn accessibility(&mut self) -> TreeUpdate {
 		self.ensure_current();
+		// One announcement per update, oldest first, so two in the same pump both reach a screen
+		// reader; the rest follow on the frames this asks for.
+		self.take_announcement();
 		let world = World {
 			theme: &self.theme,
 			text: &*self.text,
@@ -743,7 +925,10 @@ impl<A: App> Runtime<A> {
 			first: !self.described,
 		});
 		self.described = true;
-		self.dirty.access = false;
+		self.dirty.access = !self.announce_queue.is_empty();
+		if self.dirty.access {
+			self.frame_wanted.set(true);
+		}
 		update
 	}
 
@@ -1100,7 +1285,7 @@ impl<A: App> Runtime<A> {
 			.as_ref()
 			.and_then(|overlay| overlay.dismiss.as_ref())
 		{
-			self.pending.push_back(dismiss());
+			self.pending.push_back(Queued::plain(dismiss()));
 		}
 	}
 
@@ -1536,7 +1721,7 @@ impl<A: App> Runtime<A> {
 			relayout,
 			replace,
 		} = effects;
-		self.pending.extend(messages);
+		self.pending.extend(messages.into_iter().map(Queued::plain));
 		for command in commands {
 			self.queue(command);
 		}
@@ -1578,9 +1763,24 @@ impl<A: App> Runtime<A> {
 
 	fn flush(&mut self) {
 		loop {
-			while let Some(message) = self.pending.pop_front() {
-				let task = self.app.update(message);
-				self.stats.updates += 1;
+			while let Some(queued) = self.pending.pop_front() {
+				let task = match queued {
+					Queued::Message(origin, message) => {
+						// An aborted or replaced task delivers nothing, even what it sent before.
+						if origin.as_ref().is_some_and(|origin| origin.is_cancelled()) {
+							continue;
+						}
+						let task = self.app.update(message);
+						self.stats.updates += 1;
+						task
+					}
+					Queued::Failed(origin, failure) => {
+						if origin.is_cancelled() {
+							continue;
+						}
+						self.app.task_failed(&failure)
+					}
+				};
 				self.run(task);
 				self.dirty.view = true;
 				self.dirty.access = true;
@@ -1601,12 +1801,17 @@ impl<A: App> Runtime<A> {
 	fn run(&mut self, task: Task<A::Msg>) {
 		for action in task.actions {
 			match action {
-				TaskAction::Message(message) => self.pending.push_back(message),
+				TaskAction::Message(message) => self.pending.push_back(Queued::plain(message)),
 				TaskAction::Command(command) => self.queue(command),
 				TaskAction::Spawn(work) => {
 					let proxy = self.proxy.clone();
 					std::thread::spawn(move || work(proxy));
 				}
+				TaskAction::WithProxy(f) => {
+					let message = f(self.proxy.clone());
+					self.pending.push_back(Queued::plain(message));
+				}
+				TaskAction::Async(action) => self.exec.start(*action, &self.proxy),
 			}
 		}
 	}

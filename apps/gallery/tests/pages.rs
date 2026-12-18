@@ -40,6 +40,7 @@ fn tall(page: Page) -> f64 {
 		Page::Canvas => 1560.0,
 		Page::Inputs => 1120.0,
 		Page::Layout => 1400.0,
+		Page::Tasks => 660.0,
 	}
 }
 

@@ -20,11 +20,13 @@ headers:
 	bash scripts/check-headers.sh
 
 # The core speed budget (2 ms to rebuild and lay out 500 widgets) only means something in a release
-# build, so it is its own gate. The test binary is built first without a cap; the run is capped at 6 GB
+# build, so it is its own gate. The task latency budget (a blocking job's result, or a future woken from
+# another thread, reaches `update` within 1 ms at the 95th percentile) runs with it. The test binary is built first without a cap; the run is capped at 6 GB
 # of address space and 5 minutes, so a runaway test cannot take the machine with it.
 budget:
-	cargo test --release --locked -p lintel-core --test budget --no-run
+	cargo test --release --locked -p lintel-core --test budget --test exec_budget --no-run
 	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-core --test budget -- --nocapture
+	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-core --test exec_budget -- --nocapture --test-threads=1
 
 # The log view budget (UIK-12): appending to and scrolling a 100,000-line log, and a log streamed at
 # 1,000 lines a second. Release only, like the core budget, and capped the same way.

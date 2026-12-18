@@ -25,6 +25,7 @@
 
 use std::cell::Cell;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use lintel_core::a11y;
 use lintel_core::app::App;
@@ -84,6 +85,7 @@ pub struct HarnessBuilder {
 	locale: String,
 	text: SharedText,
 	render_frames: bool,
+	inline: bool,
 }
 
 impl Default for HarnessBuilder {
@@ -94,6 +96,7 @@ impl Default for HarnessBuilder {
 			locale: DEFAULT_LOCALE.to_string(),
 			text: SharedText::new(),
 			render_frames: false,
+			inline: false,
 		}
 	}
 }
@@ -131,7 +134,16 @@ impl HarnessBuilder {
 		self
 	}
 
-	/// Builds the app into a runtime and lays it out.
+	/// Runs blocking jobs on the test thread (see [`Harness::inline_blocking`]), from the start, so
+	/// the jobs of the app's first tasks are inline too.
+	pub fn inline_blocking(mut self) -> Self {
+		self.inline = true;
+		self
+	}
+
+	/// Builds the app into a runtime and lays it out. The app is told it started (see
+	/// [`App::started`]) before this returns, as it is in a window; the tasks it returns are polled
+	/// by the first [`step`](Harness::step) or [`run_until_idle`](Harness::run_until_idle).
 	///
 	/// # Panics
 	///
@@ -141,6 +153,7 @@ impl HarnessBuilder {
 		apply_locale(&self.locale);
 		let theme = Theme::load(self.theme).expect("a shipped theme loads");
 		let mut runtime = Runtime::new(app, theme, self.text);
+		runtime.set_inline_blocking(self.inline);
 		runtime.set_viewport(self.size, 1.0);
 		Harness {
 			runtime,
@@ -151,6 +164,7 @@ impl HarnessBuilder {
 			frames: 0,
 			actions: None,
 			render_frames: self.render_frames,
+			idle_timeout: Duration::from_secs(10),
 			fast: None,
 			_locale: lock,
 		}
@@ -170,6 +184,8 @@ pub struct Harness<A: App> {
 	pub(crate) actions: Option<Box<dyn lintel_drive::ActionRegistry>>,
 	/// Render each idle paint with the fast CPU backend first (`HarnessBuilder::render_frames`).
 	render_frames: bool,
+	/// How long `run_until_idle` waits.
+	idle_timeout: Duration,
 	/// The fast backend, made on first use.
 	fast: Option<CpuBackend>,
 	_locale: LocaleGuard,
@@ -265,6 +281,68 @@ impl<A: App> Harness<A> {
 	/// Runs the messages posted through proxies.
 	pub fn pump(&mut self) -> &mut Self {
 		self.runtime.pump();
+		self
+	}
+
+	/// The tree as a reader would have it once every owed announcement has been given: the live
+	/// regions hold the last announcement of each kind, as they always did here. A test of the
+	/// announcement queue itself reads `runtime().accessibility()` one update at a time.
+	fn read_tree(&mut self) -> accesskit::TreeUpdate {
+		self.runtime.collapse_announcements();
+		self.runtime.accessibility()
+	}
+
+	/// One pump: what the shell does on a wake. Polls the futures that were woken, takes what
+	/// threads posted and runs `update` for it.
+	pub fn step(&mut self) -> &mut Self {
+		apply_locale(&self.locale);
+		self.runtime.pump();
+		self
+	}
+
+	/// Delivers queued messages, polls ready futures and waits (on a condition variable, never a
+	/// sleep) for tracked blocking jobs, until nothing tracked is left. Take a golden or read the
+	/// model after it. In [inline mode](Harness::inline_blocking) the queued jobs run on this thread.
+	///
+	/// # Panics
+	///
+	/// After the idle timeout (10 s of wall time unless [`idle_timeout`](Harness::idle_timeout)
+	/// says otherwise), listing the tasks still running by label.
+	pub fn run_until_idle(&mut self) -> &mut Self {
+		apply_locale(&self.locale);
+		let deadline = Instant::now() + self.idle_timeout;
+		loop {
+			let seen = self.runtime.activity();
+			self.runtime.pump();
+			if self.runtime.run_inline_job() {
+				continue;
+			}
+			if !self.runtime.has_work() {
+				return self;
+			}
+			let now = Instant::now();
+			assert!(
+				now < deadline,
+				"the app is not idle after {:?}; still running: {:?}",
+				self.idle_timeout,
+				self.runtime.running_tasks()
+			);
+			self.runtime.wait_for_activity(seen, deadline - now);
+		}
+	}
+
+	/// How long [`run_until_idle`](Harness::run_until_idle) waits before it panics. 10 s by default.
+	pub fn idle_timeout(mut self, timeout: Duration) -> Self {
+		self.idle_timeout = timeout;
+		self
+	}
+
+	/// Pool jobs wait in a queue and run on the test thread, in queue order (lower priority number
+	/// first, then first in first out), inside [`run_until_idle`](Harness::run_until_idle). For
+	/// tests of exact message order. A job that waits for something only the UI thread can send
+	/// deadlocks here, so the app's integration tests use real threads.
+	pub fn inline_blocking(mut self) -> Self {
+		self.runtime.set_inline_blocking(true);
 		self
 	}
 
@@ -457,7 +535,7 @@ impl<A: App> Harness<A> {
 	/// If no node has that name, listing the names there are.
 	pub fn rect_named(&mut self, name: &str) -> Rect {
 		apply_locale(&self.locale);
-		let update = self.runtime.accessibility();
+		let update = self.read_tree();
 		for (_, node) in &update.nodes {
 			if node.label() == Some(name)
 				&& let Some(bounds) = node.bounds()
@@ -500,7 +578,7 @@ impl<A: App> Harness<A> {
 	/// The accessibility tree for the current state, with bounds in physical pixels at scale 1.
 	pub fn accessibility(&mut self) -> accesskit::TreeUpdate {
 		apply_locale(&self.locale);
-		self.runtime.accessibility()
+		self.read_tree()
 	}
 
 	/// What the window draws at `scale`: its logical size, the theme's ground colour (RGBA) and the
@@ -564,7 +642,7 @@ impl<A: App> Harness<A> {
 	/// The accessibility tree as text, the same format the goldens use.
 	pub fn a11y_text(&mut self) -> String {
 		apply_locale(&self.locale);
-		a11y::dump(&self.runtime.accessibility())
+		a11y::dump(&self.read_tree())
 	}
 
 	/// Draws the window at `scale` and returns the pixels, over the theme's app ground.
@@ -609,7 +687,7 @@ impl<A: App> Harness<A> {
 	/// keyboard can reach is unnamed.
 	pub fn assert_a11y(&mut self, name: &str) -> &mut Self {
 		apply_locale(&self.locale);
-		let update = self.runtime.accessibility();
+		let update = self.read_tree();
 		let unnamed = a11y::unnamed_focusable(&update);
 		assert!(
 			unnamed.is_empty(),

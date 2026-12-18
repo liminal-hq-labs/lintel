@@ -2,6 +2,26 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-33: async tasks
+
+### Done
+
+- The executor (`crates/lintel-core/src/exec/`), `Task::{future, stream, blocking, blocking_stream, with_proxy}`, the shaping methods, `TaskHandle`, `AbortOnDrop`, `TaskGroup`, `CancelToken`, `Pool`, `Emitter`, `channel`, `bounded`, `Busy`, the free `blocking` and `blocking_on`, `App::started` and `App::task_failed`, exact idle accounting behind `is_settled` and the drive interface's `settled`, and queued announcements (UIK-412 to UIK-428). `Task::spawn` and `Proxy` are unchanged in meaning.
+- The harness: `run_until_idle`, `step`, `inline_blocking`, `idle_timeout`; the drive `idle` waits for activity.
+- Size, measured with `cargo xtask size --report`: GPU and CPU 18,287,176 to 18,368,264 bytes (+81,088), CPU only 12,234,200 to 12,329,304 (+95,104), against growth of 100 KB each.
+- Tests: `lintel-core/tests/exec.rs` (39), `exec_budget.rs` (2, in `make budget`), `lintel-test/tests/tasks.rs` (9), `apps/gallery/tests/tasks.rs` (5, new goldens `gallery/tasks*`), the headless runner's test; the announcement test that expected the last of two to win now expects one per update. The 1324 existing tests and their goldens pass unchanged.
+- The gallery's Background tasks page, reached by name and not listed in the sidebar (UIK-426).
+
+### Next
+
+- WP-UIK-34: timers and virtual time (`sleep`, `interval`, `Task::after`, `Runtime::next_deadline`, the shell's `WaitUntil`, the harness's `advance`, the progress ticker without a thread).
+- Platen's packages (WP-PLT-34 on) adopt `started`, `Task::blocking` and `Task::stream`.
+
+### Not verified
+
+- The winit shell with a real window (no display here): its path to `started` and the wake is the same `Runtime` code the headless runner test covers. The Windows job. The release latency budgets ran on Linux only.
+- Existing goldens are unchanged, but a sidebar row for the tasks page would redraw them all (an owner decision).
+
 ## 2026-12-18 — WP-UIK-32: names, quick actions and the review's gaps
 
 ### Done
