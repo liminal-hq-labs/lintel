@@ -55,6 +55,16 @@ Disabled rows are skipped by the keyboard, the ranges and Select all. A typed pr
 - **Focus.** A focused child is brought into view on both axes, an oversized one at its top and start.
 - **Speed.** A wheel step along a strip of 200 tiles is held under 8 ms at the 95th percentile by `make scroll-axis-budget`.
 
+## The tile grid and strip
+
+`tile_grid::TileGrid` (WP-UIK-28, UIK-380 to UIK-387) shows pictures with a caption, an optional tick and badge and optional action buttons, in a wrapping grid (`TileLayout::Wrap`) or one scrolling row (`TileLayout::Strip`). It is built like the list: one widget draws, scrolls and describes every tile, it is one Tab stop, and it keeps its own offsets. The app owns the tiles, their order and the `Selection`.
+
+- **Selection.** Single or multi, by click, Shift and Ctrl as in a list, and by the keyboard: an arrow moves the highlight and selects the tile. Tab highlights the first or the selected tile and selects nothing. A tile with a tick (`Tile::checked`) is ticked by Space or a click on the box (`on_toggle`), which is separate from the selection; Space on a tile without one toggles its selection.
+- **Keys.** Arrows in two dimensions (Down above a short last row goes to the last tile), Left and Right only in the strip and swapped in right to left, Home, End, Page Up and Page Down by a screen less a row or a column, Enter (`on_activate`), Delete (`Remove`, when offered), Ctrl and an arrow to move a tile when `reorderable`, Escape to put a drag back.
+- **Pointer.** A click selects, a double-click activates, a press that travels 3 px in a reorderable grid drags the tile (a ghost under the pointer, an accent bar at the slot, scrolling near an end of the view). The drop is sent by the click that follows the release, so `Event::InputInterrupted`, a window losing the focus, Escape and a release outside the grid move nothing.
+- **Scrolling.** The strip scrolls sideways along the reading direction (a right to left strip starts at the right) with Shift and the wheel, the keys and a draggable thumb along the bottom; a plain wheel is left to what is around it. A wrapped grid is as tall as its rows, so a surrounding scroll view scrolls it; given less height it scrolls itself and recounts its columns for the bar's 16 px.
+- **Speed.** A key step over 200 tiles with pictures is held under 8 ms at the 95th percentile by `make tile-grid-budget`.
+
 ## Accessibility
 
 | Widget | Roles | What rows say |
