@@ -11,14 +11,14 @@
 //! the Add toggle is on, the zoom, the number of selections, the turn and whether Before is held.
 
 use lintel_core::element::Element;
-use lintel_core::layout::{Dim, column};
+use lintel_core::layout::{Align, Dim, Space, column, row};
 use lintel_core::task::Task;
 use lintel_i18n::{Msg as Text, msg, t};
 use lintel_widgets::button::{Button, ButtonVariant};
 use lintel_widgets::dropdown::{Dropdown, DropdownOption};
 use lintel_widgets::label::{Label, LabelTone};
 use lintel_widgets::ribbon::RibbonIcon;
-use lintel_widgets::segmented::{segmented, segmented_icons};
+use lintel_widgets::segmented::{Segmented, segmented, segmented_icons};
 use lintel_widgets::toolbar::toolbar;
 use lintel_widgets::tooltip::{TooltipContent, tooltip};
 
@@ -33,6 +33,9 @@ const ZOOMS: [Text; 5] = [
 	msg::GALLERY_CANVAS_TOOLBAR_ZOOM_200,
 	msg::GALLERY_CANVAS_TOOLBAR_ZOOM_400,
 ];
+
+/// The width of the narrow column.
+const NARROW_WIDTH: f32 = 168.0;
 
 /// The width of the zoom dropdown.
 const ZOOM_WIDTH: f32 = 124.0;
@@ -328,7 +331,59 @@ impl Gallery {
 				strip,
 				compare,
 				column([Element::from(status), Element::from(held)]),
+				self.narrow_column(),
 			],
 		)
+	}
+
+	/// A column as narrow as Platen's side panel: a filling switch, a switch as wide as its options,
+	/// a preset dropdown whose name is too long for its field, and an enabled and a disabled button.
+	fn narrow_column(&self) -> Element<Msg> {
+		let state = &self.toolbar;
+		let switch = |fill: bool| -> Element<Msg> {
+			Segmented::new(
+				t(msg::GALLERY_CANVAS_TOOLBAR_VIEW),
+				[
+					t(msg::GALLERY_CANVAS_TOOLBAR_GLASS),
+					t(msg::GALLERY_CANVAS_TOOLBAR_ITEMS),
+				],
+				state.view,
+				|view| Msg::Toolbar(Event::View(view)),
+			)
+			.fill(fill)
+			.into()
+		};
+		let preset = Element::from(
+			Dropdown::new(
+				t(msg::GALLERY_CANVAS_TOOLBAR_PRESET),
+				[DropdownOption::new(t(
+					msg::GALLERY_CANVAS_TOOLBAR_PRESET_CHANGED,
+				))],
+			)
+			.selected(Some(0))
+			.open(false)
+			.on_open_change(|_| Msg::Toolbar(Event::Nothing))
+			.on_select(|_| Msg::Toolbar(Event::Nothing)),
+		);
+		let detect = |off: bool| -> Element<Msg> {
+			Element::from(
+				Button::new(t(msg::GALLERY_CANVAS_TOOLBAR_DETECT))
+					.on_press(Msg::Toolbar(Event::Detect)),
+			)
+			.disabled(off)
+		};
+		column([
+			caption(msg::GALLERY_CANVAS_TOOLBAR_NARROW_CAPTION),
+			column([
+				switch(true),
+				switch(false),
+				preset,
+				row([detect(false), detect(true)]).gap(Space::S2),
+			])
+			.gap(Space::S3)
+			.width(Dim::Px(NARROW_WIDTH))
+			.align(Align::Stretch),
+		])
+		.gap(Space::S3)
 	}
 }

@@ -583,6 +583,15 @@
 # translator: Explains the toolbar demos on the canvas page: the toolbar is one Tab stop and the arrow keys move among its buttons, and the Before button can be held.
 "gallery.canvas.toolbar.caption" = "Tab reaches the toolbar once, and the arrow keys, Home and End move along it. Hold the Before button, or hold Space on it, to compare."
 
+# translator: Explains the narrow-column demo on the canvas page: a switch that fills the column and shares it equally, one that is only as wide as its options, a long preset name cut to one line with an ellipsis, and a button next to a disabled one.
+"gallery.canvas.toolbar.narrow_caption" = "In a narrow column, the first switch fills it and shares it equally, the second is only as wide as its options, a long preset name is cut to one line, and a disabled button dims."
+
+# translator: Accessible name of the dropdown that chooses a scan preset in the narrow-column demo.
+"gallery.canvas.toolbar.preset" = "Preset"
+
+# translator: The preset the narrow-column dropdown shows: a named preset with a mark that its settings were changed. Long on purpose, to show it cut to one line.
+"gallery.canvas.toolbar.preset_changed" = "Photos 600 (changed)"
+
 # translator: Accessible name of the first demo toolbar, the row of preview tools a scanning app puts above its preview.
 "gallery.canvas.toolbar.strip" = "Preview tools"
 
