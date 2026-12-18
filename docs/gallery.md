@@ -31,7 +31,7 @@ The View menu holds a submenu for each switch, with the current choice ticked. T
 
 | Switch | Choices | How it reaches the window |
 | --- | --- | --- |
-| Theme | afterglow, afterglow-dark, afterglow-light, afterglow-classic | `Theme::load` before the window opens |
+| Theme | afterglow, afterglow-dark, afterglow-charcoal, afterglow-light, afterglow-classic | `Theme::load` before the window opens |
 | Language | en-CA, en-XA (accented and 30% longer), ar-XB (right to left), ar | `lintel_i18n::set_locale` before the window opens; the reading direction is read then |
 | Scale | system, 100%, 150%, 200% | `WINIT_X11_SCALE_FACTOR` (X11 only; on Windows the system sets it and the items are disabled) |
 | Renderer | automatic, CPU, GPU | `LINTEL_RENDERER` (see "What the renderer switch does") |
@@ -56,7 +56,7 @@ lintel-gallery --page forms --theme afterglow-light --locale ar-XB --scale 200 -
 
 - Every page at 1x and 2x, with its accessibility tree, in the default theme and en-CA. The window is as tall as the page, so the golden holds all of it.
 - Every page at 1x in en-XA and in ar-XB.
-- Chrome, forms, lists and progress at 1x in afterglow-dark, afterglow-light and afterglow-classic.
+- Chrome, forms, lists, progress and canvas at 1x in afterglow-dark, afterglow-charcoal, afterglow-light and afterglow-classic, and forms and canvas with Charcoal's ground overridden to `#2b2b2b`.
 - The window as the binary opens it (880 by 600, so it scrolls) at 1x and 2x, the View menu on its Theme submenu at 1x and 2x, the Language submenu, the open toasts, the context menu, and a changed state of the forms, lists, progress and dialogs pages.
 
 `make goldens` runs them on the host and then inside the pinned Rust image (`scripts/goldens-docker.sh`), byte for byte. `make parity` draws each of them again on the GPU backend (lavapipe in CI) and compares. `LINTEL_UPDATE_GOLDEN=1` rewrites them; make them inside Docker (`scripts/goldens-docker.sh --update`) so the bytes are the CI image's.

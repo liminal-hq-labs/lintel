@@ -367,3 +367,10 @@ Tests and budget: as the entry says. No golden may change.
 Docs: SPEC.md bullet (and "Interfaces" for App::frame_stamp), docs/drive.md (the condition and the frame record's new fields), UIK rows, progress.
 Report as the rules say.
 ```
+
+### WP-UIK-30 — The Afterglow ladder, Afterglow Charcoal and app-level overrides
+
+- **Branch.** `feat/themes`, stack parent `feat/slider`.
+- **Finish line.** `afterglow-charcoal` and `ThemeId::LADDER`; `ThemeId::for_system` gives `afterglow-dark` on a dark desktop; `ThemeOverride` with a contrast gate, `Theme::load_with`, `Command::set_theme_override` and `ShellOptions::theme_override`; gallery goldens in every theme; a swatch sheet of Afterglow, Dark, Light and both Charcoal grounds.
+- **Owns.** `themes/afterglow-charcoal.json`, `crates/lintel-tokens/**`, the theme parts of `lintel-core`'s `runtime.rs`, `task.rs` and `app.rs` and of `lintel-shell`'s `app.rs` and `headless.rs`, the gallery's theme labels and `tests/pages.rs`, `docs/theming.md`.
+- **Evidence.** `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-30/`.
