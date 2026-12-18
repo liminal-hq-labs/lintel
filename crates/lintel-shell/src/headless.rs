@@ -19,7 +19,9 @@
 //!   the goldens.
 //! - **Clipboard** is in memory. **Quit** ends the loop, as does closing the main window.
 //!
-//! Nothing is painted except on request: a screenshot or a frame an animation asks for.
+//! Nothing is painted except on request: a screenshot or a frame an animation asks for. In a build
+//! with the drive interface a window whose view changed is also built, so each state the app shows is
+//! recorded in the frame log with its `frame_stamp`.
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -261,22 +263,28 @@ impl Loop {
 		}
 	}
 
-	/// Gives every window that wants a frame its next one, so an animation keeps moving.
+	/// Gives every window that wants a frame its next one, so an animation keeps moving. In a build
+	/// with the drive interface a window whose view changed is painted too, so each state the app
+	/// shows leaves a frame record carrying its stamp, as a presented frame does in a window.
 	fn tick(&mut self) {
 		for surface in &mut self.surfaces {
 			if surface.host.wants_frame() {
-				#[cfg(feature = "drive")]
-				let started = std::time::Instant::now();
 				surface.host.advance(frame_time());
-				let _ = surface.host.frame();
 				#[cfg(feature = "drive")]
-				lintel_drive::log::record_frame(
+				crate::drive::paint_and_record(
+					surface.host.as_mut(),
 					crate::drive::window_id(surface.key),
-					lintel_drive::log::FrameRecord {
-						total_us: u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX),
-						..Default::default()
-					},
 				);
+				#[cfg(not(feature = "drive"))]
+				let _ = surface.host.frame();
+			} else {
+				#[cfg(feature = "drive")]
+				if surface.host.outcome().redraw {
+					crate::drive::paint_and_record(
+						surface.host.as_mut(),
+						crate::drive::window_id(surface.key),
+					);
+				}
 			}
 		}
 	}

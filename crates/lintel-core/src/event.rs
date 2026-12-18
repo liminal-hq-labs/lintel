@@ -275,8 +275,17 @@ pub enum Event {
 	Ime(ImeEvent),
 	/// Text from the clipboard, answering [`Command::RequestClipboard`](crate::task::Command).
 	Paste(String),
-	/// The window gained or lost the keyboard focus.
+	/// The window gained or lost the keyboard focus. Losing it also interrupts input (see
+	/// [`Event::InputInterrupted`]).
 	WindowFocused(bool),
+	/// Something took the input away from the window while a key or a pointer button may have been
+	/// down: it lost the focus, or a modal dialog opened over it, so the releases will never
+	/// arrive. Core ends every hold at once: each key it delivered a press for gets a release,
+	/// bubbling from the focused widget, and the widget holding the pressed pointer gets a
+	/// `PointerUp` at the last position with the held button, and no `Click`. A widget needs no
+	/// code of its own beyond ending a drag or a hold on those two events. Does nothing when
+	/// nothing is held.
+	InputInterrupted,
 	/// The window was maximised or restored.
 	WindowMaximised(bool),
 	/// The system's appearance, when the window opens and whenever it changes.

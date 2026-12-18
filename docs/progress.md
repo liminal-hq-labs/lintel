@@ -2,6 +2,23 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-29: held input across focus loss, and frame stamps
+
+### Done
+
+- Core remembers held keys and the pressed pointer, and the window losing the focus, or the new `Event::InputInterrupted`, releases them: a key release to the focused widget's chain and a `PointerUp` (last position, held button, no click) to the widget holding the press (UIK-370, UIK-371). The shell sends the interruption to a window a modal dialog blocks (UIK-371).
+- `App::frame_stamp`, `Host::frame_stamp`, `FrameRecord::{stamp, t_us}`, `log::{now_us, frames_since, first_stamped}` and the `stamp_at_least` condition, with the windowed shell, headless runner and test adapter recording frames with their stamps; `HarnessBuilder::render_frames` (UIK-373 to UIK-376).
+- `crates/lintel-core/tests/held_input.rs`, `crates/lintel-test/tests/{held_input,frame_stamps}.rs` and a shell test for the headless path. No golden changed.
+
+### Next
+
+- Platen needs no code for the releases; its latency gate reads `log::now_us`, `App::frame_stamp` and `wait_for` `stamp_at_least`.
+- The shell's headless test runs only with `--features drive`, which `make validate` does not build; a CI job for the drive-featured shell tests would close that.
+
+### Not verified
+
+- No real window: Alt+Tab on X11 or Wayland, a modal dialog opening over a held key, and the windowed shell's `t_us` were not run on a desktop; the harness and the in-process headless target stand in for them.
+
 ## 2026-12-18 — WP-UIK-26: two-axis scrolling
 
 ### Done

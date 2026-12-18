@@ -46,6 +46,15 @@ struct Ring {
 	started: Instant,
 }
 
+impl Ring {
+	/// Microseconds since the clock started; never 0.
+	fn micros(&self) -> u64 {
+		u64::try_from(self.started.elapsed().as_micros())
+			.unwrap_or(u64::MAX)
+			.max(1)
+	}
+}
+
 static RING: Mutex<Option<Ring>> = Mutex::new(None);
 
 fn with<R>(f: impl FnOnce(&mut Ring) -> R) -> R {
@@ -124,6 +133,11 @@ pub struct FrameRecord {
 	pub paint_us: u64,
 	/// Rendering and presenting.
 	pub present_us: u64,
+	/// The app's `frame_stamp` for the model this frame was built from (0 when the app sets none).
+	pub stamp: u64,
+	/// When the frame was presented, in microseconds on the log's clock (see [`now_us`]). A
+	/// recorder that leaves it 0 gets the time of the call.
+	pub t_us: u64,
 }
 
 /// Records a finished frame and returns its number.
@@ -134,12 +148,50 @@ pub fn record_frame(window: u64, record: FrameRecord) -> u64 {
 		if ring.frames.len() == FRAME_CAPACITY {
 			ring.frames.pop_front();
 		}
+		let t_us = if record.t_us == 0 {
+			ring.micros()
+		} else {
+			record.t_us
+		};
 		ring.frames.push_back(FrameRecord {
 			frame,
 			window,
+			t_us,
 			..record
 		});
 		frame
+	})
+}
+
+/// Microseconds on the clock frame records use, from the first line or frame the process logged.
+/// An in-process test reads it when it sends input, and subtracts it from a frame's `t_us` to get
+/// the time from input to pixels.
+///
+/// The first call starts the clock and answers 1, so a record never carries 0, which means "not
+/// set".
+pub fn now_us() -> u64 {
+	with(|ring| ring.micros())
+}
+
+/// The kept frame records after frame number `frame`, oldest first. Records older than the ring's
+/// capacity are gone.
+pub fn frames_since(frame: u64) -> Vec<FrameRecord> {
+	with(|ring| {
+		ring.frames
+			.iter()
+			.filter(|record| record.frame > frame)
+			.copied()
+			.collect()
+	})
+}
+
+/// The first kept frame whose stamp is at least `stamp`, oldest first.
+pub fn first_stamped(stamp: u64) -> Option<FrameRecord> {
+	with(|ring| {
+		ring.frames
+			.iter()
+			.find(|record| record.stamp >= stamp)
+			.copied()
 	})
 }
 
@@ -248,5 +300,52 @@ mod tests {
 		assert!(summary.frames >= 3);
 		assert!(summary.max_ms >= 30.0);
 		assert!(summary.over_16ms >= 1);
+	}
+
+	#[test]
+	fn frames_carry_a_stamp_and_a_time_on_the_log_clock() {
+		const WINDOW: u64 = 9_001;
+		let start = frame_count();
+		let before = now_us();
+		for stamp in [1_000_001, 1_000_002, 1_000_003] {
+			record_frame(
+				WINDOW,
+				FrameRecord {
+					stamp,
+					..FrameRecord::default()
+				},
+			);
+		}
+		// A recorder that sets the time keeps it.
+		record_frame(
+			WINDOW,
+			FrameRecord {
+				stamp: 1_000_004,
+				t_us: 5,
+				..FrameRecord::default()
+			},
+		);
+		let mine: Vec<_> = frames_since(start)
+			.into_iter()
+			.filter(|record| record.window == WINDOW)
+			.collect();
+		assert_eq!(mine.len(), 4);
+		assert!(mine[..3].iter().all(|record| record.t_us >= before));
+		assert!(
+			mine.windows(2)
+				.take(2)
+				.all(|pair| pair[0].t_us <= pair[1].t_us)
+		);
+		assert!(mine.windows(2).all(|pair| pair[0].frame < pair[1].frame));
+		assert_eq!(mine[3].t_us, 5);
+		let first = first_stamped(1_000_002).expect("a frame carries the stamp");
+		assert_eq!(first.stamp, 1_000_002);
+		assert!(first_stamped(u64::MAX).is_none());
+		assert!(frames_since(u64::MAX).is_empty());
+	}
+
+	#[test]
+	fn the_clock_never_reads_zero() {
+		assert!(now_us() >= 1);
 	}
 }
