@@ -1465,5 +1465,11 @@
 # --- tile_grid ---
 # Keys for the tile grid go below this line, as `tile_grid.*`, each with a translator note.
 
+# translator: Accessible name of the small button on a tile that turns its picture a quarter. {name} is the tile's own name, such as "Page 3".
+"tile_grid.rotate" = "Rotate {name}"
+
+# translator: Accessible name of the small button on a tile that takes the tile away. {name} is the tile's own name, such as "Page 3".
+"tile_grid.remove" = "Remove {name}"
+
 # --- toolbar ---
 # Keys for the toolbar go below this line, as `toolbar.*`, each with a translator note.
