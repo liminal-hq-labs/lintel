@@ -49,6 +49,7 @@ const fn theme_id(theme: ThemeId) -> &'static str {
 	match theme {
 		ThemeId::Afterglow => "theme-afterglow",
 		ThemeId::AfterglowDark => "theme-afterglow-dark",
+		ThemeId::AfterglowCharcoal => "theme-afterglow-charcoal",
 		ThemeId::AfterglowLight => "theme-afterglow-light",
 		ThemeId::AfterglowClassic => "theme-afterglow-classic",
 	}

@@ -6,8 +6,9 @@
 //! Design tokens for Lintel.
 //!
 //! Loads the vendored Liminal HQ Design System export (`themes/tokens.json`), resolves its
-//! `{reference}` values and per-theme overrides, and returns a typed [`Theme`] for each of the four
-//! shipped themes: `afterglow`, `afterglow-dark`, `afterglow-light` and `afterglow-classic`.
+//! `{reference}` values and per-theme overrides, and returns a typed [`Theme`] for each of the five
+//! shipped themes: `afterglow`, `afterglow-dark`, `afterglow-charcoal`, `afterglow-light` and the
+//! opt-in `afterglow-classic`.
 //!
 //! Widgets read roles (`theme.surface.app`, `theme.text.primary`, `theme.chrome.accent`), never hex
 //! values, so changing the theme changes data only.

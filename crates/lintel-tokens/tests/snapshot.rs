@@ -40,6 +40,11 @@ fn afterglow_dark_snapshot() {
 }
 
 #[test]
+fn afterglow_charcoal_snapshot() {
+	check(ThemeId::AfterglowCharcoal);
+}
+
+#[test]
 fn afterglow_light_snapshot() {
 	check(ThemeId::AfterglowLight);
 }

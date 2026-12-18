@@ -19,6 +19,7 @@ use crate::source::{self, ColorValue, Overlay, Settings, Tokens};
 const TOKENS_JSON: &str = include_str!("../../../themes/tokens.json");
 const SETTINGS_JSON: &str = include_str!("../../../themes/lintel.json");
 const CLASSIC_JSON: &str = include_str!("../../../themes/afterglow-classic.json");
+const CHARCOAL_JSON: &str = include_str!("../../../themes/afterglow-charcoal.json");
 
 /// The deepest chain of `{reference}` values the resolver follows.
 const MAX_DEPTH: u32 = 16;
@@ -29,8 +30,10 @@ pub enum ThemeId {
 	/// The default: dark, from the design system's base theme.
 	#[default]
 	Afterglow,
-	/// A dark variant with a violet tint.
+	/// The Dark theme: indigo-black surfaces with a purple accent.
 	AfterglowDark,
+	/// A neutral grey ground with the orange accent, between Dark and Light.
+	AfterglowCharcoal,
 	/// The light theme, which the default follows when the system is light.
 	AfterglowLight,
 	/// The boot palette: navy, cream and gold. Opt-in.
@@ -39,9 +42,10 @@ pub enum ThemeId {
 
 impl ThemeId {
 	/// Every shipped theme, the default first.
-	pub const ALL: [ThemeId; 4] = [
+	pub const ALL: [ThemeId; 5] = [
 		ThemeId::Afterglow,
 		ThemeId::AfterglowDark,
+		ThemeId::AfterglowCharcoal,
 		ThemeId::AfterglowLight,
 		ThemeId::AfterglowClassic,
 	];
@@ -51,6 +55,7 @@ impl ThemeId {
 		match self {
 			ThemeId::Afterglow => "afterglow",
 			ThemeId::AfterglowDark => "afterglow-dark",
+			ThemeId::AfterglowCharcoal => "afterglow-charcoal",
 			ThemeId::AfterglowLight => "afterglow-light",
 			ThemeId::AfterglowClassic => "afterglow-classic",
 		}
@@ -71,6 +76,15 @@ impl ThemeId {
 			_ => Scheme::Dark,
 		}
 	}
+
+	/// The ladder a theme menu offers, lightest to darkest: Afterglow light, Afterglow charcoal,
+	/// Afterglow dark, Afterglow. The opt-in classic palette is not on it.
+	pub const LADDER: [ThemeId; 4] = [
+		ThemeId::AfterglowLight,
+		ThemeId::AfterglowCharcoal,
+		ThemeId::AfterglowDark,
+		ThemeId::Afterglow,
+	];
 
 	/// The theme "system" means: Afterglow for a dark desktop, Afterglow light for a light one.
 	pub const fn for_system(scheme: Scheme) -> ThemeId {
@@ -94,7 +108,19 @@ pub enum Scheme {
 struct Sources {
 	tokens: Tokens,
 	settings: Settings,
-	overlay: Overlay,
+	classic: Overlay,
+	charcoal: Overlay,
+}
+
+impl Sources {
+	/// The overlay file a theme is carried in, when it is not one of the design system's own themes.
+	fn overlay(&self, id: ThemeId) -> Option<&Overlay> {
+		match id {
+			ThemeId::AfterglowClassic => Some(&self.classic),
+			ThemeId::AfterglowCharcoal => Some(&self.charcoal),
+			_ => None,
+		}
+	}
 }
 
 fn sources() -> Result<&'static Sources, TokenError> {
@@ -104,7 +130,8 @@ fn sources() -> Result<&'static Sources, TokenError> {
 			Ok(Sources {
 				tokens: source::parse("themes/tokens.json", TOKENS_JSON)?,
 				settings: source::parse("themes/lintel.json", SETTINGS_JSON)?,
-				overlay: source::parse("themes/afterglow-classic.json", CLASSIC_JSON)?,
+				classic: source::parse("themes/afterglow-classic.json", CLASSIC_JSON)?,
+				charcoal: source::parse("themes/afterglow-charcoal.json", CHARCOAL_JSON)?,
 			})
 		};
 		read().map_err(|error| error.to_string())
@@ -251,16 +278,19 @@ pub struct Theme {
 impl Theme {
 	/// Loads and resolves a theme. Every colour token is resolved, so a dangling reference fails here.
 	pub fn load(id: ThemeId) -> Result<Theme, TokenError> {
-		let Sources {
-			tokens,
-			settings,
-			overlay,
-		} = sources()?;
-		if overlay.id != ThemeId::AfterglowClassic.as_str() {
-			return Err(TokenError::UnknownTheme {
-				id: overlay.id.clone(),
-			});
+		let loaded = sources()?;
+		let (tokens, settings) = (&loaded.tokens, &loaded.settings);
+		for (file, expected) in [
+			(&loaded.classic, ThemeId::AfterglowClassic),
+			(&loaded.charcoal, ThemeId::AfterglowCharcoal),
+		] {
+			if file.id != expected.as_str() {
+				return Err(TokenError::UnknownTheme {
+					id: file.id.clone(),
+				});
+			}
 		}
+		let overlay = loaded.overlay(id);
 		let context = Context {
 			tokens: tokens
 				.color
@@ -268,7 +298,7 @@ impl Theme {
 				.iter()
 				.map(|token| (token.name.as_str(), &token.value))
 				.collect(),
-			overlay: (id == ThemeId::AfterglowClassic).then_some(&overlay.colors),
+			overlay: overlay.map(|file| &file.colors),
 			theme: id.as_str(),
 		};
 		let mut colours = BTreeMap::new();
@@ -311,9 +341,9 @@ impl Theme {
 			shadow_menu: shadow.panel,
 			shadow_dialog: shadow.modal,
 		};
-		let (name, scheme) = match id {
-			ThemeId::AfterglowClassic => (overlay.name.clone(), scheme_of(&overlay.scheme)),
-			_ => {
+		let (name, scheme) = match overlay {
+			Some(file) => (file.name.clone(), scheme_of(&file.scheme)),
+			None => {
 				let entry = tokens
 					.color
 					.themes
