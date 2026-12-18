@@ -109,8 +109,9 @@ impl<A: App> DriveTarget for Harness<A> {
 		self.frames += 1;
 		self.advance(ms);
 		Harness::pump(self);
-		// Paint, so an animation that is still running asks for its next frame.
-		let _ = self.display_list();
+		// Paint, so an animation that is still running asks for its next frame, and record the
+		// frame with the app's stamp.
+		self.paint_idle_frame();
 	}
 
 	fn is_settled(&mut self) -> bool {

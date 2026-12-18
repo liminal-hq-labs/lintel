@@ -113,7 +113,7 @@
 			"name": "lintel_wait_for",
 			"description": "Wait, in the app, for a condition. Prefer a node or log condition to settled: work on another thread is not visible to settled.",
 			"inputSchema": {"type": "object", "required": ["condition"], "properties": {
-				"condition": {"type": "object", "description": "{node: Selector, state: present|absent|enabled|focused} | {text, in: tree|live|logs} | {settled: true, quiet_ms} | {frame_after: n} | {log: {contains, level}}"},
+				"condition": {"type": "object", "description": "{node: Selector, state: present|absent|enabled|focused} | {text, in: tree|live|logs} | {settled: true, quiet_ms} | {frame_after: n} | {stamp_at_least: n} | {log: {contains, level}}"},
 				"timeout_ms": {"type": "integer", "default": 5000, "maximum": 120000}
 			}}
 		},

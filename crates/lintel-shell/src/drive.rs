@@ -101,6 +101,22 @@ pub(crate) fn start(
 	}
 }
 
+/// Builds a window's frame and records it in the frame log with the app's stamp, as the headless
+/// runner does for a frame it has no surface to present. `t_us` is read after the frame is built.
+pub(crate) fn paint_and_record(host: &mut dyn Host, window: u64) {
+	let started = std::time::Instant::now();
+	let _ = host.frame();
+	let total = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+	lintel_drive::log::record_frame(
+		window,
+		lintel_drive::log::FrameRecord {
+			total_us: total,
+			stamp: host.frame_stamp(),
+			..Default::default()
+		},
+	);
+}
+
 /// One window, borrowed for the length of a request.
 pub(crate) struct WindowRef<'a> {
 	/// The protocol's id.
@@ -227,9 +243,16 @@ impl DriveTarget for HostTarget<'_> {
 
 	fn pump(&mut self) {
 		let clock = self.clock;
+		// A headless window is painted when its view changed, so a request that waits (and holds the
+		// loop) still sees each state the app shows as a recorded frame. A real window is left to
+		// its own redraw, which presents it.
+		let paint = self.resizable;
 		for window in &mut self.windows {
 			window.host.pump();
 			window.host.advance(clock());
+			if paint && window.host.outcome().redraw {
+				paint_and_record(window.host, window_id(window.key));
+			}
 		}
 	}
 
@@ -326,5 +349,104 @@ impl DriveTarget for HostTarget<'_> {
 
 	fn quit(&mut self) {
 		self.quit = true;
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use lintel_core::app::App;
+	use lintel_core::element::Element;
+	use lintel_core::runtime::Runtime;
+	use lintel_core::task::Task;
+	use lintel_core::testing::FakeMeasure;
+	use lintel_drive::protocol::{Condition, Request};
+	use lintel_i18n::{UiText, msg, t};
+	use lintel_tokens::{Theme, ThemeId};
+
+	use super::*;
+
+	/// An app whose stamp is a counter its messages bump.
+	struct Counter(u64);
+
+	impl App for Counter {
+		type Msg = u64;
+
+		fn update(&mut self, message: u64) -> Task<u64> {
+			self.0 = message;
+			Task::none()
+		}
+
+		fn view(&self) -> Element<u64> {
+			lintel_core::layout::column([])
+		}
+
+		fn title(&self) -> UiText {
+			t(msg::COMMON_OK)
+		}
+
+		fn frame_stamp(&self) -> u64 {
+			self.0
+		}
+	}
+
+	fn runtime() -> Runtime<Counter> {
+		let theme = Theme::load(ThemeId::Afterglow).expect("a theme");
+		let mut runtime = Runtime::new(Counter(0), theme, FakeMeasure);
+		runtime.set_viewport(Size::new(200.0, 100.0), 1.0);
+		runtime
+	}
+
+	/// Runs `wait_for` `stamp_at_least` inside the headless target, as the drive server does.
+	fn wait(runtime: &mut Runtime<Counter>, stamp: u64, timeout_ms: u64) -> lintel_drive::Value {
+		let driver = Driver::new(SessionInfo {
+			app_id: "test".into(),
+			title: "test".into(),
+			headless: true,
+			pid: 0,
+		});
+		let mut target = HostTarget {
+			windows: vec![WindowRef {
+				id: lintel_drive::protocol::MAIN_WINDOW,
+				key: WindowKey::Main,
+				host: runtime,
+				width: 200.0,
+				height: 100.0,
+				scale: 1.0,
+				focused: true,
+				modal: false,
+			}],
+			resizable: true,
+			quit: false,
+			clock: crate::app::frame_time,
+			actions: None,
+		};
+		driver
+			.handle(
+				&mut target,
+				Request::WaitFor {
+					condition: Condition::StampAtLeast {
+						stamp_at_least: stamp,
+					},
+					timeout_ms: Some(timeout_ms),
+				},
+			)
+			.expect("the wait answers")
+	}
+
+	/// A `wait_for` held inside the headless target sees each state the app shows as a recorded
+	/// frame carrying its stamp, and gets the first one at or past the stamp it waits for.
+	#[test]
+	fn a_headless_wait_for_a_stamp_returns_the_first_frame_that_carries_it() {
+		let mut app = runtime();
+		lintel_drive::log::frame_summary(true);
+		let before = lintel_drive::log::now_us();
+		app.dispatch(7_000_001);
+		let reply = wait(&mut app, 7_000_001, 1000);
+		assert_eq!(reply["met"], true);
+		let record = &reply["frame_record"];
+		assert_eq!(record["stamp"], 7_000_001);
+		assert!(record["t_us"].as_u64().expect("a time") >= before);
+		// A stamp the app has not reached is not met, and does not hang.
+		assert_eq!(wait(&mut app, u64::MAX, 30)["met"], false);
 	}
 }

@@ -83,6 +83,7 @@ pub struct HarnessBuilder {
 	size: Size,
 	locale: String,
 	text: SharedText,
+	render_frames: bool,
 }
 
 impl Default for HarnessBuilder {
@@ -92,6 +93,7 @@ impl Default for HarnessBuilder {
 			size: Size::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1),
 			locale: DEFAULT_LOCALE.to_string(),
 			text: SharedText::new(),
+			render_frames: false,
 		}
 	}
 }
@@ -121,6 +123,14 @@ impl HarnessBuilder {
 		self
 	}
 
+	/// Whether each idle paint of the drive interface also renders the frame with the CPU backend
+	/// in its fast (screen) mode before it is recorded, so the time a test reads from a frame
+	/// record includes rasterising, as a window's does. Off by default, so no test slows down.
+	pub fn render_frames(mut self, render: bool) -> Self {
+		self.render_frames = render;
+		self
+	}
+
 	/// Builds the app into a runtime and lays it out.
 	///
 	/// # Panics
@@ -140,6 +150,8 @@ impl HarnessBuilder {
 			locale: self.locale,
 			frames: 0,
 			actions: None,
+			render_frames: self.render_frames,
+			fast: None,
 			_locale: lock,
 		}
 	}
@@ -156,6 +168,10 @@ pub struct Harness<A: App> {
 	pub(crate) frames: u64,
 	/// The actions the app registers for the drive interface, if any.
 	pub(crate) actions: Option<Box<dyn lintel_drive::ActionRegistry>>,
+	/// Render each idle paint with the fast CPU backend first (`HarnessBuilder::render_frames`).
+	render_frames: bool,
+	/// The fast backend, made on first use.
+	fast: Option<CpuBackend>,
 	_locale: LocaleGuard,
 }
 
@@ -498,6 +514,46 @@ impl<A: App> Harness<A> {
 		(self.size, [ground.r, ground.g, ground.b, ground.a], list)
 	}
 
+	/// Paints the window as an idle frame and records it in the drive interface's frame log with
+	/// the app's frame stamp, as the windowed shell records a presented frame. With
+	/// `HarnessBuilder::render_frames(true)` the frame is first rendered on the CPU backend in its
+	/// fast mode, and the time that took is the record's `present_us`.
+	pub(crate) fn paint_idle_frame(&mut self) {
+		let started = std::time::Instant::now();
+		let list = self.display_list();
+		let paint_us = micros(started);
+		let mut present_us = 0;
+		if self.render_frames {
+			let presented = std::time::Instant::now();
+			let (width, height) = (self.size.width, self.size.height);
+			let ground = self.runtime.theme().ground();
+			let mut full = DisplayList::new();
+			full.fill(
+				Rect::new(0.0, 0.0, width, height),
+				Brush::Solid(Colour::from_rgba8(ground.r, ground.g, ground.b, ground.a)),
+			);
+			for item in list.items() {
+				full.push(item.clone());
+			}
+			let backend = self.fast.get_or_insert_with(CpuBackend::fast);
+			backend
+				.render(&full, Target::from_logical(width, height, 1.0))
+				.expect("the CPU backend draws the frame");
+			present_us = micros(presented);
+		}
+		lintel_drive::log::record_frame(
+			lintel_drive::protocol::MAIN_WINDOW,
+			lintel_drive::log::FrameRecord {
+				total_us: micros(started),
+				paint_us,
+				present_us,
+				stamp: self.runtime.app().frame_stamp(),
+				t_us: lintel_drive::log::now_us(),
+				..Default::default()
+			},
+		);
+	}
+
 	/// Sets the locale tag for later calls, such as `ar` for a right-to-left run.
 	pub fn set_locale(&mut self, tag: &str) -> &mut Self {
 		self.locale = tag.to_string();
@@ -584,4 +640,9 @@ pub fn assert_list_png(name: &str, list: &DisplayList, width: f64, height: f64, 
 		&render_list(list, width, height, f64::from(scale)),
 	);
 	parity::assert_gpu_parity_if_enabled(name, list, width, height, scale);
+}
+
+/// Microseconds since `started`.
+fn micros(started: std::time::Instant) -> u64 {
+	u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX)
 }

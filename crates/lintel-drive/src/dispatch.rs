@@ -581,7 +581,11 @@ impl Driver {
 			target.pump();
 			let (met, node) = self.check(target, condition, log_start, &mut quiet)?;
 			if met {
-				return Ok(json!({"met": true, "elapsed_ms": elapsed, "node": node}));
+				let mut reply = json!({"met": true, "elapsed_ms": elapsed, "node": node});
+				if let Condition::StampAtLeast { stamp_at_least } = condition {
+					reply["frame_record"] = json!(log::first_stamped(*stamp_at_least));
+				}
+				return Ok(reply);
 			}
 			if elapsed >= timeout {
 				return Ok(json!({"met": false, "elapsed_ms": elapsed}));
@@ -642,6 +646,9 @@ impl Driver {
 				Ok((target.is_settled() && *quiet >= *quiet_ms + POLL_MS, None))
 			}
 			Condition::FrameAfter { frame_after } => Ok((target.frame() > *frame_after, None)),
+			Condition::StampAtLeast { stamp_at_least } => {
+				Ok((log::first_stamped(*stamp_at_least).is_some(), None))
+			}
 			Condition::Log { log: filter } => Ok((
 				!log::read(Some(log_start), filter.level, filter.contains.as_deref(), 1)
 					.0

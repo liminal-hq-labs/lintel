@@ -88,6 +88,35 @@ struct OverlayFocus {
 	visible: bool,
 }
 
+/// The input core has delivered a press for and not yet a release.
+#[derive(Default)]
+struct Held {
+	/// Keys pressed and not released, in the order they went down (a handful at most).
+	keys: Vec<Key>,
+	/// The button of the pointer press that `UiState::pressed` holds.
+	button: Option<PointerButton>,
+	/// The last place the pointer was, for the release a lost press gets.
+	pos: Point,
+}
+
+impl Held {
+	/// Notes a key event: a first press adds the key, a release removes it.
+	fn track(&mut self, key: &KeyEvent) {
+		if key.pressed {
+			if !self.keys.contains(&key.key) {
+				self.keys.push(key.key.clone());
+			}
+		} else {
+			self.keys.retain(|held| *held != key.key);
+		}
+	}
+
+	fn press(&mut self, button: PointerButton, pos: Point) {
+		self.button = Some(button);
+		self.pos = pos;
+	}
+}
+
 /// The app loop.
 pub struct Runtime<A: App> {
 	app: A,
@@ -104,6 +133,10 @@ pub struct Runtime<A: App> {
 	/// Where the last wheel turned, for a wheel that arrives before any pointer move. It never
 	/// drives hover or the cursor: only the pointer does.
 	wheel_at: Option<Point>,
+	/// What is held down: the keys pressed and not yet released, and the button and last position
+	/// of the pointer press. The window losing the focus releases them all (see
+	/// [`Event::InputInterrupted`]).
+	held: Held,
 	clicks: ClickTracker,
 	cursor: CursorShape,
 	list: DisplayList,
@@ -165,6 +198,7 @@ impl<A: App> Runtime<A> {
 			hover_chain: Vec::new(),
 			pointer: None,
 			wheel_at: None,
+			held: Held::default(),
 			clicks: ClickTracker::default(),
 			cursor: CursorShape::Default,
 			list: DisplayList::new(),
@@ -765,7 +799,11 @@ impl<A: App> Runtime<A> {
 			Event::ModifiersChanged(modifiers) => self.ui.modifiers = modifiers,
 			Event::Ime(ime) => self.send_to_focused(&WidgetEvent::Ime(ime)),
 			Event::Paste(text) => self.send_to_focused(&WidgetEvent::Paste(text)),
+			Event::InputInterrupted => self.release_held_input(),
 			Event::WindowFocused(focused) => {
+				if !focused {
+					self.release_held_input();
+				}
 				if self.ui.window.focused != focused {
 					self.ui.window.focused = focused;
 					if !focused {
@@ -908,6 +946,7 @@ impl<A: App> Runtime<A> {
 			PopupPointer::Left => {}
 			PopupPointer::Pressed(button) => {
 				self.ui.pressed = Some(key.owner);
+				self.held.press(button, pos);
 				self.clicks.press(key.owner, button, pos, self.now);
 				self.deliver(index, &WidgetEvent::PointerDown { pos, button });
 			}
@@ -924,6 +963,7 @@ impl<A: App> Runtime<A> {
 
 	fn pointer_moved(&mut self, pos: Point) {
 		self.pointer = Some(pos);
+		self.held.pos = pos;
 		let hit = self.tree.hit(pos);
 		self.set_hover(hit);
 		if let Some(index) = hit {
@@ -985,6 +1025,7 @@ impl<A: App> Runtime<A> {
 		self.clicks.press(widget, button, pos, self.now);
 		let consumer = self.bubble(index, &WidgetEvent::PointerDown { pos, button });
 		self.ui.pressed = consumer.map(|consumer| self.tree.nodes[consumer].id);
+		self.held.press(button, pos);
 		self.dirty.paint = true;
 	}
 
@@ -1049,8 +1090,40 @@ impl<A: App> Runtime<A> {
 		}
 	}
 
+	/// The window lost the focus, or something took the input away from it (a modal dialog opened):
+	/// every key core delivered a press for gets its release, bubbling from the focused widget as a
+	/// real release does, and the widget holding the pressed pointer gets a [`WidgetEvent::PointerUp`]
+	/// at the last position with the held button. No click follows, so nothing is activated. Does
+	/// nothing when nothing is held.
+	fn release_held_input(&mut self) {
+		for key in std::mem::take(&mut self.held.keys) {
+			self.key(KeyEvent {
+				key,
+				pressed: false,
+				repeat: false,
+				modifiers: crate::event::Modifiers::NONE,
+				text: None,
+			});
+		}
+		let button = self.held.button.take();
+		if let Some(pressed) = self.ui.pressed.take() {
+			self.dirty.paint = true;
+			if let Some(index) = self.tree.index_of(pressed) {
+				self.deliver(
+					index,
+					&WidgetEvent::PointerUp {
+						pos: self.held.pos,
+						button: button.unwrap_or(PointerButton::Primary),
+					},
+				);
+			}
+		}
+		self.clicks.release();
+	}
+
 	fn pointer_released(&mut self, pos: Point, button: PointerButton) {
 		self.pointer = Some(pos);
+		self.held.button = None;
 		let hit = self.tree.hit(pos);
 		self.set_hover(hit);
 		let Some(pressed) = self.ui.pressed.take() else {
@@ -1071,6 +1144,7 @@ impl<A: App> Runtime<A> {
 	}
 
 	fn key(&mut self, key: KeyEvent) {
+		self.held.track(&key);
 		let start = self
 			.ui
 			.focus
