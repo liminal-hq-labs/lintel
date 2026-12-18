@@ -9,21 +9,49 @@
 //! shell, a counter in the tests). A proxy sends the message down a channel and calls it, so the
 //! event loop wakes only when there is something to do.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::exec::{Busy, TaskFailure, TaskShared, Tracker, WakeFn, lock};
+
+/// What travels from a thread to the runtime.
+pub(crate) enum Delivery<Msg> {
+	/// A message; `origin` is the task that produced it, if one did. It is dropped at delivery when
+	/// that task was aborted or replaced.
+	Message {
+		origin: Option<Arc<TaskShared>>,
+		message: Msg,
+	},
+	/// A task panicked on a thread.
+	Failed {
+		origin: Arc<TaskShared>,
+		failure: TaskFailure,
+	},
+}
+
+/// What the proxies fill and the inbox empties.
+struct Queue<Msg> {
+	items: Mutex<VecDeque<Delivery<Msg>>>,
+	/// False once the inbox is gone and nobody will read what is posted.
+	open: AtomicBool,
+}
 
 /// Posts messages to the app from any thread.
 pub struct Proxy<Msg> {
-	sender: Sender<Msg>,
-	wake: Arc<dyn Fn() + Send + Sync>,
+	queue: Arc<Queue<Msg>>,
+	wake: WakeFn,
+	tracker: Arc<Tracker>,
 }
 
 impl<Msg> Clone for Proxy<Msg> {
 	fn clone(&self) -> Self {
 		Proxy {
-			sender: self.sender.clone(),
+			queue: Arc::clone(&self.queue),
 			wake: Arc::clone(&self.wake),
+			tracker: Arc::clone(&self.tracker),
 		}
 	}
 }
@@ -35,35 +63,110 @@ impl<Msg> fmt::Debug for Proxy<Msg> {
 }
 
 /// The receiving end the runtime drains.
-pub struct Inbox<Msg>(Receiver<Msg>);
+pub struct Inbox<Msg> {
+	queue: Arc<Queue<Msg>>,
+}
+
+impl<Msg> Drop for Inbox<Msg> {
+	fn drop(&mut self) {
+		self.queue.open.store(false, Ordering::SeqCst);
+	}
+}
 
 impl<Msg> Inbox<Msg> {
-	/// The messages posted since the last call, oldest first.
+	/// The messages posted since the last call, oldest first. A message from a task that was
+	/// aborted is not among them.
 	pub fn drain(&self) -> Vec<Msg> {
-		self.0.try_iter().collect()
+		self.deliveries()
+			.into_iter()
+			.filter_map(|delivery| match delivery {
+				Delivery::Message { origin, message }
+					if !origin.as_ref().is_some_and(|origin| origin.is_cancelled()) =>
+				{
+					Some(message)
+				}
+				_ => None,
+			})
+			.collect()
+	}
+
+	/// Everything posted since the last call, oldest first.
+	pub(crate) fn deliveries(&self) -> VecDeque<Delivery<Msg>> {
+		std::mem::take(&mut *lock(&self.queue.items))
 	}
 }
 
 impl<Msg> Proxy<Msg> {
 	/// A proxy and its inbox. `wake` is called after every send.
 	pub fn channel(wake: impl Fn() + Send + Sync + 'static) -> (Proxy<Msg>, Inbox<Msg>) {
-		let (sender, receiver) = mpsc::channel();
+		let queue = Arc::new(Queue {
+			items: Mutex::new(VecDeque::new()),
+			open: AtomicBool::new(true),
+		});
+		let tracker = Tracker::new();
+		let signal = Arc::clone(&tracker);
+		let wake: WakeFn = Arc::new(move || {
+			signal.notify();
+			wake();
+		});
 		(
 			Proxy {
-				sender,
-				wake: Arc::new(wake),
+				queue: Arc::clone(&queue),
+				wake,
+				tracker,
 			},
-			Inbox(receiver),
+			Inbox { queue },
 		)
 	}
 
 	/// Posts a message. Returns `false` when the app has gone and nobody will read it.
 	pub fn send(&self, message: Msg) -> bool {
-		if self.sender.send(message).is_err() {
+		self.post(Delivery::Message {
+			origin: None,
+			message,
+		})
+	}
+
+	/// A guard to hold while a thread of the app's own that Lintel cannot see is working on
+	/// something that will end in a message: the runtime is not settled until it is dropped.
+	pub fn busy(&self) -> Busy {
+		Busy::new(Arc::clone(&self.tracker) as Arc<dyn crate::exec::Count>)
+	}
+
+	/// Posts a message from a task; nothing is sent if the task was aborted.
+	pub(crate) fn send_from(&self, origin: &Arc<TaskShared>, message: Msg) -> bool {
+		if origin.is_cancelled() {
 			return false;
 		}
+		self.post(Delivery::Message {
+			origin: Some(Arc::clone(origin)),
+			message,
+		})
+	}
+
+	/// Tells the runtime a task panicked on a thread.
+	pub(crate) fn fail(&self, origin: &Arc<TaskShared>, label: &'static str, message: String) {
+		self.post(Delivery::Failed {
+			origin: Arc::clone(origin),
+			failure: TaskFailure { label, message },
+		});
+	}
+
+	fn post(&self, delivery: Delivery<Msg>) -> bool {
+		if !self.queue.open.load(Ordering::SeqCst) {
+			return false;
+		}
+		lock(&self.queue.items).push_back(delivery);
 		(self.wake)();
 		true
+	}
+
+	pub(crate) fn tracker(&self) -> &Arc<Tracker> {
+		&self.tracker
+	}
+
+	pub(crate) fn wake_fn(&self) -> WakeFn {
+		Arc::clone(&self.wake)
 	}
 }
 

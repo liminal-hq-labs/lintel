@@ -418,3 +418,81 @@ impl Loop {
 		self.quit |= quit;
 	}
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use std::sync::Mutex;
+
+	use lintel_core::appearance::Appearance;
+	use lintel_core::element::Element;
+	use lintel_core::task::Task;
+	use lintel_core::testing::FakeMeasure;
+	use lintel_i18n::{UiText, msg, t};
+	use lintel_tokens::{Theme, ThemeId};
+
+	/// An app that starts a blocking job in `started` and quits when its answer arrives.
+	struct Starter {
+		calls: Arc<Mutex<Vec<&'static str>>>,
+	}
+
+	enum Msg {
+		Answer,
+	}
+
+	impl App for Starter {
+		type Msg = Msg;
+
+		fn update(&mut self, _: Msg) -> Task<Msg> {
+			self.calls.lock().expect("lock").push("answer");
+			Task::command(Command::Quit)
+		}
+
+		fn view(&self) -> Element<Msg> {
+			lintel_core::layout::column([])
+		}
+
+		fn title(&self) -> UiText {
+			t(msg::COMMON_OK)
+		}
+
+		fn appearance_changed(&mut self, _: &Appearance) -> Task<Msg> {
+			self.calls.lock().expect("lock").push("appearance");
+			Task::none()
+		}
+
+		fn width_changed(&mut self, _: f32) -> bool {
+			self.calls.lock().expect("lock").push("width");
+			false
+		}
+
+		fn started(&mut self) -> Task<Msg> {
+			self.calls.lock().expect("lock").push("started");
+			Task::blocking(|_| Msg::Answer)
+		}
+	}
+
+	/// The headless runner tells the app it started once, after the first appearance and width, and
+	/// runs the task `started` returned: its answer comes back through `update` on the loop.
+	#[test]
+	fn the_headless_runner_starts_the_app_once_and_runs_its_task() {
+		let calls = Arc::new(Mutex::new(Vec::new()));
+		let app = Starter {
+			calls: Arc::clone(&calls),
+		};
+		let options = ShellOptions {
+			window: crate::window::WindowConfig::default(),
+			theme: Theme::load(ThemeId::Afterglow).expect("a theme"),
+			follow_system_theme: false,
+			theme_override: None,
+			on_ready: None,
+			#[cfg(feature = "drive")]
+			drive: None,
+		};
+		run(app, FakeMeasure, options).expect("the runner ends when the app quits");
+		assert_eq!(
+			*calls.lock().expect("lock"),
+			vec!["appearance", "width", "started", "answer"]
+		);
+	}
+}

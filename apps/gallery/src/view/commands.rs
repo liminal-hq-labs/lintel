@@ -42,6 +42,7 @@ const fn page_id(page: Page) -> &'static str {
 		Page::Canvas => "page-canvas",
 		Page::Inputs => "page-inputs",
 		Page::Layout => "page-layout",
+		Page::Tasks => "page-tasks",
 	}
 }
 

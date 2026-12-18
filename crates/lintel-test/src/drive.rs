@@ -109,6 +109,14 @@ impl<A: App> DriveTarget for Harness<A> {
 		self.frames += 1;
 		self.advance(ms);
 		Harness::pump(self);
+		// Work on other threads has no clock to move; wait for it to say something (a message, a
+		// job ending) instead of spinning through the virtual time, but never past `ms`.
+		let seen = self.runtime().activity();
+		if self.runtime().has_work() {
+			self.runtime()
+				.wait_for_activity(seen, std::time::Duration::from_millis(ms));
+			Harness::pump(self);
+		}
 		// Paint, so an animation that is still running asks for its next frame, and record the
 		// frame with the app's stamp.
 		self.paint_idle_frame();

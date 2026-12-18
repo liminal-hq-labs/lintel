@@ -21,6 +21,8 @@ The sidebar lists eleven pages. Each shows its widgets in their states: at rest,
 
 The Canvas, Inputs and Layout pages are the ninth to eleventh rows. Each has one section file per planned widget (`view/canvas/{toolbar,image_view,tile_grid}.rs`, `view/inputs/{number_field,slider}.rs`, `view/layout/{section_split,scroll}.rs`) that is a heading and nothing else until its package fills it in; each section holds its own `State` and `Event`, and `Gallery` forwards the matching `Msg` variant to it (UIK-270).
 
+The Background tasks page (`--page tasks`, or `gallery.show` through the drive interface) is a twelfth page that the sidebar does not list, so the sidebar in every other golden is unchanged (UIK-426). It shows a progress bar, Start and Cancel buttons and a count of starts for a keyed blocking job (`jobs.rs`): Start while it runs replaces it, Cancel aborts it, and a stale step never reaches the page. Its goldens are `gallery/tasks`, `gallery/tasks-running` and `gallery/tasks-cancelled`.
+
 The Ribbon page is the eighth row: the ribbon in its full, compact, simplified and collapsed forms and the classic toolbar, as disabled samples. The live ribbon is under the menu bar on every page.
 
 The window's own title bar, menu bar, page list and status bar are the chrome, menus, lists and status widgets in use. Every visible string is in `messages/en-CA.toml` under `gallery.*` (or the widgets' own sample strings); `cargo xtask check-i18n` keeps it so.

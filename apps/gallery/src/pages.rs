@@ -33,10 +33,14 @@ pub enum Page {
 	Inputs,
 	/// Sections, split panes and two-axis scrolling.
 	Layout,
+	/// Async tasks: a keyed blocking job with a Cancel button. Not in the page list ([`Page::ALL`]):
+	/// it is reached by name (`--page tasks`, or `gallery.show` through the drive interface), so the
+	/// sidebar every other page's golden shows stays as it was.
+	Tasks,
 }
 
 impl Page {
-	/// Every page, in sidebar order.
+	/// Every page the sidebar lists, in order.
 	pub const ALL: [Page; 11] = [
 		Page::Chrome,
 		Page::Forms,
@@ -65,17 +69,38 @@ impl Page {
 			Page::Canvas => "canvas",
 			Page::Inputs => "inputs",
 			Page::Layout => "layout",
+			Page::Tasks => "tasks",
 		}
 	}
 
 	/// The page called `name`.
 	pub fn from_name(name: &str) -> Option<Page> {
-		Page::ALL.into_iter().find(|page| page.name() == name)
+		Page::EVERY.into_iter().find(|page| page.name() == name)
 	}
 
-	/// Where the page is in [`Page::ALL`].
+	/// Every page that can be shown: the sidebar's, then the ones reached only by name.
+	pub const EVERY: [Page; 12] = [
+		Page::Chrome,
+		Page::Forms,
+		Page::Menus,
+		Page::Lists,
+		Page::Progress,
+		Page::Toasts,
+		Page::Dialogs,
+		Page::Ribbon,
+		Page::Canvas,
+		Page::Inputs,
+		Page::Layout,
+		Page::Tasks,
+	];
+
+	/// Where the page is in [`Page::ALL`]; a page the sidebar does not list is after the last row,
+	/// so no row is chosen.
 	pub fn index(self) -> usize {
-		Page::ALL.iter().position(|page| *page == self).unwrap_or(0)
+		Page::ALL
+			.iter()
+			.position(|page| *page == self)
+			.unwrap_or(Page::ALL.len())
 	}
 
 	/// The catalogue message that names the page.
@@ -92,6 +117,7 @@ impl Page {
 			Page::Canvas => msg::GALLERY_PAGE_CANVAS,
 			Page::Inputs => msg::GALLERY_PAGE_INPUTS,
 			Page::Layout => msg::GALLERY_PAGE_LAYOUT,
+			Page::Tasks => msg::GALLERY_PAGE_TASKS,
 		}
 	}
 
@@ -109,6 +135,7 @@ impl Page {
 			Page::Canvas => msg::GALLERY_INTRO_CANVAS,
 			Page::Inputs => msg::GALLERY_INTRO_INPUTS,
 			Page::Layout => msg::GALLERY_INTRO_LAYOUT,
+			Page::Tasks => msg::GALLERY_INTRO_TASKS,
 		}
 	}
 }
@@ -123,6 +150,12 @@ mod tests {
 			assert_eq!(Page::from_name(page.name()), Some(page));
 			assert_eq!(page.index(), index);
 		}
+		assert_eq!(Page::from_name("tasks"), Some(Page::Tasks));
+		assert_eq!(
+			Page::Tasks.index(),
+			Page::ALL.len(),
+			"no sidebar row is chosen"
+		);
 		assert_eq!(Page::from_name("nope"), None);
 	}
 }

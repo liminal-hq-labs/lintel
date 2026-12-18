@@ -9,7 +9,7 @@
 | Format | `cargo fmt --all -- --check` | Live |
 | Lints | `cargo clippy --workspace --all-targets --locked -- -D warnings` | Live |
 | Tests | `cargo nextest run --workspace --locked --profile ci` (JUnit at `target/nextest/ci/junit.xml`) | Live |
-| Speed budgets | `make budget` (core: 500 widgets rebuilt and laid out in 2 ms, measured 0.49 ms), `make log-budget` (a 100,000-line log; 1,000 lines a second) and `make lists-budget` (8 ms a frame over 10,000 rows): release builds under `ulimit -v` and `timeout`. One CI job each | Live |
+| Speed budgets | `make budget` (core: 500 widgets rebuilt and laid out in 2 ms, measured 0.49 ms; and a blocking job's result or a future woken from another thread reaching `update` within 1 ms at the 95th percentile, measured 3 µs and 0.75 µs), `make log-budget` (a 100,000-line log; 1,000 lines a second) and `make lists-budget` (8 ms a frame over 10,000 rows): release builds under `ulimit -v` and `timeout`. One CI job each | Live |
 | Goldens | `make goldens`: CPU PNGs at 1x and 2x and accessibility-tree text for every widget and every gallery page (`tests/golden/`), first on the host through nextest and then inside the pinned Rust image (`scripts/goldens-docker.sh`), byte for byte | Live |
 | GPU parity | `make parity`: every golden page drawn again on the GPU backend (`LINTEL_GPU_PARITY=1`) and held to the CPU golden by the parity metric (UIK-120), on lavapipe in CI and in Docker (`make parity-docker`); `make gpu-budget` times a busy frame on a hardware adapter (UIK-124) | Live; the CI jobs have not run on GitHub |
 | Windows | Build, clippy and nextest on a Windows runner (the goldens are in the tests, so they are compared byte for byte with Linux's), the release binary size, and GPU parity on WARP where offered | Written; none has run on GitHub, and the WARP job is unconfirmed (UIK-123) |
@@ -43,6 +43,10 @@ Every phase leaves screenshots in `~/Documents/Liminal HQ/Rust UI toolkit/<packa
 ## Frame statistics
 
 `LINTEL_FRAME_STATS=1` (or `WindowConfig::frame_stats`) prints one line a second to standard error: redraws a second and, per redraw, the view, layout, paint (display list), render and present times, the counts of rebuilds, layouts and paints, and the slowest redraw. The first line names the renderer and why (UIK-239). Run it on a private X server with `LINTEL_RENDERER=cpu` to see the CPU path; it says nothing about a GPU you are not on.
+
+## Tasks in tests
+
+`Harness::run_until_idle` delivers queued messages, polls ready futures and waits on a condition variable (never a sleep) for tracked blocking jobs, until nothing tracked is left; it panics after 10 s (`idle_timeout`) and lists what still runs by label. Take goldens and read the model after it. `Harness::step` is one pump, as the shell does on a wake. Blocking jobs run on real pool threads by default; `Harness::inline_blocking` (also on the builder) runs them on the test thread in queue order inside `run_until_idle`, for tests of exact message order, and deadlocks on a job that waits for something only the UI can send. The harness calls `App::started` in `build()`, so a test takes the window's path. Hold a thread with a channel (`mpsc`, or a permit per step) rather than a sleep. Time stays real until WP-UIK-34 gives the harness a clock for timers. The task tests are `crates/lintel-core/tests/exec.rs` (the runtime), `crates/lintel-test/tests/tasks.rs` (the harness and the drive interface's `settled`), `apps/gallery/tests/tasks.rs` and the headless runner's test in `crates/lintel-shell/src/headless.rs`; the latency budget is `crates/lintel-core/tests/exec_budget.rs`, run by `make budget`.
 
 ## Driving an app from a test
 

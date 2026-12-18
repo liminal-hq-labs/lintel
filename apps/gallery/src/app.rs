@@ -30,6 +30,7 @@ use lintel_widgets::ribbon::{RibbonEvent, RibbonState};
 use lintel_widgets::toast::{Toast, ToastId, ToastQueue, ToastTone};
 use lintel_widgets::window_buttons::ControlsStyle;
 
+use crate::jobs::Job;
 use crate::pages::Page;
 use crate::settings::{CommandsRow, Settings};
 use crate::text::ShellText;
@@ -203,6 +204,15 @@ pub enum Msg {
 	Built(f32, Vec<(Severity, String)>),
 	/// The log's follow mode changed.
 	Follow(bool),
+	// Tasks.
+	/// Start the background job, or replace the one that runs.
+	StartJob,
+	/// Stop the background job.
+	CancelJob,
+	/// The background job got this far (0 to 1).
+	JobStep(f32),
+	/// The background job finished.
+	JobDone,
 	// Toasts.
 	/// Show a toast of this tone.
 	Notify(ToastTone),
@@ -263,6 +273,7 @@ pub struct Gallery {
 	pub(crate) buffer: LogBuffer,
 	pub(crate) following: bool,
 	pub(crate) built: f32,
+	pub(crate) job: Job,
 	pub(crate) building: bool,
 	pub(crate) toasts: ToastQueue<Msg>,
 	ticking: Option<Arc<AtomicBool>>,
@@ -319,6 +330,7 @@ impl Gallery {
 			},
 			following: true,
 			built: 0.45,
+			job: Job::new(),
 			building: false,
 			toasts: ToastQueue::new(),
 			ticking: None,
@@ -360,6 +372,19 @@ impl Gallery {
 	pub fn on_platform(mut self, style: ControlsStyle, scale_switch: bool) -> Gallery {
 		self.style = style;
 		self.scale_switch = scale_switch;
+		self
+	}
+
+	/// The tasks page's job.
+	pub fn job(&self) -> &Job {
+		&self.job
+	}
+
+	/// Sets what the tasks page's job does before each of its steps, on its own thread: tests hold
+	/// the job at a step with it, and the page's job takes about a tenth of a second a step without
+	/// it.
+	pub fn with_job_pace(mut self, pace: impl Fn(usize) + Send + Sync + 'static) -> Gallery {
+		self.job.set_pace(pace);
 		self
 	}
 
@@ -616,6 +641,10 @@ impl App for Gallery {
 				}
 			}
 			Msg::Follow(follow) => self.following = follow,
+			Msg::StartJob => return self.job.start(),
+			Msg::CancelJob => self.job.cancel(),
+			Msg::JobStep(fraction) => self.job.step(fraction),
+			Msg::JobDone => self.job.finish(),
 			Msg::Notify(tone) => {
 				let (text, label) = match tone {
 					ToastTone::Info => (msg::TOAST_SAMPLE_PIN, msg::TOAST_SAMPLE_OPEN_LOG),

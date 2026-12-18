@@ -22,3 +22,6 @@ lintel-scene = { path = "../lintel-scene" }
 taffy = { version = "=0.16.1", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "content_size"] }
 # The accessibility tree the platform bridges (accesskit_winit) take.
 accesskit = "=0.25.2"
+# The `Stream` trait for `Task::stream`, and nothing else: no executor comes with it. Pinned: it is a
+# 0.x crate, and the vello GPU build already carries it.
+futures-core = "=0.3.34"
