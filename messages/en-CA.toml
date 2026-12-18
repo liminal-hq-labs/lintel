@@ -1405,6 +1405,9 @@
 # --- slider ---
 # Keys for the slider go below this line, as `slider.*`, each with a translator note.
 
+# translator: Description of the slider's reference mark, read after its name by a screen reader. {name} is what the mark stands for, such as "Auto", and {value} is the number it sits at, such as "12".
+"slider.marker" = "{name}: {value}"
+
 # --- split ---
 # Keys for the split pane go below this line, as `split.*`, each with a translator note.
 
