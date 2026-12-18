@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use accesskit::{Action, NodeId, TreeUpdate};
 use lintel_i18n::Direction;
 use lintel_scene::DisplayList;
-use lintel_tokens::{Theme, ThemeId};
+use lintel_tokens::{OverrideError, Scheme, Theme, ThemeId, ThemeOverride};
 
 use std::cell::Cell;
 use std::time::Duration;
@@ -120,6 +120,8 @@ pub struct Runtime<A: App> {
 	appearance: Appearance,
 	motion: lintel_tokens::Motion,
 	follow_system_theme: bool,
+	/// The app-level colour override laid over every theme (see [`Command::SetThemeOverride`]).
+	theme_override: Option<ThemeOverride>,
 	frame_wanted: Cell<bool>,
 	overlay_focus: Vec<OverlayFocus>,
 	/// The widget that last had the focus in each focus region, by the region's name.
@@ -184,6 +186,7 @@ impl<A: App> Runtime<A> {
 			reduced_motion: false,
 			appearance: Appearance::default(),
 			follow_system_theme: false,
+			theme_override: None,
 			frame_wanted: Cell::new(false),
 			overlay_focus: Vec::new(),
 			region_focus: std::collections::HashMap::new(),
@@ -287,7 +290,7 @@ impl<A: App> Runtime<A> {
 		if self.follow_system_theme
 			&& scheme != before.scheme
 			&& let Some(scheme) = scheme
-			&& let Ok(theme) = Theme::for_system(scheme)
+			&& let Some(theme) = self.theme_with_override(ThemeId::for_system(scheme))
 		{
 			self.motion = theme.motion;
 			self.theme = theme;
@@ -451,6 +454,10 @@ impl<A: App> Runtime<A> {
 			Command::RequestFrame => self.frame_wanted.set(true),
 			Command::FocusRegion(name) => self.region_request = Some(name),
 			Command::SetTheme(request) => self.take_theme_request(request),
+			Command::SetThemeOverride(theme_override) => {
+				// The failure is already reported; the previous override stays.
+				let _ = self.set_theme_override(theme_override);
+			}
 			other => self.commands.push(other),
 		}
 	}
@@ -467,12 +474,60 @@ impl<A: App> Runtime<A> {
 				self.follow_system_theme = true;
 				self.appearance
 					.scheme
-					.map_or(ThemeId::Afterglow, ThemeId::for_system)
+					.map_or(ThemeId::for_system(Scheme::Dark), ThemeId::for_system)
 			}
 		};
-		if let Ok(theme) = Theme::load(id) {
+		if let Some(theme) = self.theme_with_override(id) {
 			self.set_theme(theme);
 		}
+	}
+
+	/// The theme `id` with the app's override laid over it. An override that breaks this theme
+	/// (see [`OverrideError::Contrast`]) is reported and the theme comes without it.
+	fn theme_with_override(&mut self, id: ThemeId) -> Option<Theme> {
+		match Theme::load_with(id, self.theme_override.as_ref()) {
+			Ok(theme) => Some(theme),
+			Err(error) => {
+				self.report_override(&error);
+				Theme::load(id).ok()
+			}
+		}
+	}
+
+	/// Writes a rejected override to standard error and tells the app.
+	fn report_override(&mut self, error: &OverrideError) {
+		eprintln!("lintel: theme override not applied: {error}");
+		let task = self.app.theme_override_rejected(error);
+		self.run(task);
+		self.dirty.view = true;
+	}
+
+	/// Lays an app-level colour override over the theme in use, and over each theme after it, or
+	/// takes it away with `None`. The resolved theme is checked: an override that takes text or the
+	/// focus ring below its minimum contrast is not applied (the previous one stays) and comes back
+	/// as the error, and is also written to standard error and given to the app. The override of a
+	/// window the shell has not started yet is set the same way, through
+	/// `ShellOptions::theme_override`.
+	pub fn set_theme_override(
+		&mut self,
+		theme_override: Option<ThemeOverride>,
+	) -> Result<Outcome, OverrideError> {
+		let theme_override = theme_override.filter(|over| !over.is_empty());
+		match Theme::load_with(self.theme.id, theme_override.as_ref()) {
+			Ok(theme) => {
+				self.theme_override = theme_override;
+				Ok(self.set_theme(theme))
+			}
+			Err(error) => {
+				self.report_override(&error);
+				Err(error)
+			}
+		}
+	}
+
+	/// The app-level colour override in force, if any.
+	pub fn theme_override(&self) -> Option<&ThemeOverride> {
+		self.theme_override.as_ref()
 	}
 
 	/// Announces `text` to a screen reader without moving focus: it becomes the text of a polite

@@ -77,6 +77,7 @@ pub const fn theme_label(theme: ThemeId) -> Msg {
 	match theme {
 		ThemeId::Afterglow => msg::GALLERY_THEME_AFTERGLOW,
 		ThemeId::AfterglowDark => msg::GALLERY_THEME_DARK,
+		ThemeId::AfterglowCharcoal => msg::GALLERY_THEME_CHARCOAL,
 		ThemeId::AfterglowLight => msg::GALLERY_THEME_LIGHT,
 		ThemeId::AfterglowClassic => msg::GALLERY_THEME_CLASSIC,
 	}
@@ -253,7 +254,8 @@ pub const USAGE: &str = "\
 Usage: lintel-gallery [options]
 
   --page NAME       chrome, forms, menus, lists, progress, toasts or dialogs
-  --theme NAME      afterglow, afterglow-dark, afterglow-light or afterglow-classic
+  --theme NAME      afterglow, afterglow-dark, afterglow-charcoal, afterglow-light or
+                    afterglow-classic
   --locale TAG      en-CA, en-XA, ar-XB or ar
   --scale PERCENT   100, 150 or 200 (X11 only)
   --renderer NAME   auto, cpu or gpu

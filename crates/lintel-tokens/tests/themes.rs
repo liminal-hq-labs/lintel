@@ -36,12 +36,13 @@ fn every_token_and_role_resolves_in_every_theme() {
 #[test]
 fn the_default_is_afterglow_and_the_system_picks_light_or_dark() {
 	assert_eq!(ThemeId::default(), ThemeId::Afterglow);
-	assert_eq!(ThemeId::for_system(Scheme::Dark), ThemeId::Afterglow);
+	assert_eq!(ThemeId::for_system(Scheme::Dark), ThemeId::AfterglowDark);
 	assert_eq!(ThemeId::for_system(Scheme::Light), ThemeId::AfterglowLight);
 	assert_eq!(load(ThemeId::AfterglowLight).scheme, Scheme::Light);
 	for id in [
 		ThemeId::Afterglow,
 		ThemeId::AfterglowDark,
+		ThemeId::AfterglowCharcoal,
 		ThemeId::AfterglowClassic,
 	] {
 		assert_eq!(load(id).scheme, Scheme::Dark);
@@ -50,6 +51,56 @@ fn the_default_is_afterglow_and_the_system_picks_light_or_dark() {
 		assert_eq!(ThemeId::parse(id.as_str()).unwrap(), id);
 	}
 	assert!(ThemeId::parse("afterglow-blue").is_err());
+}
+
+#[test]
+fn the_ladder_runs_from_light_to_darkest_by_the_ground() {
+	let grounds: Vec<f64> = ThemeId::LADDER
+		.into_iter()
+		.map(|id| load(id).surface.app.luminance())
+		.collect();
+	assert!(
+		grounds.windows(2).all(|pair| pair[0] > pair[1]),
+		"the ground gets darker down the ladder: {grounds:?}"
+	);
+	assert_eq!(ThemeId::LADDER[0], ThemeId::AfterglowLight);
+	assert_eq!(ThemeId::LADDER[3], ThemeId::Afterglow);
+	assert!(!ThemeId::LADDER.contains(&ThemeId::AfterglowClassic));
+	for id in ThemeId::LADDER {
+		assert!(ThemeId::ALL.contains(&id));
+	}
+}
+
+#[test]
+fn afterglow_charcoal_is_a_neutral_grey_with_the_orange_accent() {
+	let theme = load(ThemeId::AfterglowCharcoal);
+	assert_eq!(theme.name, "Afterglow charcoal");
+	assert_eq!(theme.surface.app, Rgba::rgb(0x1f, 0x1f, 0x1f));
+	assert_eq!(theme.accent.accent, theme.colour("brand-orange").unwrap());
+	assert_eq!(theme.accent.focus_ring, theme.accent.accent);
+	// Every opaque surface is neutral: red, green and blue agree.
+	for (name, colour) in theme.surface.entries() {
+		if colour.a == 255 && !name.starts_with("bg-deep") {
+			assert!(
+				colour.r == colour.g && colour.g == colour.b,
+				"{name} is {colour}, not a neutral grey"
+			);
+		}
+	}
+	for (name, colour) in [
+		("text-secondary", theme.text.secondary),
+		("text-muted", theme.text.muted),
+		("text-nav", theme.text.nav),
+	] {
+		assert!(
+			colour.r == colour.g && colour.g == colour.b,
+			"{name} is {colour}"
+		);
+	}
+	// Between Dark and Light: lighter than Afterglow dark's ground, darker than the light theme's.
+	let ground = theme.surface.app.luminance();
+	assert!(ground > load(ThemeId::AfterglowDark).surface.app.luminance());
+	assert!(ground < load(ThemeId::AfterglowLight).surface.app.luminance());
 }
 
 #[test]

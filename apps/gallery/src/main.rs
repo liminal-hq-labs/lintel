@@ -80,6 +80,9 @@ fn run(options: Options) -> ExitCode {
 			return ExitCode::FAILURE;
 		}
 	};
+	// Started without `--theme`, the gallery follows the desktop's light or dark setting; a theme named on
+	// the command line (the picker relaunches with one) is kept.
+	let follow_system_theme = !std::env::args().any(|argument| argument == "--theme");
 	let launcher = Box::new(|settings: &Settings, page: Page| {
 		if let Err(error) = command(settings, page).and_then(|mut command| command.spawn()) {
 			eprintln!("lintel-gallery: cannot start again: {error}");
@@ -97,6 +100,8 @@ fn run(options: Options) -> ExitCode {
 			..WindowConfig::default()
 		},
 		theme,
+		follow_system_theme,
+		theme_override: None,
 		on_ready: Some(Box::new(move |proxy| {
 			let _ = slot.set(proxy);
 		})),

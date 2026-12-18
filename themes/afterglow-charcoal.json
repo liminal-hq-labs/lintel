@@ -1,0 +1,28 @@
+{
+  "id": "afterglow-charcoal",
+  "name": "Afterglow charcoal",
+  "scheme": "dark",
+  "colors": {
+    "bg-app": "#1f1f1f",
+    "bg-sidebar": "mix(#ffffff 3%, {bg-app})",
+    "bg-panel": "mix(#ffffff 5%, {bg-app})",
+    "bg-glass": "mix({bg-sidebar} 40%, transparent)",
+    "bg-card": "mix({bg-panel} 55%, transparent)",
+    "bg-card-hover": "mix({bg-raised-high} 70%, transparent)",
+    "bg-input": "mix(#ffffff 6%, {bg-app})",
+    "bg-modal": "mix(#ffffff 8%, {bg-app})",
+    "bg-tooltip": "mix(#ffffff 12%, {bg-app})",
+    "bg-code": "mix(#000000 25%, {bg-app})",
+    "bg-raised": "mix(#ffffff 6%, {bg-app})",
+    "bg-raised-high": "mix(#ffffff 10%, {bg-app})",
+    "bg-raised-max": "mix(#ffffff 15%, {bg-app})",
+    "surface-chrome": "{bg-sidebar}",
+    "surface-overlay": "{bg-modal}",
+    "text-secondary": "#c4c4c4",
+    "text-muted": "#a6a6a6",
+    "text-nav": "#bdbdbd",
+    "text-soft": "#e6e6e6",
+    "colour-error": "#ff8095",
+    "colour-info": "#78b4ff"
+  }
+}

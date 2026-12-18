@@ -18,6 +18,7 @@ To refresh: copy the new export over `tokens.json`, then update the commit, date
 These are not vendored, and the hash check ignores them.
 
 - **`afterglow-classic.json`:** the fourth theme, from the boot palette (navy `#121741`, cream `#fff3de`, gold `#e89930`). Its `colors` override the base `afterglow` values by token name.
+- **`afterglow-charcoal.json`:** the fifth theme, a neutral grey overlay on the base `afterglow` values. `bg-app` is `#1f1f1f` and the other surfaces are mixed from it (WP-UIK-30; the other candidate ground is `#2b2b2b`).
 - **`lintel.json`:** Lintel's own settings: the 13 px base size, the 12 px window radius, motion durations, the chrome's `--lic-*` slots (as references into the tokens) and the editor's syntax colours. The slots and editor colours are ported from the Studio's `chrome-map.css`.
 
 ## Where Lintel departs from the Studio

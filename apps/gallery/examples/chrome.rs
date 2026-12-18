@@ -136,6 +136,8 @@ fn main() {
 			..WindowConfig::default()
 		},
 		theme: Theme::load(theme).expect("a shipped theme loads"),
+		follow_system_theme: false,
+		theme_override: None,
 		#[cfg(feature = "drive")]
 		drive: None,
 		on_ready: None,

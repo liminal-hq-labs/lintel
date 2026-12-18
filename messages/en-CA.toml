@@ -874,8 +874,11 @@
 # translator: Name of the default colour theme, a dark one called Afterglow. A product name.
 "gallery.theme.afterglow" = "Afterglow"
 
-# translator: Name of a dark colour theme with a violet tint.
+# translator: Name of the Dark colour theme, with indigo-black surfaces and a purple accent.
 "gallery.theme.dark" = "Afterglow dark"
+
+# translator: Name of a colour theme with a neutral charcoal grey ground and an orange accent, between the dark and the light themes.
+"gallery.theme.charcoal" = "Afterglow charcoal"
 
 # translator: Name of the light colour theme.
 "gallery.theme.light" = "Afterglow light"

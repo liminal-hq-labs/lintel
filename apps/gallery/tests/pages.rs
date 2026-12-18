@@ -15,7 +15,7 @@ use lintel_core::app::App;
 use lintel_gallery::app::{DialogKind, ListId};
 use lintel_gallery::{Gallery, Msg, Page, Renderer, Settings};
 use lintel_test::Harness;
-use lintel_tokens::ThemeId;
+use lintel_tokens::{ThemeId, ThemeOverride};
 use lintel_widgets::dialog::DialogAnswer;
 use lintel_widgets::list::Selection;
 use lintel_widgets::log_view::Severity;
@@ -114,13 +114,34 @@ fn every_page_draws_in_the_pseudo_locales() {
 fn the_pages_with_the_most_colour_draw_in_every_theme() {
 	for (suffix, theme) in [
 		("dark", ThemeId::AfterglowDark),
+		("charcoal", ThemeId::AfterglowCharcoal),
 		("light", ThemeId::AfterglowLight),
 		("classic", ThemeId::AfterglowClassic),
 	] {
-		for which in [Page::Chrome, Page::Forms, Page::Lists, Page::Progress] {
+		for which in [
+			Page::Chrome,
+			Page::Forms,
+			Page::Lists,
+			Page::Progress,
+			Page::Canvas,
+		] {
 			let mut ui = shown(which, theme, "en-CA", tall(which));
 			ui.assert_png(&format!("gallery/{}-{suffix}", which.name()), 1.0);
 		}
+	}
+}
+
+#[test]
+fn the_other_charcoal_ground_is_an_override_of_the_app_ground() {
+	// The owner's two candidates for Charcoal's ground: `#1f1f1f` (shipped) and `#2b2b2b`, which is
+	// `surface.app` overridden and the rest of the palette following it.
+	let over = ThemeOverride::from_pairs([("surface.app", "#2b2b2b")]).expect("a valid override");
+	for which in [Page::Forms, Page::Canvas] {
+		let mut ui = shown(which, ThemeId::AfterglowCharcoal, "en-CA", tall(which));
+		ui.runtime()
+			.set_theme_override(Some(over.clone()))
+			.expect("the other ground keeps its contrast");
+		ui.assert_png(&format!("gallery/{}-charcoal-2b", which.name()), 1.0);
 	}
 }
 
