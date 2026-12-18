@@ -253,7 +253,8 @@ pub struct Options {
 pub const USAGE: &str = "\
 Usage: lintel-gallery [options]
 
-  --page NAME       chrome, forms, menus, lists, progress, toasts or dialogs
+  --page NAME       chrome, forms, menus, lists, progress, toasts, dialogs, ribbon, canvas, inputs,
+                    layout or tasks
   --theme NAME      afterglow, afterglow-dark, afterglow-charcoal, afterglow-light or
                     afterglow-classic
   --locale TAG      en-CA, en-XA, ar-XB or ar

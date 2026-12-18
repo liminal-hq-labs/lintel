@@ -131,10 +131,31 @@ fn live_regions_are_not_focusable_and_need_no_name_check() {
 }
 
 #[test]
-fn the_latest_announcement_replaces_the_one_before() {
+fn announcements_reach_the_tree_one_per_update_oldest_first() {
 	let mut app = announcer();
 	app.dispatch(Say::Text("One"));
 	app.dispatch(Say::Text("Two"));
+	assert_eq!(
+		a11y::live_text(&app.accessibility()),
+		vec!["One".to_string()]
+	);
+	assert!(
+		app.outcome().access && app.wants_frame(),
+		"the second one is owed, so the shell asks again"
+	);
+	assert_eq!(
+		a11y::live_text(&app.accessibility()),
+		vec!["Two".to_string()]
+	);
+	assert!(!app.outcome().access, "nothing is owed after that");
+}
+
+#[test]
+fn announcements_nobody_was_listening_for_collapse_to_the_last() {
+	let mut app = announcer();
+	app.dispatch(Say::Text("One"));
+	app.dispatch(Say::Text("Two"));
+	app.discard_accessibility();
 	assert_eq!(
 		a11y::live_text(&app.accessibility()),
 		vec!["Two".to_string()]

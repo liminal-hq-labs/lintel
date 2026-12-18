@@ -6,13 +6,27 @@
 //! Tasks an update returns.
 //!
 //! `update` changes the model and hands back a [`Task`]: more messages to run, window commands for
-//! the shell, or background work that reports back through a [`Proxy`]. Core does not choose a
-//! thread pool or an async runtime; background work is a closure the runtime runs on its own
-//! thread.
+//! the shell, or work that reports back through messages: a future or a stream polled on the UI
+//! thread, a blocking job on a pool, or a thread of its own that holds a [`Proxy`]. The executor is
+//! Lintel's own (see [`exec`](crate::exec)); apps are not tied to it, and a future that another
+//! runtime wakes from its own threads can be awaited inside [`Task::future`].
+//!
+//! A task is transport, not a controller: it produces messages and `update` holds every state
+//! machine. The shaping methods ([`keyed`](Task::keyed), [`unique`](Task::unique),
+//! [`in_group`](Task::in_group), [`priority`](Task::priority), [`on`](Task::on),
+//! [`untracked`](Task::untracked), [`label`](Task::label) and [`with_handle`](Task::with_handle))
+//! apply to the one async action a task holds.
 
+use std::future::Future;
+use std::sync::Arc;
+
+use futures_core::Stream;
 use lintel_i18n::UiText;
 use lintel_tokens::{ThemeId, ThemeOverride};
 
+use crate::exec::{
+	AsyncAction, CancelToken, Emitter, Kind, Pool, Replace, TaskGroup, TaskHandle, TaskKey,
+};
 use crate::proxy::Proxy;
 use crate::window_controls::WindowAction;
 
@@ -77,6 +91,9 @@ pub(crate) enum Action<Msg> {
 	Message(Msg),
 	Command(Command),
 	Spawn(Box<dyn FnOnce(Proxy<Msg>) + Send>),
+	/// Runs on the UI thread at once and gives the message to run next.
+	WithProxy(Box<dyn FnOnce(Proxy<Msg>) -> Msg>),
+	Async(Box<AsyncAction<Msg>>),
 }
 
 /// What an update returns.
@@ -138,11 +155,22 @@ impl<Msg> Task<Msg> {
 		}
 	}
 
-	/// Runs `work` on a background thread. It reports back by sending messages through the proxy
-	/// it is given, which is how the remix builder streams the lines `rl` prints.
+	/// Runs `work` on a thread of its own. It reports back by sending messages through the proxy
+	/// it is given, which is how the remix builder streams the lines `rl` prints. For work that
+	/// waits on a person (a file dialog) or never ends; the runtime does not track it, cancel it or
+	/// wait for it. Not deprecated: [`blocking`](Task::blocking) is the tool for work that ends.
 	pub fn spawn(work: impl FnOnce(Proxy<Msg>) + Send + 'static) -> Task<Msg> {
 		Task {
 			actions: vec![Action::Spawn(Box::new(work))],
+		}
+	}
+
+	/// Hands a proxy to `f` on the UI thread, at once, and runs the message it returns. No thread
+	/// starts: this is for an app that already has a thread of its own and needs a [`Proxy`] to
+	/// give it, which a proxy exists for only inside a task.
+	pub fn with_proxy(f: impl FnOnce(Proxy<Msg>) -> Msg + 'static) -> Task<Msg> {
+		Task {
+			actions: vec![Action::WithProxy(Box::new(f))],
 		}
 	}
 
@@ -162,6 +190,116 @@ impl<Msg> Task<Msg> {
 	/// Whether the task does nothing.
 	pub fn is_none(&self) -> bool {
 		self.actions.is_empty()
+	}
+}
+
+/// Starting work. The futures and streams are polled on the UI thread, one poll at a time and
+/// never inside `update`; a task's first poll comes after the `update` that returned it.
+impl<Msg: Send + 'static> Task<Msg> {
+	fn from_kind(kind: Kind<Msg>) -> Task<Msg> {
+		Task {
+			actions: vec![Action::Async(Box::new(AsyncAction::new(kind)))],
+		}
+	}
+
+	/// Polls `future` on the UI thread; its output goes through `update`. The future is `Send`
+	/// although one thread polls it, so a threaded executor can replace the local one without
+	/// breaking an app. Never block inside it: use [`blocking`](crate::exec::blocking).
+	pub fn future(future: impl Future<Output = Msg> + Send + 'static) -> Task<Msg> {
+		Task::from_kind(Kind::Future(Box::pin(future)))
+	}
+
+	/// Polls `stream` on the UI thread; each item goes through `update`, in order. The task ends
+	/// with the stream.
+	pub fn stream(stream: impl Stream<Item = Msg> + Send + 'static) -> Task<Msg> {
+		Task::from_kind(Kind::Stream(Box::pin(stream)))
+	}
+
+	/// Runs `work` on a blocking pool (the shared one unless [`on`](Task::on) says otherwise); its
+	/// result goes through `update`. `work` checks its [`CancelToken`] to stop early.
+	pub fn blocking(work: impl FnOnce(&CancelToken) -> Msg + Send + 'static) -> Task<Msg> {
+		Task::from_kind(Kind::Blocking(Box::new(work)))
+	}
+
+	/// Runs `work` on a blocking pool; it sends any number of messages through its [`Emitter`] as
+	/// it goes, in order.
+	pub fn blocking_stream(
+		work: impl FnOnce(&Emitter<Msg>, &CancelToken) + Send + 'static,
+	) -> Task<Msg> {
+		Task::from_kind(Kind::BlockingStream(Box::new(work)))
+	}
+}
+
+/// Shaping a task. Each applies to the one async action in the task; a debug assertion checks that
+/// there is exactly one.
+impl<Msg> Task<Msg> {
+	fn shape(mut self, change: impl Fn(&mut AsyncAction<Msg>)) -> Task<Msg> {
+		let mut count = 0;
+		for action in &mut self.actions {
+			if let Action::Async(action) = action {
+				change(action);
+				count += 1;
+			}
+		}
+		debug_assert_eq!(
+			count, 1,
+			"this applies to a task with exactly one async action"
+		);
+		self
+	}
+
+	/// Aborts the live task with this key first: the latest wins. Nothing from the replaced task
+	/// is delivered afterwards, not even a message that was already queued.
+	pub fn keyed(self, key: impl Into<TaskKey>) -> Task<Msg> {
+		let key = key.into();
+		self.shape(|action| action.key = Some((key, Replace::Latest)))
+	}
+
+	/// Drops this task if one with the key is live: the first wins (a second Refresh does nothing).
+	pub fn unique(self, key: impl Into<TaskKey>) -> Task<Msg> {
+		let key = key.into();
+		self.shape(|action| action.key = Some((key, Replace::First)))
+	}
+
+	/// Aborted with the group: when [`TaskGroup::abort_all`] runs or the group is dropped.
+	pub fn in_group(self, group: &TaskGroup) -> Task<Msg> {
+		self.shape(|action| group.inner().add(&action.shared))
+	}
+
+	/// Blocking jobs: the pool's queue order, lower first. 128 unless set.
+	pub fn priority(self, priority: u8) -> Task<Msg> {
+		self.shape(|action| action.priority = priority)
+	}
+
+	/// Blocking jobs: run on `pool` instead of the shared one.
+	pub fn on(self, pool: &Pool) -> Task<Msg> {
+		self.shape(|action| action.pool = Some(pool.clone()))
+	}
+
+	/// Does not hold the runtime unsettled: for a watcher that never ends.
+	pub fn untracked(self) -> Task<Msg> {
+		self.shape(|action| action.tracked = false)
+	}
+
+	/// A name for panics, slow-poll warnings and the harness's list of what is still running.
+	pub fn label(self, label: &'static str) -> Task<Msg> {
+		self.shape(|action| action.label = label)
+	}
+
+	/// The task and a handle to it.
+	pub fn with_handle(self) -> (Task<Msg>, TaskHandle) {
+		let mut shared = None;
+		for action in &self.actions {
+			if let Action::Async(action) = action {
+				debug_assert!(
+					shared.is_none(),
+					"with_handle needs exactly one async action"
+				);
+				shared = Some(Arc::clone(&action.shared));
+			}
+		}
+		let shared = shared.expect("with_handle needs a task with an async action");
+		(self, TaskHandle::new(shared))
 	}
 }
 

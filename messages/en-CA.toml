@@ -568,6 +568,12 @@
 # translator: Name of a gallery page that shows layout widgets: collapsible sections, split panes and scrolling.
 "gallery.page.layout" = "Sections, splits and scrolling"
 
+# translator: Name of a gallery page that shows async tasks: a background job that can be cancelled.
+"gallery.page.tasks" = "Background tasks"
+
+# translator: One line under the title of the tasks page.
+"gallery.intro.tasks" = "A job that runs on a worker thread and reports as it goes. Starting it again replaces it, and Cancel stops it, with no stale answer reaching the page."
+
 # translator: One line under the title of the canvas page.
 "gallery.intro.canvas" = "The toolbar, the image viewer with its selection rectangles, and the tile grid."
 
@@ -1530,3 +1536,36 @@
 
 # --- toolbar ---
 # Keys for the toolbar go below this line, as `toolbar.*`, each with a translator note.
+
+# translator: Heading of the section on the tasks page that holds the job.
+"gallery.tasks.job" = "A keyed job"
+
+# translator: Caption under the heading of the job section: what pressing Start and Cancel does.
+"gallery.tasks.caption" = "Start runs twenty steps on a worker thread. Pressing Start while it runs replaces it: the old job is told to stop and nothing it said afterwards is shown. Cancel stops it for good."
+
+# translator: Label of a button that starts the sample background job.
+"gallery.tasks.start" = "Start the job"
+
+# translator: Label of a button that stops the sample background job.
+"gallery.tasks.cancel" = "Cancel"
+
+# translator: Name of the progress bar that shows how far the sample background job has got.
+"gallery.tasks.bar" = "Background job"
+
+# translator: Status line of the tasks page while no job has been started.
+"gallery.tasks.status_idle" = "No job has run yet."
+
+# translator: Status line of the tasks page while the job runs. {percent} is a whole number from 0 to 100.
+"gallery.tasks.status_running" = "Running: {percent}%"
+
+# translator: Status line of the tasks page when the job finished.
+"gallery.tasks.status_done" = "Finished."
+
+# translator: Status line of the tasks page when the job was cancelled.
+"gallery.tasks.status_cancelled" = "Cancelled."
+
+# translator: Line on the tasks page that says how many times the job was started, singular. {count} is a number.
+"gallery.tasks.runs.one" = "Started {count} time"
+
+# translator: Line on the tasks page that says how many times the job was started, plural. {count} is a number.
+"gallery.tasks.runs.other" = "Started {count} times"

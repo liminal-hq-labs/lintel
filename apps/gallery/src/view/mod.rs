@@ -16,6 +16,7 @@ mod lists;
 mod menus;
 mod progress;
 mod ribbon_page;
+mod tasks;
 mod toasts;
 
 use lintel_core::element::Element;
@@ -295,6 +296,7 @@ impl Gallery {
 			Page::Canvas => self.canvas_page(),
 			Page::Inputs => self.inputs_page(),
 			Page::Layout => self.layout_page(),
+			Page::Tasks => self.tasks_page(),
 		});
 		column(content)
 			.gap(Space::S4)
