@@ -13,8 +13,9 @@
 //! - **Windows.** The main window is a virtual surface of `WindowConfig::size` at
 //!   `LINTEL_HEADLESS_SCALE` (default 1). A child window opens as a further virtual surface with
 //!   its own id, and closes the way a real one does.
-//! - **Clock.** The loop blocks while nothing wants a frame (no wake-ups at all), and ticks at
-//!   60 Hz while an animation does.
+//! - **Clock.** The loop blocks while nothing wants a frame and no timer is waiting (no wake-ups
+//!   at all), wakes at the earliest timer's deadline, and ticks at 60 Hz while an animation wants
+//!   frames.
 //! - **Popups** are not supported, so menus, tooltips and dropdowns draw inside the window, as in
 //!   the goldens.
 //! - **Clipboard** is in memory. **Quit** ends the loop, as does closing the main window.
@@ -161,14 +162,27 @@ pub(crate) fn run<A: App>(
 			.surfaces
 			.iter()
 			.any(|surface| surface.host.wants_frame());
-		let first = if wants_frame {
-			events.recv_timeout(Duration::from_millis(16))
-		} else {
-			events.recv().map_err(|_| RecvTimeoutError::Disconnected)
+		// Sleep until the earliest of the next frame and the next timer; with neither, block.
+		let until_timer = state
+			.surfaces
+			.iter()
+			.filter_map(|surface| surface.host.next_deadline())
+			.min()
+			.map(|deadline| deadline.saturating_sub(frame_time()));
+		let wait = match (
+			wants_frame.then_some(Duration::from_millis(16)),
+			until_timer,
+		) {
+			(Some(frame), Some(timer)) => Some(frame.min(timer)),
+			(frame, timer) => frame.or(timer),
+		};
+		let first = match wait {
+			Some(wait) => events.recv_timeout(wait),
+			None => events.recv().map_err(|_| RecvTimeoutError::Disconnected),
 		};
 		match first {
 			Ok(event) => state.handle(event),
-			Err(RecvTimeoutError::Timeout) => {}
+			Err(RecvTimeoutError::Timeout) => state.fire_timers(),
 			Err(RecvTimeoutError::Disconnected) => break,
 		}
 		while let Ok(event) = events.try_recv() {
@@ -219,12 +233,7 @@ impl Loop {
 
 	fn handle(&mut self, event: ShellEvent) {
 		match event {
-			ShellEvent::Wake => {
-				for surface in &mut self.surfaces {
-					surface.host.pump();
-					surface.cursor = surface.host.cursor();
-				}
-			}
+			ShellEvent::Wake => self.fire_timers(),
 			ShellEvent::Access(_) => {}
 			ShellEvent::Appearance(appearance) => {
 				for surface in &mut self.surfaces {
@@ -238,6 +247,16 @@ impl Loop {
 			ShellEvent::Quit => self.quit = true,
 			#[cfg(feature = "drive")]
 			ShellEvent::Drive(job) => self.drive_job(*job),
+		}
+	}
+
+	/// What a wake does: moves each window's clock on, which fires the timers that are due, then
+	/// polls the woken tasks and runs `update` for what they posted.
+	fn fire_timers(&mut self) {
+		for surface in &mut self.surfaces {
+			surface.host.set_clock(frame_time());
+			surface.host.pump();
+			surface.cursor = surface.host.cursor();
 		}
 	}
 
@@ -493,6 +512,71 @@ mod tests {
 		assert_eq!(
 			*calls.lock().expect("lock"),
 			vec!["appearance", "width", "started", "answer"]
+		);
+	}
+
+	/// An app that asks for a 50 ms timer in `started` and quits when it fires.
+	struct Waiter {
+		fired: Arc<Mutex<Option<std::time::Instant>>>,
+	}
+
+	enum Fire {
+		Now,
+	}
+
+	impl App for Waiter {
+		type Msg = Fire;
+
+		fn update(&mut self, _: Fire) -> Task<Fire> {
+			*self.fired.lock().expect("lock") = Some(std::time::Instant::now());
+			Task::command(Command::Quit)
+		}
+
+		fn view(&self) -> Element<Fire> {
+			lintel_core::layout::column([])
+		}
+
+		fn title(&self) -> UiText {
+			t(msg::COMMON_OK)
+		}
+
+		fn started(&mut self) -> Task<Fire> {
+			Task::after(Duration::from_millis(50), Fire::Now)
+		}
+	}
+
+	/// A loop with nothing to do but wait blocks on its channel, and a timer wakes it at its
+	/// deadline: the 50 ms timer fires after 50 ms and within a frame or so, with no other event.
+	#[test]
+	fn a_timer_wakes_the_sleeping_headless_loop_at_its_deadline() {
+		let fired = Arc::new(Mutex::new(None));
+		let options = ShellOptions {
+			window: crate::window::WindowConfig::default(),
+			theme: Theme::load(ThemeId::Afterglow).expect("a theme"),
+			follow_system_theme: false,
+			theme_override: None,
+			on_ready: None,
+			#[cfg(feature = "drive")]
+			drive: None,
+		};
+		let began = std::time::Instant::now();
+		run(
+			Waiter {
+				fired: Arc::clone(&fired),
+			},
+			FakeMeasure,
+			options,
+		)
+		.expect("the runner ends when the app quits");
+		let at = fired.lock().expect("lock").expect("the timer fired");
+		let late = at.duration_since(began);
+		assert!(
+			late >= Duration::from_millis(50),
+			"fired early, after {late:?}"
+		);
+		assert!(
+			late < Duration::from_millis(250),
+			"fired late, after {late:?}"
 		);
 	}
 }

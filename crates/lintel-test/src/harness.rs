@@ -508,11 +508,30 @@ impl<A: App> Harness<A> {
 		self
 	}
 
-	/// Passes the frame clock `ms` milliseconds on from where it was, as the shell does before it
-	/// draws, and returns what changed.
+	/// Passes the clock `ms` milliseconds on from where it was, as the shell does before it draws,
+	/// and returns what changed. Time is virtual here: it moves only through this method, and
+	/// `sleep`, `interval` and `Task::after` read it, so a 150 ms timer is `advance(149)` (nothing
+	/// yet) and `advance(1)` (it fires). Tasks started since the last pump are polled first, so a
+	/// timer counts from the moment it was asked for; the timers that fall due are then polled and
+	/// their messages run, as by [`run_until_idle`](Harness::run_until_idle).
 	pub fn advance(&mut self, ms: u64) -> Outcome {
+		self.advance_clock(ms);
+		self.run_until_idle();
+		self.runtime.outcome()
+	}
+
+	/// Moves the clock `ms` on and polls what that woke once, without waiting for work on other
+	/// threads: what the drive interface's idle wait does between its own waits.
+	pub(crate) fn advance_clock(&mut self, ms: u64) {
+		self.step();
 		let now = self.runtime.frame_time() + std::time::Duration::from_millis(ms);
-		self.runtime.advance(now)
+		self.runtime.advance(now);
+		self.step();
+	}
+
+	/// When the earliest timer is due, on the harness's clock (`None` with no timer waiting).
+	pub fn next_deadline(&self) -> Option<std::time::Duration> {
+		self.runtime.next_deadline()
 	}
 
 	// --- Finding widgets by the name a screen reader reads --------------------------------

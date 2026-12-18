@@ -2,6 +2,25 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-34: timers and virtual time
+
+### Done
+
+- `exec::sleep`, `exec::interval` and `Task::after` on the runtime's clock, `Runtime::advance_clock` and `Runtime::next_deadline`, with the deadline map in `crates/lintel-core/src/exec/timer.rs` (UIK-429, UIK-430).
+- The winit shell sleeps with `ControlFlow::WaitUntil` the earliest deadline and pumps on `ResumeTimeReached`; the headless runner waits with a timeout to the deadline; `Host::set_clock` and `Host::next_deadline` (UIK-431).
+- The harness's `advance` is virtual time: it fires the timers and runs to idle; `Harness::next_deadline` (UIK-432). The drive interface's idle wait does not block on running jobs.
+- `progress::ticker` rebuilt on `interval` with no thread and no sleep, same signature (UIK-433).
+- Size: GPU and CPU 18,368,264 to 18,400,264 bytes (+32,000), CPU only 12,329,304 to 12,361,240 (+31,936) (UIK-434).
+- Tests: `crates/lintel-test/tests/timers.rs` (16: sleep, `Task::after`, debounce with `.keyed`, `.unique`, abort, idle accounting, interval with skipped ticks, the ticker) and the headless runner's 50 ms timer test. The existing tests and goldens pass unchanged.
+
+### Next
+
+- Platen adopts the timers in WP-PLT-35 (the 150 ms settle as `Task::after(..).keyed(..)`, the "Still connecting" tick).
+
+### Not verified
+
+- The winit loop with a real window (no display here): `ControlFlow::WaitUntil` and `ResumeTimeReached` are the same `Runtime` calls the headless runner's test covers. The 16 ms (Linux) and 32 ms (Windows) timer accuracy is not measured, and the Windows job has not run.
+
 ## 2026-12-18 — WP-UIK-33: async tasks
 
 ### Done
@@ -14,7 +33,7 @@ A phase log, newest first. Each entry says what is done and what is next, so a f
 
 ### Next
 
-- WP-UIK-34: timers and virtual time (`sleep`, `interval`, `Task::after`, `Runtime::next_deadline`, the shell's `WaitUntil`, the harness's `advance`, the progress ticker without a thread).
+- WP-UIK-34: timers and virtual time, done above (`sleep`, `interval`, `Task::after`, `Runtime::next_deadline`, the shell's `WaitUntil`, the harness's `advance`, the progress ticker without a thread).
 - Platen's packages (WP-PLT-34 on) adopt `started`, `Task::blocking` and `Task::stream`.
 
 ### Not verified

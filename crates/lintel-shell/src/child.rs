@@ -112,6 +112,13 @@ pub trait Host {
 	fn advance(&mut self, _now: std::time::Duration) -> Outcome {
 		self.outcome()
 	}
+	/// Moves the host's clock to `now` on the shell's monotonic clock and fires the timers that are
+	/// due, without drawing. A host with no timers ignores it.
+	fn set_clock(&mut self, _now: std::time::Duration) {}
+	/// When the earliest timer is due, on the shell's monotonic clock. A host with none gives `None`.
+	fn next_deadline(&self) -> Option<std::time::Duration> {
+		None
+	}
 	/// Says whether the shell shows popup surfaces. A host with none ignores it.
 	fn set_popups(&mut self, _supported: bool) -> Outcome {
 		self.outcome()
@@ -268,6 +275,14 @@ impl<A: App> Host for Runtime<A> {
 
 	fn advance(&mut self, now: std::time::Duration) -> Outcome {
 		Runtime::advance(self, now)
+	}
+
+	fn set_clock(&mut self, now: std::time::Duration) {
+		Runtime::advance_clock(self, now);
+	}
+
+	fn next_deadline(&self) -> Option<std::time::Duration> {
+		Runtime::next_deadline(self)
 	}
 
 	fn is_settled(&mut self) -> bool {

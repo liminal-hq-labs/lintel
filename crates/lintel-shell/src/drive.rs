@@ -248,6 +248,7 @@ impl DriveTarget for HostTarget<'_> {
 		// its own redraw, which presents it.
 		let paint = self.resizable;
 		for window in &mut self.windows {
+			window.host.set_clock(clock());
 			window.host.pump();
 			window.host.advance(clock());
 			if paint && window.host.outcome().redraw {

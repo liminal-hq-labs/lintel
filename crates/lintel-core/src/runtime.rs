@@ -280,13 +280,31 @@ impl<A: App> Runtime<A> {
 	/// (an earlier time than the last is ignored). If something asked for a frame, the tree is
 	/// painted again with the new time. Call it before [`frame`](Runtime::frame).
 	pub fn advance(&mut self, now: Duration) -> Outcome {
-		if now > self.now {
-			self.now = now;
-		}
+		self.advance_clock(now);
 		if self.frame_wanted.replace(false) {
 			self.dirty.paint = true;
 		}
 		self.outcome()
+	}
+
+	/// Moves the runtime's clock to `now` (an earlier time is ignored) and wakes every timer that
+	/// is due: [`sleep`](crate::exec::sleep), [`interval`](crate::exec::interval) and
+	/// [`Task::after`]. The shell calls it before each [`pump`](Runtime::pump), so timers fire on
+	/// the same clock as animations even when no frame is drawn; the test harness calls it from
+	/// `advance`. Nothing is polled until the next pump.
+	pub fn advance_clock(&mut self, now: Duration) {
+		if now > self.now {
+			self.now = now;
+		}
+		self.exec.timers().set_now(self.now);
+	}
+
+	/// When the earliest timer is due, on the runtime's clock (see
+	/// [`frame_time`](Runtime::frame_time)), or `None` with no timer waiting. The shell sleeps until
+	/// then; an idle window with no timer wakes for nothing. A timer is registered when its task is
+	/// first polled, so ask after a pump.
+	pub fn next_deadline(&self) -> Option<Duration> {
+		self.exec.timers().next_deadline()
 	}
 
 	/// The time of the last frame, as the shell passed it to [`advance`](Runtime::advance).
