@@ -24,6 +24,7 @@ use futures_core::Stream;
 
 use super::pool::{Job, JobQueue, Pool};
 use super::shared::{GroupInner, TaskShared, panic_text};
+use super::timer::{Sleep, Timers};
 use super::tracker::{Busy, Count};
 use super::{
 	Ambient, AsyncAction, CancelToken, Emitter, Kind, Replace, TaskFailure, TaskKey, WakeFn,
@@ -200,6 +201,7 @@ pub(crate) struct Exec {
 	keys: Keys,
 	scope: Arc<GroupInner>,
 	inline: Option<Arc<JobQueue>>,
+	timers: Arc<Timers>,
 }
 
 impl Exec {
@@ -213,7 +215,13 @@ impl Exec {
 			keys: Keys::default(),
 			scope: GroupInner::new(),
 			inline: None,
+			timers: Timers::new(),
 		}
+	}
+
+	/// The runtime's clock and the timers waiting on it.
+	pub(crate) fn timers(&self) -> &Arc<Timers> {
+		&self.timers
 	}
 
 	/// Pool jobs wait on a queue the caller drains by hand (the test harness's inline mode).
@@ -237,6 +245,7 @@ impl Exec {
 	fn ambient(&self) -> Ambient {
 		Ambient {
 			tracker: Arc::clone(&self.tracker),
+			timers: Arc::clone(&self.timers),
 			inline: self.inline.clone(),
 		}
 	}
@@ -272,6 +281,20 @@ impl Exec {
 			}
 			Kind::Stream(stream) => {
 				self.park(shared, Box::new(StreamBody(stream)), tracked, label, key);
+			}
+			Kind::After(delay, make) => {
+				let sleep = Sleep::until(self.timers.now().saturating_add(delay));
+				let future = Box::pin(async move {
+					sleep.await;
+					make()
+				});
+				self.park(
+					shared,
+					Box::new(FutureBody(Some(future))),
+					tracked,
+					label,
+					key,
+				);
 			}
 			Kind::Blocking(work) => {
 				let token = CancelToken::from_shared(Arc::clone(&shared));
