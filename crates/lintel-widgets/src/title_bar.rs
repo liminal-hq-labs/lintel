@@ -42,6 +42,7 @@ use lintel_i18n::UiText;
 use lintel_scene::{RoundedRect, Shape};
 use lintel_tokens::Theme;
 
+use crate::control;
 use crate::window_buttons::{
 	ButtonLayout, ControlsState, ControlsStyle, Gesture, TitlebarAction, TitlebarActions,
 	window_controls,
@@ -154,47 +155,6 @@ impl TitleText {
 /// How many ems of the title must fit beside a subtitle for the subtitle to stay.
 const MIN_TITLE_EMS: f64 = 6.0;
 
-/// `text` shortened at a character to fit `max_width` with an ellipsis after it, and its width. A
-/// text that fits comes back whole.
-fn ellipsise(
-	cx: &PaintCx<'_>,
-	text: &str,
-	style: &lintel_core::text_measure::TextStyle,
-	max_width: f64,
-) -> (String, f64) {
-	let width_of = |candidate: &str| cx.measure_text(candidate, style, None).width;
-	let whole = width_of(text);
-	if whole <= max_width {
-		return (text.to_string(), whole);
-	}
-	let ends: Vec<usize> = text
-		.char_indices()
-		.map(|(at, ch)| at + ch.len_utf8())
-		.collect();
-	// The most characters that still fit with the ellipsis: widths only grow with length.
-	let (mut low, mut high) = (0, ends.len());
-	while low < high {
-		let middle = (low + high).div_ceil(2);
-		let candidate = format!("{}{ELLIPSIS}", text[..ends[middle - 1]].trim_end());
-		if width_of(&candidate) <= max_width {
-			low = middle;
-		} else {
-			high = middle - 1;
-		}
-	}
-	let kept = if low == 0 {
-		""
-	} else {
-		text[..ends[low - 1]].trim_end()
-	};
-	let shortened = format!("{kept}{ELLIPSIS}");
-	let width = width_of(&shortened);
-	(shortened, width)
-}
-
-/// The mark that ends a shortened title.
-const ELLIPSIS: &str = "…"; // check-i18n: allow
-
 impl<Msg: 'static> Widget<Msg> for TitleText {
 	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
 		let title_style = self.title_style(cx);
@@ -239,10 +199,10 @@ impl<Msg: 'static> Widget<Msg> for TitleText {
 		if !fits {
 			let beside = rect.width() - gap - subtitle_width;
 			if subtitle.is_some() && beside >= f64::from(title_style.size) * MIN_TITLE_EMS {
-				(title, title_width) = ellipsise(cx, &title, &title_style, beside);
+				(title, title_width) = control::ellipsise(cx, &title, &title_style, beside);
 			} else {
 				subtitle = None;
-				(title, title_width) = ellipsise(cx, &title, &title_style, rect.width());
+				(title, title_width) = control::ellipsise(cx, &title, &title_style, rect.width());
 			}
 		}
 		let total = match &subtitle {

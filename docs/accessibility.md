@@ -56,6 +56,10 @@ A `TileGrid` is a `ListBox` named by its label, horizontal in a strip and vertic
 
 A `toolbar` is a horizontal `Toolbar` node named by the app, holding its controls; it is not focusable itself, and its controls are one Tab stop (Tab lands on the one that last had the focus, the next Tab leaves). Left and Right (swapped in right to left), Home and End move among the enabled controls. A `Button` given `toggled(Some(on))` is a `Button` with `toggled` true or false, so assistive technology announces "pressed" or "not pressed"; the app flips it in `on_press`. An icon-only button is named by its label, and `segmented_icons` options are `Tab` nodes named by their text. A holdable button (`on_hold`) is an ordinary button to assistive technology: it clicks, and sends its start and end only for a pointer or Space press.
 
+## Dropdowns with long labels
+
+A `Dropdown`'s closed field draws the chosen label on one line and ends it in an ellipsis when it does not fit (UIK-392). The accessibility tree is not shortened: the `ComboBox` node's value is the full label and its name is the field's label, so assistive technology reads "Photos 600 (changed)" whole. There is no tooltip for the cut text.
+
 ## Bridges
 
 AT-SPI on Linux and UI Automation on Windows, both through accesskit_winit.
