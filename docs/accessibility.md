@@ -44,6 +44,8 @@ A `Slider` is a `Slider` node named by its label, horizontal, with the number as
 
 ## Scroll views
 
+A hold or a drag that ends because the window lost the focus (or a dialog took the input) changes nothing in the tree: core delivers the same release a person would, so a held button's pressed look and a slider's value settle as they do on a normal release, and nothing is announced (UIK-370).
+
 A `scroll_view` is a focusable `ScrollView` named by its label, clipping its children, and says nothing about its position (as it always did). A `scroll_view_axis` along `Horizontal` or `Both` also sets `scroll_x`, and `Both` sets `scroll_y`, each with a minimum of 0 and a maximum of the farthest offset, in logical pixels from the start side (the right edge in right to left, so the number grows as the person scrolls on, in either direction). The accessibility goldens do not print them (the log view already sets `scroll_y` and its goldens would change), so the tests read them from the node (UIK-367). Core has no scroll action to route, so assistive technology reads the position and scrolls with the keys. The view is a Tab stop only when nothing focusable is inside it, and a focused child is kept in view on both axes.
 
 ## Toolbars and toggle buttons

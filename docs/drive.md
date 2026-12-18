@@ -142,7 +142,18 @@ A screenshot is the window's display list (with the theme's ground and, if asked
 
 ### Waiting
 
-`wait_for` conditions: `{"node": Selector, "state": "present"|"absent"|"enabled"|"focused"}`, `{"text": "…", "in": "tree"|"live"|"logs"}`, `{"settled": true, "quiet_ms": 200}`, `{"frame_after": n}`, `{"log": {"contains", "level"}}`. The server holds the reply and pumps the app while it waits (at most 120 s); the UI does not draw during that time. A `text` condition in `logs` and a `log` condition only see lines written after the wait began.
+`wait_for` conditions: `{"node": Selector, "state": "present"|"absent"|"enabled"|"focused"}`, `{"text": "…", "in": "tree"|"live"|"logs"}`, `{"settled": true, "quiet_ms": 200}`, `{"frame_after": n}`, `{"stamp_at_least": n}`, `{"log": {"contains", "level"}}`. The server holds the reply and pumps the app while it waits (at most 120 s); the UI does not draw during that time. A `text` condition in `logs` and a `log` condition only see lines written after the wait began.
+
+### Frame stamps
+
+An app can number the state its view shows by implementing `App::frame_stamp` (0 by default). Each recorded frame carries `stamp` (the app's number for the model that frame was built from) and `t_us` (microseconds on the frame log's clock when the frame was presented). `{"stamp_at_least": n}` is met by the first kept frame whose stamp is at least `n` and replies with it as `frame_record`; the frames of every window count. An in-process test reads `lintel_drive::log::now_us()` when it sends a value, then `wait_for` (or `log::frames_since(frame)`) gives the frame, and `t_us` minus the time sent is input to pixels.
+
+```json
+{"method": "wait_for", "params": {"condition": {"stamp_at_least": 7}, "timeout_ms": 1000}}
+{"met": true, "elapsed_ms": 0, "node": null, "frame_record": {"frame": 12, "window": 1, "total_us": 38, "view_us": 0, "layout_us": 0, "paint_us": 38, "present_us": 0, "stamp": 7, "t_us": 128406}}
+```
+
+Where frames come from: the windowed shell records one after each present (`t_us` is read right after the present call returns); the headless runner builds and records a frame for a window whose view changed, between events and while a request waits (a headless run has no surface, so there is no present); the harness records one on each idle paint of `wait_for` and `settled`, and with `HarnessBuilder::render_frames(true)` first renders it on the CPU backend in its fast mode, which shows as `present_us`. A real window is not drawn while a request waits, so a `wait_for` there sees frames from before and after, not during. Without the `drive` feature nothing is recorded and `frame_stamp` is never called.
 
 ## App-registered actions
 
@@ -181,7 +192,7 @@ assert_eq!(result["ok"], true);
 
 ## The rings
 
-`lintel_drive::log::push(level, source, text)` writes to a bounded ring of 2,000 lines that `logs` reads (the shell's own log lines go in when the feature is on); frames are recorded with their timings (600 kept) for `stats`. Nothing is written to disk. An app's own log lines belong in the ring only if the app puts them there.
+`lintel_drive::log::push(level, source, text)` writes to a bounded ring of 2,000 lines that `logs` reads (the shell's own log lines go in when the feature is on); frames are recorded with their timings, stamp and time (600 kept) for `stats` and `wait_for`. Nothing is written to disk. An app's own log lines belong in the ring only if the app puts them there.
 
 ## Not here yet
 
