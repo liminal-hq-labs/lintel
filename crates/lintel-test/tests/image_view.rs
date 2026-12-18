@@ -140,6 +140,8 @@ struct Lab {
 	rules: MarqueeRules,
 	/// The chip's style and placement, and whether an unticked marquee's outline is muted.
 	chips: Option<(ChipStyle, ChipPlacement, bool)>,
+	/// Whether the chips have a tooltip.
+	chip_tip: bool,
 }
 
 impl Lab {
@@ -157,6 +159,7 @@ impl Lab {
 			overlays: Vec::new(),
 			rules: MarqueeRules::default(),
 			chips: None,
+			chip_tip: false,
 		}
 	}
 
@@ -183,6 +186,17 @@ impl Lab {
 				.chip_style(style)
 				.chip_placement(placement)
 				.muted_unticked(muted);
+		}
+		if self.chip_tip {
+			viewer = viewer.chip_tooltip(|marquee| {
+				marquee.checked.map(|checked| {
+					if checked {
+						text("Included in the scan") // check-i18n: allow
+					} else {
+						text("Left out of the scan") // check-i18n: allow
+					}
+				})
+			});
 		}
 		if self.picture {
 			viewer = viewer.picture(chart(), Rect::new(0.0, 0.0, CONTENT.0, CONTENT.1));
@@ -1289,4 +1303,86 @@ fn the_tick_of_an_outside_chip_is_clicked_where_it_is_drawn() {
 	let at = win(ui.app(), tick.x, tick.y);
 	ui.click(at.x, at.y);
 	assert!(events(&ui).contains(&MarqueeEvent::Toggle(MarqueeId(1))));
+}
+
+// --- The chip's tooltip (G-PLT-31a, the leftover of UIK-406) -------------------------------------
+
+fn tip_lab() -> Lab {
+	let mut lab = Lab::new();
+	let mut left = marquee(1, (50.0, 60.0), (60.0, 50.0), 0.0);
+	left.checked = Some(true);
+	let plain = marquee(2, (140.0, 90.0), (60.0, 50.0), 0.0);
+	lab.marquees = vec![left, plain];
+	lab.chip_tip = true;
+	lab
+}
+
+/// Where a marquee's chip is: just inside its top start corner.
+fn chip_spot(ui: &mut Harness<Lab>, name: &str) -> Point {
+	let outline = ui.rect_named(name);
+	Point::new(outline.x0 + 20.0, outline.y0 + 18.0)
+}
+
+/// Whether the tip "Included in the scan" is drawn: the display list names glyph runs by length,
+/// and its 20 letters are the only run of that length in the viewer.
+fn tip_drawn(ui: &mut Harness<Lab>) -> bool {
+	ui.display_list().describe().contains("glyphs 20 ")
+}
+
+#[test]
+fn a_chip_shows_its_tooltip_after_the_delay_and_not_before() {
+	let mut ui = harness(tip_lab());
+	let spot = chip_spot(&mut ui, "Selection 1");
+	assert!(!tip_drawn(&mut ui));
+	ui.hover(spot.x, spot.y);
+	// The shell paints on the repaint the move asked for, and the delay counts from that frame.
+	ui.display_list();
+	ui.advance(449);
+	assert!(!tip_drawn(&mut ui), "not yet");
+	ui.advance(1);
+	assert!(tip_drawn(&mut ui), "{}", ui.display_list().describe());
+	ui.assert_png("widgets/image_view-chip-tooltip", 1.0);
+
+	// Leaving the chip takes it away.
+	ui.hover(5.0, 5.0);
+	assert!(!tip_drawn(&mut ui));
+}
+
+#[test]
+fn a_marquee_with_no_tooltip_text_shows_none_and_a_press_closes_one() {
+	let mut ui = harness(tip_lab());
+	let spot = chip_spot(&mut ui, "Selection 2");
+	ui.hover(spot.x, spot.y);
+	ui.display_list();
+	ui.advance(1000);
+	assert!(
+		!tip_drawn(&mut ui),
+		"the second marquee has no tick, so no tip"
+	);
+	let spot = chip_spot(&mut ui, "Selection 1");
+	ui.hover(spot.x, spot.y);
+	ui.display_list();
+	ui.advance(500);
+	assert!(tip_drawn(&mut ui));
+	ui.press_pointer(spot.x, spot.y);
+	assert!(!tip_drawn(&mut ui));
+	ui.release_pointer(spot.x, spot.y);
+}
+
+#[test]
+fn the_chip_tooltip_is_also_the_marquees_description_for_a_screen_reader() {
+	let mut ui = harness(tip_lab());
+	let update = ui.accessibility();
+	let described = |name: &str| {
+		update
+			.nodes
+			.iter()
+			.find(|(_, node)| node.label() == Some(name))
+			.and_then(|(_, node)| node.description().map(str::to_string))
+	};
+	assert_eq!(
+		described("Selection 1").as_deref(),
+		Some("Included in the scan")
+	);
+	assert_eq!(described("Selection 2"), None, "no tick, no tip");
 }

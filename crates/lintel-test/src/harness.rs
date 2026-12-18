@@ -33,7 +33,7 @@ use lintel_core::cursor::CursorShape;
 use lintel_core::event::{Event, ImeEvent, Key, KeyEvent, Modifiers, PointerButton};
 use lintel_core::geometry::{Point, Rect, Size, Vec2};
 use lintel_core::runtime::{Outcome, Runtime};
-use lintel_core::task::Command;
+use lintel_core::task::{Command, Politeness};
 use lintel_render::{Backend, CpuBackend, Frame, Target};
 use lintel_scene::{Brush, Colour, DisplayList};
 use lintel_tokens::{Theme, ThemeId};
@@ -76,6 +76,15 @@ pub const DEFAULT_LOCALE: &str = "en-CA";
 
 /// The window size goldens use unless a test asks for another, in logical pixels.
 pub const DEFAULT_SIZE: (f64, f64) = (400.0, 300.0);
+
+/// An announcement a screen reader was owed, from [`Harness::drain_announcements`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Announced {
+	/// What was said.
+	pub text: String,
+	/// How urgently.
+	pub politeness: Politeness,
+}
 
 /// Settings for a [`Harness`].
 #[derive(Clone)]
@@ -244,6 +253,16 @@ impl<A: App> Harness<A> {
 		self.runtime.app()
 	}
 
+	/// Changes the app's model directly, for state no message reaches. **Tests only, and a last
+	/// resort:** `f` runs outside `update`, so no task starts, nothing is announced and no message
+	/// is seen, which no running app can do; prefer [`dispatch`](Harness::dispatch). The view is
+	/// rebuilt after it.
+	pub fn with_app<R>(&mut self, f: impl FnOnce(&mut A) -> R) -> R {
+		let out = f(self.runtime.app_mut_for_tests());
+		self.runtime.rebuild();
+		out
+	}
+
 	/// The window's logical size.
 	pub fn size(&self) -> Size {
 		self.size
@@ -276,6 +295,57 @@ impl<A: App> Harness<A> {
 		apply_locale(&self.locale);
 		self.runtime.dispatch(message);
 		self
+	}
+
+	/// Queues `message` without running it, as a message that came from a thread waits for the
+	/// next pump. Nothing runs and no task starts until [`deliver_queued`](Harness::deliver_queued)
+	/// (or any call that pumps: [`step`](Harness::step), [`run_until_idle`](Harness::run_until_idle),
+	/// [`advance`](Harness::advance), an input event), which runs everything queued as one batch.
+	/// [`dispatch`](Harness::dispatch) runs its message and starts its tasks at once, so it cannot
+	/// show what a burst does to `.keyed` tasks and stale results; this can.
+	pub fn queue(&mut self, message: A::Msg) -> &mut Self {
+		self.runtime.queue_message(message);
+		self
+	}
+
+	/// Queues every message of `burst` and delivers them as one batch (see
+	/// [`queue`](Harness::queue)): the same as the runtime taking them in one pump.
+	pub fn dispatch_burst(&mut self, burst: impl IntoIterator<Item = A::Msg>) -> &mut Self {
+		for message in burst {
+			self.runtime.queue_message(message);
+		}
+		self.deliver_queued()
+	}
+
+	/// Runs the messages queued with [`queue`](Harness::queue) as one batch, then stops: tasks the
+	/// batch started have not been polled yet. Follow with
+	/// [`run_until_idle`](Harness::run_until_idle) to see their results.
+	pub fn deliver_queued(&mut self) -> &mut Self {
+		self.step()
+	}
+
+	/// Takes the announcements queued since the last read, oldest first, and leaves the tree
+	/// holding the newest of each politeness. A tree read ([`accessibility`](Harness::accessibility),
+	/// [`a11y_text`](Harness::a11y_text), [`assert_a11y`](Harness::assert_a11y)) already shows the
+	/// newest, so a golden does; this is for a test that asserts the whole sequence. A real shell
+	/// gives the tree one announcement per update and is not changed.
+	pub fn drain_announcements(&mut self) -> Vec<Announced> {
+		self.runtime
+			.drain_announcements()
+			.into_iter()
+			.map(|(text, politeness)| Announced { text, politeness })
+			.collect()
+	}
+
+	/// The newest announcement of `politeness` queued since the last read, which is also what the
+	/// tree shows after it. Reading it takes the whole queue (see
+	/// [`drain_announcements`](Harness::drain_announcements)).
+	pub fn newest_announcement(&mut self, politeness: Politeness) -> Option<String> {
+		self.drain_announcements()
+			.into_iter()
+			.rev()
+			.find(|announced| announced.politeness == politeness)
+			.map(|announced| announced.text)
 	}
 
 	/// Runs the messages posted through proxies.

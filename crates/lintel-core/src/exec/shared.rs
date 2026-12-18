@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use super::lock;
+use super::pool::Removal;
 
 /// Everything about one task that more than one thread looks at.
 pub(crate) struct TaskShared {
@@ -19,6 +20,8 @@ pub(crate) struct TaskShared {
 	finished: AtomicBool,
 	tracked: AtomicBool,
 	label: Mutex<&'static str>,
+	/// Where a blocking job waits in its pool's queue, to move it.
+	queued: Mutex<Option<Arc<Removal>>>,
 	/// Runs once when the task is aborted: takes a queued job off its pool and wakes the runtime.
 	on_abort: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
@@ -30,6 +33,7 @@ impl TaskShared {
 			finished: AtomicBool::new(false),
 			tracked: AtomicBool::new(true),
 			label: Mutex::new("task"),
+			queued: Mutex::new(None),
 			on_abort: Mutex::new(None),
 		})
 	}
@@ -80,6 +84,16 @@ impl TaskShared {
 
 	pub(crate) fn label(&self) -> &'static str {
 		*lock(&self.label)
+	}
+
+	pub(crate) fn set_removal(&self, removal: Arc<Removal>) {
+		*lock(&self.queued) = Some(removal);
+	}
+
+	/// Moves the job to `priority` if it still waits in its queue; whether it did.
+	pub(crate) fn reprioritise(&self, priority: u8) -> bool {
+		let removal = lock(&self.queued).clone();
+		removal.is_some_and(|removal| removal.reprioritise(priority))
 	}
 
 	/// Installs what an abort does; if the task is already aborted it runs at once.
@@ -149,6 +163,13 @@ pub struct TaskHandle {
 impl TaskHandle {
 	pub(crate) fn new(shared: Arc<TaskShared>) -> TaskHandle {
 		TaskHandle { shared }
+	}
+
+	/// Moves the task's blocking job to `priority` (lower runs first) while it still waits in its
+	/// pool's queue; whether it did. A started job, a finished one and a task that is not a
+	/// blocking job return `false` and are left alone.
+	pub fn set_priority(&self, priority: u8) -> bool {
+		self.shared.reprioritise(priority)
 	}
 
 	/// Cancels the task. A future is dropped at its next poll opportunity, a queued job never runs,

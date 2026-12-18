@@ -28,7 +28,7 @@ use std::time::Duration;
 use lintel_core::anim::AnimCx;
 use lintel_core::element::Element;
 use lintel_core::event::WidgetEvent;
-use lintel_core::geometry::{Rect, Size};
+use lintel_core::geometry::{Point, Rect, Size};
 use lintel_core::overlay::{Anchor, Overlay, Place, Side};
 use lintel_core::text_measure::{TextFamily, TextStyle};
 use lintel_core::widget::{Bounds, EventCx, MeasureCx, PaintCx, TextAlign, Widget};
@@ -109,6 +109,33 @@ impl TooltipContent {
 		.map(UiText::resolve)
 		.collect::<Vec<_>>()
 		.join(". ")
+	}
+}
+
+/// What sizing and painting a bubble need from a context: the theme's text styles and a measure.
+/// `MeasureCx` and `PaintCx` both have them under the same names.
+trait TextSource {
+	fn style_of(&self, token: &str) -> TextStyle;
+	fn measure(&self, text: &str, style: &TextStyle, max_width: Option<f32>) -> Size;
+}
+
+impl TextSource for MeasureCx<'_> {
+	fn style_of(&self, token: &str) -> TextStyle {
+		self.text_style(token)
+	}
+
+	fn measure(&self, text: &str, style: &TextStyle, max_width: Option<f32>) -> Size {
+		self.measure_text(text, style, max_width)
+	}
+}
+
+impl TextSource for PaintCx<'_> {
+	fn style_of(&self, token: &str) -> TextStyle {
+		self.text_style(token)
+	}
+
+	fn measure(&self, text: &str, style: &TextStyle, max_width: Option<f32>) -> Size {
+		self.measure_text(text, style, max_width)
 	}
 }
 
@@ -204,17 +231,17 @@ impl Bubble {
 		}
 	}
 
-	fn size(&self, cx: &MeasureCx<'_>) -> Size {
-		let base = cx.text_style("ui-sm");
+	fn size(&self, cx: &impl TextSource) -> Size {
+		let base = cx.style_of("ui-sm");
 		let name_style = Bubble::name_style(base);
 		let chip_style = Bubble::chip_style(base);
 		let inner_max = (MAX_WIDTH - PAD.0 * 2.0) as f32;
-		let name = cx.measure_text(&self.content.name.resolve(), &name_style, Some(inner_max));
+		let name = cx.measure(&self.content.name.resolve(), &name_style, Some(inner_max));
 		let chip = self
 			.content
 			.shortcut
 			.as_ref()
-			.map(|shortcut| cx.measure_text(&shortcut.resolve(), &chip_style, None));
+			.map(|shortcut| cx.measure(&shortcut.resolve(), &chip_style, None));
 		let head_width = name.width + chip.map_or(0.0, |chip| 8.0 + chip.width + 12.0);
 		let mut width = head_width;
 		let mut height = name.height.max(if chip.is_some() { 20.0 } else { 0.0 });
@@ -222,7 +249,7 @@ impl Bubble {
 			.into_iter()
 			.flatten()
 		{
-			let part = cx.measure_text(&text.resolve(), &base, Some(inner_max));
+			let part = cx.measure(&text.resolve(), &base, Some(inner_max));
 			width = width.max(part.width);
 			height += 2.0 + part.height;
 		}
@@ -231,26 +258,9 @@ impl Bubble {
 			height + PAD.1 * 2.0,
 		)
 	}
-}
 
-impl<Msg: 'static> Widget<Msg> for Bubble {
-	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
-		self.size(cx)
-	}
-
-	fn paint(&self, cx: &mut PaintCx<'_>) {
-		let Some(state) = cx.state::<BubbleState>() else {
-			return;
-		};
-		let (Some(since), delay) = (state.since, state.delay_ms) else {
-			return;
-		};
-		let waited = cx.frame_time().saturating_sub(since);
-		if waited < Duration::from_millis(delay) {
-			cx.request_frame();
-			return;
-		}
-		let rect = cx.rect();
+	/// Draws the bubble into `rect`, which is [`Bubble::size`] large.
+	fn paint_in(&self, cx: &mut PaintCx<'_>, rect: Rect) {
 		let radius = f64::from(cx.theme().radius.sm) + 1.0;
 		control::paint_float(cx, rect, radius);
 		let base = cx.text_style("ui-sm");
@@ -310,10 +320,58 @@ impl<Msg: 'static> Widget<Msg> for Bubble {
 			y += 2.0 + size.height;
 		}
 	}
+}
+
+impl<Msg: 'static> Widget<Msg> for Bubble {
+	fn measure(&self, cx: &MeasureCx<'_>, _bounds: Bounds) -> Size {
+		self.size(cx)
+	}
+
+	fn paint(&self, cx: &mut PaintCx<'_>) {
+		let Some(state) = cx.state::<BubbleState>() else {
+			return;
+		};
+		let (Some(since), delay) = (state.since, state.delay_ms) else {
+			return;
+		};
+		let waited = cx.frame_time().saturating_sub(since);
+		if waited < Duration::from_millis(delay) {
+			cx.request_frame();
+			return;
+		}
+		self.paint_in(cx, cx.rect());
+	}
 
 	fn hit_testable(&self) -> bool {
 		false
 	}
+}
+
+/// Draws a tooltip for `content` from inside a widget's own paint, for a part of the widget that
+/// is not an element of its own (the image viewer's chip): below `anchor`, centred on it, flipped
+/// above when there is no room below, and kept inside `bounds`. The widget times the delay itself
+/// (see [`DELAY_MS`]) and calls this once it is due. It is drawn with the widget, so it is clipped
+/// to `bounds`, which should be the widget's box.
+pub(crate) fn paint_beside(
+	cx: &mut PaintCx<'_>,
+	content: &TooltipContent,
+	anchor: Rect,
+	bounds: Rect,
+) {
+	let bubble = Bubble {
+		content: content.clone(),
+	};
+	let size = bubble.size(&*cx);
+	let x = ((anchor.x0 + anchor.x1) / 2.0 - size.width / 2.0)
+		.min(bounds.x1 - size.width)
+		.max(bounds.x0);
+	let below = anchor.y1 + GAP;
+	let y = if below + size.height <= bounds.y1 {
+		below
+	} else {
+		(anchor.y0 - GAP - size.height).max(bounds.y0)
+	};
+	bubble.paint_in(cx, Rect::from_origin_size(Point::new(x, y), size));
 }
 
 // --- A tooltip on any element ---------------------------------------------------------------

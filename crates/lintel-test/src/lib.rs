@@ -22,5 +22,5 @@ pub mod harness;
 pub mod parity;
 pub mod text;
 
-pub use harness::{Harness, HarnessBuilder, assert_list_png, render_list};
+pub use harness::{Announced, Harness, HarnessBuilder, assert_list_png, render_list};
 pub use text::SharedText;

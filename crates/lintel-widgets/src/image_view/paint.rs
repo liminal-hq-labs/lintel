@@ -11,6 +11,7 @@
 //! Everything is a theme role; the only values defined here are relative ones (a line's width, a
 //! handle's size).
 
+use lintel_core::anim::AnimCx;
 use lintel_core::geometry::{BezPath, Point, Rect, Size};
 use lintel_core::widget::PaintCx;
 use lintel_scene::Shape;
@@ -575,8 +576,9 @@ fn paint_marquees<Msg>(
 			paint_handles(view, cx, layout, colours, &shown.rect);
 		}
 	}
+	let mut chips = Vec::new();
 	for shown in &order {
-		paint_chip(
+		let drawn = paint_chip(
 			cx,
 			layout,
 			colours,
@@ -584,7 +586,64 @@ fn paint_marquees<Msg>(
 			rtl,
 			(view.chip_style, view.chip_placement),
 		);
+		if let Some(chip) = drawn {
+			chips.push((shown.marquee.id, chip));
+		}
 	}
+	paint_chip_tooltip(view, cx, &chips);
+	if let Some(state) = cx.state::<super::input::Interact>() {
+		*state.chips.borrow_mut() = chips;
+	}
+}
+
+/// The tooltip of the chip the pointer rests on, once the usual delay has passed.
+fn paint_chip_tooltip<Msg>(
+	view: &ImageView<Msg>,
+	cx: &mut PaintCx<'_>,
+	chips: &[(MarqueeId, Rect)],
+) {
+	let Some(tip) = &view.chip_tip else {
+		return;
+	};
+	// The chip under the pointer, which this paint decides: a change restarts the delay.
+	let Some(state) = cx.state::<super::input::Interact>() else {
+		return;
+	};
+	let over = state.pointer().and_then(|pos| {
+		chips
+			.iter()
+			.rev()
+			.find(|(_, chip)| chip.contains(pos))
+			.map(|(id, chip)| (*id, *chip))
+	});
+	let now = cx.frame_time();
+	let held = state.chip_hover.get();
+	let Some((id, chip)) = over else {
+		state.chip_hover.set(None);
+		return;
+	};
+	let since = match held {
+		Some((held_id, since)) if held_id == id => since,
+		_ => {
+			state.chip_hover.set(Some((id, now)));
+			now
+		}
+	};
+	let Some(text) = view
+		.marquees
+		.iter()
+		.find(|marquee| marquee.id == id)
+		.and_then(|marquee| tip(marquee))
+	else {
+		return;
+	};
+	let waited = now.saturating_sub(since);
+	if waited < std::time::Duration::from_millis(crate::tooltip::DELAY_MS) {
+		cx.request_frame();
+		return;
+	}
+	let bounds = cx.rect();
+	crate::tooltip::paint_beside(cx, &crate::tooltip::TooltipContent::new(text), chip, bounds);
 }
 
 fn paint_handles<Msg>(
@@ -621,7 +680,7 @@ fn paint_chip(
 	shown: &Shown<'_>,
 	rtl: bool,
 	style_of: (ChipStyle, ChipPlacement),
-) {
+) -> Option<Rect> {
 	let outside = chip_outside(&shown.rect, layout.slop(), style_of.1);
 	// A dark chip is dark with light text whatever the theme, so it reads on any picture.
 	let (fill, edge, ink) = match style_of.0 {
@@ -641,7 +700,7 @@ fn paint_chip(
 	let marquee = shown.marquee;
 	let arrow = marquee.turn != Quarter::Up;
 	if marquee.chip.is_none() && marquee.checked.is_none() && !arrow {
-		return;
+		return None;
 	}
 	let style = cx.text_style("ui-sm");
 	let text = marquee.chip.as_ref().map(|chip| chip.resolve());
@@ -711,6 +770,7 @@ fn paint_chip(
 		let centre = Point::new((x0 + x1) / 2.0, anchor.y);
 		cx.fill(arrow_path(centre, marquee.turn), colours.text);
 	}
+	Some(chip)
 }
 
 /// A small arrow pointing the way `turn` says the output's top edge goes.

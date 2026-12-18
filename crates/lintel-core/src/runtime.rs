@@ -597,6 +597,22 @@ impl<A: App> Runtime<A> {
 		self.outcome()
 	}
 
+	/// Queues `message` for the next [`pump`](Runtime::pump) without running it, as a thread's
+	/// message waits in the inbox: nothing runs and no task starts until the pump, which then
+	/// runs everything queued as one batch.
+	pub fn queue_message(&mut self, message: A::Msg) {
+		self.pending.push_back(Queued::plain(message));
+	}
+
+	/// The app, mutably, for a test that needs model state no message reaches. The view is rebuilt
+	/// afterwards. **Tests only:** the change skips `update`, so no task starts and nothing is
+	/// announced, which no running app can do; a shell never calls it.
+	pub fn app_mut_for_tests(&mut self) -> &mut A {
+		self.dirty.view = true;
+		self.dirty.access = true;
+		&mut self.app
+	}
+
 	/// Asks the app whether the window may close. `true` when it may; otherwise the message the app
 	/// answered with has been run, and the window stays open.
 	pub fn close_allowed(&mut self) -> bool {
@@ -789,6 +805,15 @@ impl<A: App> Runtime<A> {
 		while !self.announce_queue.is_empty() {
 			self.take_announcement();
 		}
+	}
+
+	/// Takes every queued announcement, oldest first, and gives the tree all of them at once, so
+	/// the live regions hold the newest of each kind: what the harness reads. A shell never calls
+	/// it; it takes one announcement per update.
+	pub fn drain_announcements(&mut self) -> Vec<(String, Politeness)> {
+		let all: Vec<(String, Politeness)> = self.announce_queue.iter().cloned().collect();
+		self.collapse_announcements();
+		all
 	}
 
 	/// Forgets that the tree was described, so the next [`accessibility`](Runtime::accessibility)
@@ -1830,6 +1855,10 @@ impl<A: App> Runtime<A> {
 					self.pending.push_back(Queued::plain(message));
 				}
 				TaskAction::Async(action) => self.exec.start(*action, &self.proxy),
+				TaskAction::Cancel(key) => self.exec.cancel(key),
+				TaskAction::Reprioritise(key, priority) => {
+					self.exec.reprioritise(key, priority);
+				}
 			}
 		}
 	}

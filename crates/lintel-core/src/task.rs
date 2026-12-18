@@ -25,7 +25,7 @@ use lintel_i18n::UiText;
 use lintel_tokens::{ThemeId, ThemeOverride};
 
 use crate::exec::{
-	AsyncAction, CancelToken, Emitter, Kind, Pool, Replace, TaskGroup, TaskHandle, TaskKey,
+	AsyncAction, CancelToken, Emitter, Every, Kind, Pool, Replace, TaskGroup, TaskHandle, TaskKey,
 };
 use crate::proxy::Proxy;
 use crate::window_controls::WindowAction;
@@ -94,6 +94,10 @@ pub(crate) enum Action<Msg> {
 	/// Runs on the UI thread at once and gives the message to run next.
 	WithProxy(Box<dyn FnOnce(Proxy<Msg>) -> Msg>),
 	Async(Box<AsyncAction<Msg>>),
+	/// Aborts the live task with the key.
+	Cancel(TaskKey),
+	/// Moves the queued blocking job with the key to another priority.
+	Reprioritise(TaskKey, u8),
 }
 
 /// What an update returns.
@@ -165,6 +169,27 @@ impl<Msg> Task<Msg> {
 		}
 	}
 
+	/// Aborts the live task that was started `.keyed(key)` or `.unique(key)`, as its handle's
+	/// [`abort`](crate::exec::TaskHandle::abort) would: nothing it produced and has not been
+	/// delivered is delivered. Nothing happens when no task holds the key. For a repeating
+	/// [`every`](Task::every) timer, or a job to be dropped, when the app holds no handle.
+	pub fn cancel(key: impl Into<TaskKey>) -> Task<Msg> {
+		Task {
+			actions: vec![Action::Cancel(key.into())],
+		}
+	}
+
+	/// Moves the blocking job started `.keyed(key)` or `.unique(key)` to `priority` (lower runs
+	/// first, as with [`priority`](Task::priority)) while it still waits in its pool's queue. A job
+	/// that has started, a task that is not a blocking job and an unknown key are left alone. The
+	/// job keeps its place in line among those of the new priority by when it was first queued, so
+	/// a job moved up goes before newer jobs of that priority and after older ones.
+	pub fn reprioritise(key: impl Into<TaskKey>, priority: u8) -> Task<Msg> {
+		Task {
+			actions: vec![Action::Reprioritise(key.into(), priority)],
+		}
+	}
+
 	/// Hands a proxy to `f` on the UI thread, at once, and runs the message it returns. No thread
 	/// starts: this is for an app that already has a thread of its own and needs a [`Proxy`] to
 	/// give it, which a proxy exists for only inside a task.
@@ -218,6 +243,16 @@ impl<Msg: Send + 'static> Task<Msg> {
 	/// Runs `work` on a blocking pool (the shared one unless [`on`](Task::on) says otherwise); its
 	/// result goes through `update`. `work` checks its [`CancelToken`] to stop early.
 	pub fn blocking(work: impl FnOnce(&CancelToken) -> Msg + Send + 'static) -> Task<Msg> {
+		Task::from_kind(Kind::Blocking(Box::new(move |token| Some(work(token)))))
+	}
+
+	/// As [`blocking`](Task::blocking), for a job that may have nothing to say: `None` delivers no
+	/// message. A job that saw its [`CancelToken`] set returns `None` instead of inventing a
+	/// "cancelled" message for `update` to ignore. (A cancelled task's message is dropped anyway;
+	/// this removes the need to build one.) The task still counts as work until the job returns.
+	pub fn blocking_maybe(
+		work: impl FnOnce(&CancelToken) -> Option<Msg> + Send + 'static,
+	) -> Task<Msg> {
 		Task::from_kind(Kind::Blocking(Box::new(work)))
 	}
 
@@ -236,6 +271,26 @@ impl<Msg: Send + 'static> Task<Msg> {
 	/// message is never delivered.
 	pub fn after(delay: std::time::Duration, message: Msg) -> Task<Msg> {
 		Task::from_kind(Kind::After(delay, Box::new(move || message)))
+	}
+
+	/// Sends `make()` through `update` every `period` on the runtime's clock, the first one a
+	/// period after the runtime starts the task. One task for the whole run: `update` does not
+	/// re-arm it per tick. It never ends by itself. Give it a [`keyed`](Task::keyed) name and
+	/// [`Task::cancel`] stops it by that name (a later task with the key replaces it); a
+	/// [`TaskHandle`](crate::exec::TaskHandle), a [`TaskGroup`] or closing the window stop it too. A
+	/// tick that was missed (the clock jumped, or the app was busy) is skipped, not bunched, as with
+	/// [`exec::interval`](crate::exec::interval). Between ticks it is waiting, not work: it does not
+	/// hold the runtime unsettled, and a woken tick counts as ready work until it has been
+	/// polled. No thread runs.
+	///
+	/// # Panics
+	///
+	/// When `period` is zero.
+	pub fn every(
+		period: std::time::Duration,
+		make: impl FnMut() -> Msg + Send + 'static,
+	) -> Task<Msg> {
+		Task::from_kind(Kind::Stream(Box::pin(Every::new(period, Box::new(make)))))
 	}
 }
 
@@ -275,7 +330,9 @@ impl<Msg> Task<Msg> {
 		self.shape(|action| group.inner().add(&action.shared))
 	}
 
-	/// Blocking jobs: the pool's queue order, lower first. 128 unless set.
+	/// Blocking jobs: the pool's queue order, lower first. 128 unless set. A job that still waits can
+	/// be moved later with [`Task::reprioritise`] (by key) or
+	/// [`TaskHandle::set_priority`](crate::exec::TaskHandle::set_priority).
 	pub fn priority(self, priority: u8) -> Task<Msg> {
 		self.shape(|action| action.priority = priority)
 	}
@@ -286,6 +343,19 @@ impl<Msg> Task<Msg> {
 	}
 
 	/// Does not hold the runtime unsettled: for a watcher that never ends.
+	///
+	/// What is and is not counted. The task counts as work until its first poll. After that a
+	/// future or stream woken but **not yet polled is not counted**, so the runtime can report
+	/// settled (`is_settled`, `run_until_idle`, the drive interface's `settled`) while an item the
+	/// stream has already been woken for is still unpolled. A blocking job is not counted while it
+	/// runs. A [`Busy`](crate::exec::Busy) guard is counted whatever the task's tracking, so a
+	/// producer that holds one is counted until it drops it. That is the point for a watcher that
+	/// never ends, and a trap for a stream whose producer sends an item and then drops its guard:
+	/// the item can reach the stream after the app was reported settled. Use `untracked` only for
+	/// a stream that stays idle between items by nature, or whose producer keeps its guard until
+	/// the item is certain to be seen; leave tracked a stream whose results a test or a golden
+	/// must wait for. A timer ([`every`](Task::every), [`after`](Task::after)) is already not
+	/// counted while it waits for its deadline, so it needs no `untracked`.
 	pub fn untracked(self) -> Task<Msg> {
 		self.shape(|action| action.tracked = false)
 	}
