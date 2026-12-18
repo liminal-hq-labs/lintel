@@ -232,8 +232,10 @@ impl<T: Send + 'static> Receiver<T> {
 		if let Some(tracker) = &tracker {
 			*lock(&self.chan.tracker) = Some(Arc::clone(tracker));
 			tracker.link(Arc::downgrade(&self.chan) as Weak<dyn Source>);
-			state.parked += 1;
-			tracker.sub();
+			tracker.moving(|| {
+				state.parked += 1;
+				tracker.sub();
+			});
 		}
 		let value = loop {
 			state = self
@@ -250,8 +252,10 @@ impl<T: Send + 'static> Receiver<T> {
 		};
 		if let Some(tracker) = &tracker {
 			// Count the job as working again before the item stops counting as waiting.
-			tracker.add();
-			state.parked -= 1;
+			tracker.moving(|| {
+				tracker.add();
+				state.parked -= 1;
+			});
 		}
 		drop(state);
 		self.chan.changed.notify_all();
