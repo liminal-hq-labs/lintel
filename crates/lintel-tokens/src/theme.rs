@@ -13,6 +13,7 @@ use crate::metrics::{
 	Blur, FontSizes, Fonts, Layout, Motion, Radius, Shadows, Spacing, TypeStyle, WindowMetrics,
 	build_type_styles,
 };
+use crate::overrides::{OverrideError, ThemeOverride, contrast_findings};
 use crate::roles::{Accents, Borders, Chrome, Editor, Status, Surfaces, Syntax, TextColours};
 use crate::source::{self, ColorValue, Overlay, Settings, Tokens};
 
@@ -273,11 +274,45 @@ pub struct Theme {
 	/// The interface's base text size in pixels (13).
 	pub base_size: f32,
 	colours: BTreeMap<String, Rgba>,
+	overridden: bool,
 }
 
 impl Theme {
 	/// Loads and resolves a theme. Every colour token is resolved, so a dangling reference fails here.
 	pub fn load(id: ThemeId) -> Result<Theme, TokenError> {
+		Theme::resolve(id, None)
+	}
+
+	/// Loads a theme with an app-level override laid over it, or none. The resolved result is
+	/// checked: an override that takes text below 4.5:1 or the focus ring below 3:1, and so makes
+	/// the theme worse than it was, is an [`OverrideError::Contrast`] naming each pair, and no
+	/// theme is returned. An empty override is no override.
+	pub fn load_with(
+		id: ThemeId,
+		theme_override: Option<&ThemeOverride>,
+	) -> Result<Theme, OverrideError> {
+		let Some(theme_override) = theme_override.filter(|over| !over.is_empty()) else {
+			return Ok(Theme::load(id)?);
+		};
+		let base = Theme::load(id)?;
+		let theme = Theme::resolve(id, Some(theme_override))?;
+		let findings = contrast_findings(&theme, &base);
+		if findings.is_empty() {
+			Ok(theme)
+		} else {
+			Err(OverrideError::Contrast {
+				theme: id.as_str().to_string(),
+				findings,
+			})
+		}
+	}
+
+	/// Whether an app-level override is applied over this theme.
+	pub fn override_applied(&self) -> bool {
+		self.overridden
+	}
+
+	fn resolve(id: ThemeId, theme_override: Option<&ThemeOverride>) -> Result<Theme, TokenError> {
 		let loaded = sources()?;
 		let (tokens, settings) = (&loaded.tokens, &loaded.settings);
 		for (file, expected) in [
@@ -291,6 +326,15 @@ impl Theme {
 			}
 		}
 		let overlay = loaded.overlay(id);
+		// The theme's own overlay, then the app's token-level changes over it.
+		let changes = theme_override.map(ThemeOverride::token_changes);
+		let merged = changes
+			.filter(|changes| !changes.is_empty())
+			.map(|changes| {
+				let mut merged = overlay.map(|file| file.colors.clone()).unwrap_or_default();
+				merged.extend(changes);
+				merged
+			});
 		let context = Context {
 			tokens: tokens
 				.color
@@ -298,7 +342,7 @@ impl Theme {
 				.iter()
 				.map(|token| (token.name.as_str(), &token.value))
 				.collect(),
-			overlay: overlay.map(|file| &file.colors),
+			overlay: merged.as_ref().or(overlay.map(|file| &file.colors)),
 			theme: id.as_str(),
 		};
 		let mut colours = BTreeMap::new();
@@ -355,7 +399,7 @@ impl Theme {
 				(entry.name.clone(), id.scheme())
 			}
 		};
-		Ok(Theme {
+		let mut theme = Theme {
 			id,
 			name,
 			scheme,
@@ -379,7 +423,12 @@ impl Theme {
 			window,
 			base_size: settings.base_size,
 			colours,
-		})
+			overridden: theme_override.is_some_and(|over| !over.is_empty()),
+		};
+		if let Some(over) = theme_override {
+			over.apply_slots(&mut theme);
+		}
+		Ok(theme)
 	}
 
 	/// The theme for the desktop's colour scheme: Afterglow dark, or Afterglow light.

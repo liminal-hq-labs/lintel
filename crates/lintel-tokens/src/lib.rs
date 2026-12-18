@@ -16,6 +16,7 @@
 mod colour;
 mod error;
 mod metrics;
+mod overrides;
 mod roles;
 mod source;
 mod theme;
@@ -26,6 +27,7 @@ pub use metrics::{
 	Blur, Easing, FontSizes, Fonts, Layout, Motion, Radius, Shadow, Shadows, Spacing, TypeStyle,
 	WindowMetrics,
 };
+pub use overrides::{ContrastFinding, OverrideError, ThemeOverride, contrast_findings};
 pub use roles::{Accents, Borders, Chrome, Editor, Status, Surfaces, Syntax, TextColours};
 pub use theme::{Scheme, Theme, ThemeId};
 

@@ -18,6 +18,27 @@ macro_rules! roles {
 			/// The token (or slot) name of every role in this group, in field order.
 			pub const KEYS: &'static [&'static str] = &[$($key),+];
 
+			/// The field name of every role in this group, in field order: the name an override
+			/// uses (`surface.app`).
+			pub const FIELDS: &'static [&'static str] = &[$(stringify!($field)),+];
+
+			/// The colour of the role called `field`, one of [`FIELDS`](Self::FIELDS).
+			pub fn get(&self, field: &str) -> Option<Rgba> {
+				match field {
+					$(stringify!($field) => Some(self.$field),)+
+					_ => None,
+				}
+			}
+
+			/// Sets the colour of the role called `field`; false when there is no such role.
+			pub fn set(&mut self, field: &str, colour: Rgba) -> bool {
+				match field {
+					$(stringify!($field) => self.$field = colour,)+
+					_ => return false,
+				}
+				true
+			}
+
 			pub(crate) fn build<E>(
 				mut get: impl FnMut(&str) -> Result<Rgba, E>,
 			) -> Result<Self, E> {
