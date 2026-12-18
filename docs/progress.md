@@ -2,6 +2,23 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-30: the Afterglow ladder, Charcoal and app-level overrides
+
+### Done
+
+- `afterglow-charcoal` (UIK-350, UIK-351), `ThemeId::LADDER`, the system mapping to `afterglow-dark` and `ShellOptions::follow_system_theme` (UIK-352, UIK-353).
+- `ThemeOverride`, `Theme::load_with`, the contrast gate, `Command::set_theme_override` and `ShellOptions::theme_override` (UIK-354 to UIK-356).
+- Gallery goldens in every theme for Chrome, Forms, Lists, Progress and Canvas, and Forms and Canvas with Charcoal's `#2b2b2b` ground.
+
+### Next
+
+- Platen (a second, small package): the theme list from `ThemeId::LADDER`, `theme.rs` on `ThemeId::for_system`, the `follow_system_theme` and `theme_override` fields in its `ShellOptions`, `theme-override.toml` and the Preferences line.
+- The owner picks Charcoal's ground from the swatch sheet (default `#1f1f1f`).
+
+### Not verified
+
+- No real desktop: a dark or light desktop was simulated with appearance events. The shell's use of `follow_system_theme` and `theme_override` was compiled, not run in a window.
+
 ## 2026-12-18 — WP-UIK-25: the slider
 
 ### Done

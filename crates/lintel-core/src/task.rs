@@ -11,7 +11,7 @@
 //! thread.
 
 use lintel_i18n::UiText;
-use lintel_tokens::ThemeId;
+use lintel_tokens::{ThemeId, ThemeOverride};
 
 use crate::proxy::Proxy;
 use crate::window_controls::WindowAction;
@@ -30,8 +30,9 @@ pub enum Politeness {
 /// Which theme [`Command::SetTheme`] asks for.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ThemeRequest {
-	/// Follow the desktop's light or dark setting from now on: the default theme while it is dark or
-	/// unknown, the light one while it is light, switching as the desktop does.
+	/// Follow the desktop's light or dark setting from now on: Afterglow dark while it is dark or
+	/// unknown, Afterglow light while it is light, switching as the desktop does (see
+	/// [`ThemeId::for_system`]).
 	System,
 	/// Draw with this theme and stop following the desktop.
 	Fixed(ThemeId),
@@ -59,6 +60,12 @@ pub enum Command {
 	FocusRegion(String),
 	/// Changes the theme the window draws with, now. Core takes it itself: the shell never sees it.
 	SetTheme(ThemeRequest),
+	/// Lays an app-level colour override over whatever theme the window draws with, now, and again
+	/// after every theme change; `None` takes it away. Core takes it itself. An override whose
+	/// resolved theme has text or a focus ring below its minimum is not applied: the previous
+	/// override stays, the problem is written to standard error, and the app is told through
+	/// [`App::theme_override_rejected`](crate::app::App::theme_override_rejected).
+	SetThemeOverride(Option<ThemeOverride>),
 	/// Keeps frames coming until the next one is drawn: for an animation the app's model drives.
 	/// Core takes it itself (see [`AnimCx`](crate::anim::AnimCx)); the shell never sees it.
 	RequestFrame,
@@ -81,6 +88,16 @@ impl Command {
 	/// A change of theme, taking effect at once.
 	pub fn set_theme(request: ThemeRequest) -> Command {
 		Command::SetTheme(request)
+	}
+
+	/// An app-level colour override, taking effect at once (see [`Command::SetThemeOverride`]).
+	pub fn set_theme_override(theme_override: ThemeOverride) -> Command {
+		Command::SetThemeOverride(Some(theme_override))
+	}
+
+	/// Takes the app-level colour override away.
+	pub fn clear_theme_override() -> Command {
+		Command::SetThemeOverride(None)
 	}
 
 	/// A move of the focus to the region called `name`.
