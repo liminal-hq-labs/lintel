@@ -37,7 +37,7 @@ use lintel_core::widget::{Access, AccessCx, Bounds, EventCx, MeasureCx, PaintCx,
 use lintel_i18n::UiText;
 use lintel_scene::image::Image;
 
-use crate::marquee::{Marquee, MarqueeId, MarqueeRect, MarqueeRules};
+use crate::marquee::{ChipPlacement, ChipStyle, Marquee, MarqueeId, MarqueeRect, MarqueeRules};
 
 pub use transform::{DEFAULT_LIMITS, FIT_MARGIN, STEP, Transform, View, ViewGeometry, Zoom};
 
@@ -145,6 +145,9 @@ pub struct ImageView<Msg> {
 	empty_drag: EmptyDrag,
 	dim_outside: Option<f32>,
 	show_marquees: bool,
+	chip_style: ChipStyle,
+	chip_placement: ChipPlacement,
+	muted_unticked: bool,
 	overlays: Vec<RegionOverlay>,
 	marquee_label: Option<UiText>,
 	on_view: Option<Callback<View, Msg>>,
@@ -177,6 +180,9 @@ impl<Msg> ImageView<Msg> {
 			empty_drag: EmptyDrag::Draw,
 			dim_outside: None,
 			show_marquees: true,
+			chip_style: ChipStyle::Themed,
+			chip_placement: ChipPlacement::Inside,
+			muted_unticked: false,
 			overlays: Vec::new(),
 			marquee_label: None,
 			on_view: None,
@@ -287,6 +293,26 @@ impl<Msg> ImageView<Msg> {
 	/// while a preview runs.
 	pub fn show_marquees(mut self, show: bool) -> Self {
 		self.show_marquees = show;
+		self
+	}
+
+	/// How the chips are coloured: [`ChipStyle::Dark`] is dark with light text in every theme.
+	pub fn chip_style(mut self, style: ChipStyle) -> Self {
+		self.chip_style = style;
+		self
+	}
+
+	/// Where the chips go: [`ChipPlacement::OutsideWhenSmall`] lifts a small marquee's chip above
+	/// its top edge.
+	pub fn chip_placement(mut self, placement: ChipPlacement) -> Self {
+		self.chip_placement = placement;
+		self
+	}
+
+	/// Draws the outline of a marquee whose tick is off (`checked == Some(false)`) in a muted
+	/// tone, so ticked ones stand out.
+	pub fn muted_unticked(mut self, muted: bool) -> Self {
+		self.muted_unticked = muted;
 		self
 	}
 

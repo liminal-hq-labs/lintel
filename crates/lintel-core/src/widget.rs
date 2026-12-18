@@ -371,13 +371,79 @@ impl PaintCx<'_> {
 		};
 		let y = area.y0 + (area.height() - height) / 2.0;
 		let paint = brush(colour);
-		for run in self.text.glyph_runs(text, style, max_width) {
+		let runs = self.text.glyph_runs(text, style, max_width);
+		// A shaper puts every line of a wrapped paragraph at the start; the alignment places the
+		// block, so each shorter line moves by its share of the room the longest one leaves.
+		let shifts = if align == TextAlign::Start {
+			Vec::new()
+		} else {
+			line_shifts(self.text, text, style, &runs, width, align)
+		};
+		let tolerance = line_tolerance(style);
+		for run in runs {
+			let line = shifts
+				.iter()
+				.find(|(baseline, _)| (baseline - run.origin.y).abs() < tolerance);
+			let shift = line.map_or(0.0, |(_, shift)| *shift);
+			// The shaper lays a right-to-left line out from the block's right edge.
+			let shift = if rtl { -shift } else { shift };
 			self.list.glyphs(GlyphRun {
 				brush: paint.clone(),
-				..run.translated(x, y)
+				..run.translated(x + shift, y)
 			});
 		}
 	}
+}
+
+/// How far apart two runs' baselines may be and still be on one line: a run in a fallback font
+/// sits a pixel off, and the next line is a whole line height away.
+fn line_tolerance(style: &TextStyle) -> f64 {
+	f64::from(style.line_height) / 2.0
+}
+
+/// For a wrapped paragraph of more than one line, how far each line (by its baseline) moves
+/// toward the end of a block `block` wide to sit centred or at the end. The line's width is
+/// measured from the text its runs cover, without its trailing spaces.
+fn line_shifts(
+	measure: &dyn TextMeasure,
+	text: &str,
+	style: &TextStyle,
+	runs: &[GlyphRun],
+	block: f64,
+	align: TextAlign,
+) -> Vec<(f64, f64)> {
+	let tolerance = line_tolerance(style);
+	let mut lines: Vec<(f64, usize, usize)> = Vec::new();
+	for run in runs {
+		let range = &run.text_range;
+		match lines
+			.iter_mut()
+			.find(|(baseline, ..)| (*baseline - run.origin.y).abs() < tolerance)
+		{
+			Some(line) => {
+				line.1 = line.1.min(range.start);
+				line.2 = line.2.max(range.end);
+			}
+			None => lines.push((run.origin.y, range.start, range.end)),
+		}
+	}
+	if lines.len() < 2 {
+		return Vec::new();
+	}
+	lines
+		.into_iter()
+		.map(|(baseline, start, end)| {
+			let line = text.get(start..end).unwrap_or("").trim_end();
+			let width = f64::from(measure.measure_styled(line, style, None).0);
+			let room = (block - width).max(0.0);
+			let shift = if align == TextAlign::Center {
+				room / 2.0
+			} else {
+				room
+			};
+			(baseline, shift)
+		})
+		.collect()
 }
 
 /// Which directions a scroll container scrolls in.
@@ -486,6 +552,7 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) state: &'a mut StateMap,
 	pub(crate) children: &'a [WidgetId],
 	pub(crate) stops: &'a [WidgetId],
+	pub(crate) origin: Option<WidgetId>,
 	pub(crate) scroll: Option<ScrollInfo>,
 	pub(crate) text: &'a dyn TextMeasure,
 	pub(crate) focused: Option<WidgetId>,
@@ -609,6 +676,14 @@ impl<Msg> EventCx<'_, Msg> {
 	/// [`roving_focus`](Widget::roving_focus); empty for any other.
 	pub fn stops(&self) -> &[WidgetId] {
 		self.stops
+	}
+
+	/// For a widget that is [`roving_focus`](Widget::roving_focus): the widget that had the focus
+	/// when it last moved into the group from outside, so the group can give it back with
+	/// [`FocusRequest::Widget`]. `None` when the focus has not come from another widget, and for
+	/// any other widget.
+	pub fn roving_origin(&self) -> Option<WidgetId> {
+		self.origin
 	}
 
 	/// This widget's remembered state of type `T`, created with its default the first time.

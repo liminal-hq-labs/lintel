@@ -237,6 +237,15 @@ impl<Msg> Radio<Msg> {
 }
 
 impl<Msg: 'static> Widget<Msg> for Radio<Msg> {
+	fn cursor(
+		&self,
+		_cx: &lintel_core::cursor::CursorCx<'_>,
+		_pos: lintel_core::geometry::Point,
+	) -> Option<lintel_core::cursor::CursorShape> {
+		use lintel_core::cursor::CursorShape;
+		Some(CursorShape::Pointer)
+	}
+
 	fn measure(&self, cx: &MeasureCx<'_>, bounds: Bounds) -> Size {
 		row_size(cx, &self.label, control::indicator(cx.theme()), bounds)
 	}

@@ -151,6 +151,9 @@ pub struct Runtime<A: App> {
 	now: Duration,
 	reduced_motion: bool,
 	appearance: Appearance,
+	/// Whether the app has been told an appearance yet. It always is, once, on the first event or
+	/// viewport, even when the system has nothing to report and the appearance is the default.
+	appearance_told: bool,
 	motion: lintel_tokens::Motion,
 	follow_system_theme: bool,
 	/// The app-level colour override laid over every theme (see [`Command::SetThemeOverride`]).
@@ -161,6 +164,9 @@ pub struct Runtime<A: App> {
 	region_focus: std::collections::HashMap<String, WidgetId>,
 	/// The widget that last had the focus inside each roving group (a toolbar), by the group's id.
 	roving_focus: std::collections::HashMap<WidgetId, WidgetId>,
+	/// The widget that had the focus when it entered each roving group from outside, by the group's
+	/// id, so a group can hand the focus back (see [`EventCx::roving_origin`]).
+	roving_origin: std::collections::HashMap<WidgetId, WidgetId>,
 	/// A region the app asked to focus, done once the view is current.
 	region_request: Option<String>,
 	/// The popups the last paint asked for (see [`crate::popup`]).
@@ -219,12 +225,14 @@ impl<A: App> Runtime<A> {
 			now: Duration::ZERO,
 			reduced_motion: false,
 			appearance: Appearance::default(),
+			appearance_told: false,
 			follow_system_theme: false,
 			theme_override: None,
 			frame_wanted: Cell::new(false),
 			overlay_focus: Vec::new(),
 			region_focus: std::collections::HashMap::new(),
 			roving_focus: std::collections::HashMap::new(),
+			roving_origin: std::collections::HashMap::new(),
 			region_request: None,
 			popup_frames: std::cell::RefCell::new(Vec::new()),
 			stats: Stats::default(),
@@ -305,9 +313,10 @@ impl<A: App> Runtime<A> {
 	/// durations, the text scale changes every text style (so layout runs again), a new scheme
 	/// switches the theme when the runtime follows the system, and the app is told.
 	fn take_appearance(&mut self, appearance: Appearance) {
-		if appearance == self.appearance {
+		if self.appearance_told && appearance == self.appearance {
 			return;
 		}
+		self.appearance_told = true;
 		let before = std::mem::replace(&mut self.appearance, appearance);
 		let (reduced, scale, scheme) = (
 			self.appearance.reduced_motion,
@@ -388,6 +397,11 @@ impl<A: App> Runtime<A> {
 
 	/// Sets the window's logical size and its scale factor (physical pixels per logical pixel).
 	pub fn set_viewport(&mut self, size: Size, scale: f64) -> Outcome {
+		if !self.appearance_told {
+			// The first appearance is always told, so an app that starts its work in
+			// `appearance_changed` starts on a desktop that reports nothing.
+			self.take_appearance(self.appearance.clone());
+		}
 		if size != self.viewport || (scale - self.scale).abs() > f64::EPSILON {
 			let wider = (size.width - self.viewport.width).abs() > f64::EPSILON;
 			let resized = size != self.viewport;
@@ -715,7 +729,7 @@ impl<A: App> Runtime<A> {
 			direction: self.direction,
 			appearance: &self.appearance,
 		};
-		let title = self.app.title();
+		let title = self.app.window_title();
 		let update = a11y::build(&a11y::Inputs {
 			tree: &self.tree,
 			world: &world,
@@ -1329,6 +1343,23 @@ impl<A: App> Runtime<A> {
 		}
 	}
 
+	/// Remembers `old` as where the focus came from when it moves from outside a roving group to
+	/// `new` inside it. A move within the group keeps what is remembered.
+	fn remember_roving_origin(&mut self, old: Option<usize>, new: usize) {
+		let Some(root) = self.tree.roving_root(new) else {
+			return;
+		};
+		let Some(old) = old else {
+			self.roving_origin.remove(&self.tree.nodes[root].id);
+			return;
+		};
+		if self.tree.roving_root(old) == Some(root) {
+			return;
+		}
+		self.roving_origin
+			.insert(self.tree.nodes[root].id, self.tree.nodes[old].id);
+	}
+
 	/// The Tab order: the focusable widgets in tree order, with each roving group reduced to the
 	/// one stop Tab visits (the one that last had the focus, else its first).
 	fn tab_order(&self) -> Vec<usize> {
@@ -1379,6 +1410,7 @@ impl<A: App> Runtime<A> {
 		if let Some(new) = target {
 			self.remember_region_focus(new);
 			self.remember_roving_focus(new);
+			self.remember_roving_origin(old, new);
 		}
 		self.ui.focus = new_id;
 		self.ui.focus_visible = visible && new_id.is_some();
@@ -1443,6 +1475,11 @@ impl<A: App> Runtime<A> {
 		} else {
 			Vec::new()
 		};
+		let origin = if node.widget.roving_focus() {
+			self.roving_origin.get(&node.id).copied()
+		} else {
+			None
+		};
 		let focused = self.ui.focus == Some(node.id);
 		let interaction = Interaction {
 			hovered: self.hover_chain.contains(&index),
@@ -1467,6 +1504,7 @@ impl<A: App> Runtime<A> {
 				state: &mut self.state,
 				children: &children,
 				stops: &stops,
+				origin,
 				scroll: node.scroll,
 				text: &*self.text,
 				focused: self.ui.focus,

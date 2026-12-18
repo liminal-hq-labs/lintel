@@ -152,6 +152,12 @@ impl TitleText {
 	}
 }
 
+/// What the start group holds besides the strip, at 1x: the window buttons and the app menu button.
+const QUICK_RESERVED: f64 = 190.0;
+/// Extra room a bar with no title keeps beside the strip, and room a start-aligned title keeps.
+const QUICK_SLACK: f64 = 60.0;
+const QUICK_TITLE: f64 = 140.0;
+
 /// How many ems of the title must fit beside a subtitle for the subtitle to stay.
 const MIN_TITLE_EMS: f64 = 6.0;
 
@@ -426,6 +432,10 @@ pub struct TitleBar<Msg> {
 	end: Option<Element<Msg>>,
 	title: Option<UiText>,
 	subtitle: Option<UiText>,
+	quick: Option<crate::quick_actions::QuickActions<Msg>>,
+	/// The bar's width and the text scale, for the strip's collapse.
+	width: Option<f32>,
+	text_scale: f32,
 	style: ControlsStyle,
 	/// The layout the app or the desktop gave; the style's own when there is none.
 	layout: Option<ButtonLayout>,
@@ -454,6 +464,9 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 			end: None,
 			title: None,
 			subtitle: None,
+			quick: None,
+			width: None,
+			text_scale: 1.0,
 			style: ControlsStyle::Gnome,
 			layout: None,
 			actions: TitlebarActions::default(),
@@ -485,10 +498,53 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 		self
 	}
 
-	/// The title, in the centre slot.
+	/// The title, in the centre slot. Kept from before the names rule: it is
+	/// [`instance_title`](TitleBar::instance_title) under its old name, so an app that already
+	/// passes its document's name here keeps working.
 	pub fn title(mut self, title: UiText) -> Self {
 		self.title = Some(title);
 		self
+	}
+
+	/// The name of what the window holds (the open document, scanner or project), in the centre
+	/// slot. `None` leaves the centre empty: the app's own name belongs on the app menu button, and
+	/// the window's title in the task bar falls back to it (`App::window_title`).
+	pub fn instance_title(mut self, title: Option<UiText>) -> Self {
+		self.title = title;
+		self
+	}
+
+	/// The quick actions: a strip of icon buttons right of the app menu button, in the start
+	/// group. It collapses when [`available_width`](TitleBar::available_width) says there is no
+	/// room for it.
+	pub fn quick_actions(mut self, actions: crate::quick_actions::QuickActions<Msg>) -> Self {
+		self.quick = Some(actions);
+		self
+	}
+
+	/// The window's logical width, from `App::width_changed`, so the bar can collapse its quick
+	/// actions when there is no room. Without it the strip is always shown.
+	pub fn available_width(mut self, width: f32) -> Self {
+		self.width = Some(width);
+		self
+	}
+
+	/// Whether the strip fits at `width` with text at `scale`. An estimate that keeps the start
+	/// group (window buttons, the app menu button and the strip) to under half the bar, so a
+	/// centred title never meets it; a bar with its title at the start, or none, needs less.
+	pub fn quick_actions_fit(&self, width: f32, scale: f32) -> bool {
+		let Some(quick) = &self.quick else {
+			return true;
+		};
+		let scale = f64::from(scale.max(1.0));
+		let reserved = (QUICK_RESERVED + quick.width()) * scale.max(1.0);
+		let needed = match (self.align, self.title.is_some()) {
+			(TitleAlign::Center, true) => reserved * 2.0,
+			(TitleAlign::Center, false) => reserved + QUICK_SLACK * scale,
+			(TitleAlign::Start, true) => reserved + QUICK_TITLE * scale,
+			(TitleAlign::Start, false) => reserved,
+		};
+		f64::from(width) >= needed
 	}
 
 	/// A quieter line after the title.
@@ -527,6 +583,7 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 			self.actions = TitlebarActions::from_setting(actions);
 		}
 		self.reduced_motion = appearance.reduced_motion;
+		self.text_scale = appearance.clamped_text_scale();
 		self
 	}
 
@@ -606,7 +663,11 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 		}
 	}
 
-	fn into_element(self) -> Element<Msg> {
+	fn into_element(mut self) -> Element<Msg> {
+		let fits = self
+			.width
+			.is_none_or(|width| self.quick_actions_fit(width, self.text_scale));
+		let quick = self.quick.take();
 		let (start_buttons, end_buttons) = self.effective_layout().drawn(self.show_always_on_top);
 		let style = self.style;
 		let controls = |buttons: &[crate::window_buttons::ChromeButton]| {
@@ -639,6 +700,9 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 		let mut start_group: Vec<Element<Msg>> = Vec::new();
 		start_group.extend(start_controls);
 		start_group.extend(self.start.map(centred));
+		if let Some(quick) = quick {
+			start_group.extend(quick.collapsed(!fits).element());
+		}
 		let mut end_group: Vec<Element<Msg>> = Vec::new();
 		end_group.extend(self.end.map(centred));
 		end_group.extend(end_controls);

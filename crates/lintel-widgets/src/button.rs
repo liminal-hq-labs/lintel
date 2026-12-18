@@ -311,6 +311,15 @@ impl<Msg> Button<Msg> {
 }
 
 impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
+	fn cursor(
+		&self,
+		_cx: &lintel_core::cursor::CursorCx<'_>,
+		_pos: lintel_core::geometry::Point,
+	) -> Option<lintel_core::cursor::CursorShape> {
+		use lintel_core::cursor::CursorShape;
+		Some(CursorShape::Pointer)
+	}
+
 	fn measure(&self, cx: &MeasureCx<'_>, bounds: Bounds) -> Size {
 		if matches!(self.icon, Some((_, true))) {
 			return Size::new(ICON_ONLY, ICON_ONLY);

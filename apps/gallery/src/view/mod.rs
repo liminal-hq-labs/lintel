@@ -27,6 +27,8 @@ use lintel_widgets::label::{Label, LabelTone};
 use lintel_widgets::menu_model::{
 	AppMark, Menu, MenuEntry, MenuHeader, MenuItem, MenuModel, Menus, MnemonicMode,
 };
+use lintel_widgets::quick_actions::{QuickAction, QuickActions};
+use lintel_widgets::ribbon::RibbonIcon;
 use lintel_widgets::scroll::scroll_view;
 use lintel_widgets::shortcuts::{NamedKey, Shortcut, Shortcuts};
 use lintel_widgets::sidebar::{SidebarItem, sidebar};
@@ -169,10 +171,15 @@ impl Gallery {
 		let wants_button = !mac || !settings.menu_bar;
 		let app_button = || menus.app_button(t(msg::MENU_APP));
 		if settings.title_bar {
-			// The title is the view; the app's name is in the app menu (and in the title the
-			// window manager shows, `App::title`).
+			// The centre is the view, the gallery's instance; the app's name is in the app menu
+			// and is the window's title only when there is no view.
 			let mut title = self
-				.system_menu_hooks(TitleBar::new().title(t(self.page.title())))
+				.system_menu_hooks(
+					TitleBar::new()
+						.instance_title(Some(t(self.page.title())))
+						.quick_actions(self.quick_actions())
+						.available_width(self.width),
+				)
 				.controls_style(style)
 				.title_align(if style.is_flush() || style == ControlsStyle::Cinnamon {
 					TitleAlign::Start
@@ -399,23 +406,40 @@ impl Gallery {
 	}
 
 	/// The two toggles the app menu leads with, with their keys.
-	fn toggles(&self) -> Vec<MenuEntry<Msg>> {
+	fn toggle_items(&self) -> Vec<MenuItem<Msg>> {
 		vec![
 			MenuItem::check(
 				t(msg::GALLERY_MENU_SHOW_MENU_BAR),
 				self.settings.menu_bar,
 				Msg::MenuBar(!self.settings.menu_bar),
 			)
-			.shortcut(Shortcut::ctrl('m').with_shift())
-			.into(),
+			.shortcut(Shortcut::ctrl('m').with_shift()),
 			MenuItem::check(
 				t(msg::GALLERY_MENU_SHOW_TITLE_BAR),
 				self.settings.title_bar,
 				Msg::TitleBar(!self.settings.title_bar),
 			)
-			.shortcut(Shortcut::ctrl('t').with_shift())
-			.into(),
+			.shortcut(Shortcut::ctrl('t').with_shift()),
 		]
+	}
+
+	fn toggles(&self) -> Vec<MenuEntry<Msg>> {
+		self.toggle_items().into_iter().map(Into::into).collect()
+	}
+
+	/// The title bar's quick actions: the two toggles and Quit, each the menu entry's own label,
+	/// key and message, so a button and its menu row cannot differ.
+	pub(crate) fn quick_actions(&self) -> QuickActions<Msg> {
+		let toggles = self.toggle_items();
+		let quit = MenuItem::new(t(msg::MENUS_FILE_QUIT), Msg::Quit).shortcut(Shortcut::ctrl('q'));
+		QuickActions::new(
+			t(msg::GALLERY_QUICK_ACTIONS),
+			vec![
+				QuickAction::from_item("menu-bar", &toggles[0], RibbonIcon::MenuBar),
+				QuickAction::from_item("title-bar", &toggles[1], RibbonIcon::TitleBar),
+				QuickAction::from_item("quit", &quit, RibbonIcon::Quit),
+			],
+		)
 	}
 
 	/// The app menu button's list, laid out as Folio's and Fizz Level Studio's are: flat, with

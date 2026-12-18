@@ -644,9 +644,14 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 		self.edit(|inner| inner.extra = extra)
 	}
 
-	/// The table the host runs: the menu items' shortcuts, then the extras.
+	/// The table the host runs: the menu items' shortcuts, those of the app menu's own list
+	/// ([`app_entries`](Menus::app_entries)) that the model does not show, then the extras. So a
+	/// key the app menu shows is a key that works.
 	pub fn shortcut_table(&self) -> Shortcuts<Msg> {
 		let mut table = self.inner.model.shortcuts();
+		let mut flat = Shortcuts::new();
+		collect_shortcuts(&self.inner.flat, true, &mut flat);
+		table.absorb_new(&flat);
 		table.absorb(&self.inner.extra);
 		table
 	}
