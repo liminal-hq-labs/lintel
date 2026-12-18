@@ -2,6 +2,22 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-25: the slider
+
+### Done
+
+- `lintel_widgets::slider::Slider` and `slider_with_field` (UIK-340 to UIK-346): step grid, big step, ticks with labels, detent, `reset_to`, marker, inline label with a label-above fallback, `invalid`, `on_change` at most once a frame while dragging and `on_commit` on release, keys, wheel while focused, double click, Escape in a drag, `Grab` and `Grabbing`, the `Slider` node with `SetValue`, and the pair with a number field and a trailing element.
+- The Inputs page's slider section (UIK-347) and `crates/lintel-test/tests/slider.rs` with goldens `widgets/slider-*`; `make slider-budget` in `make validate`.
+
+### Next
+
+- Platen's adjustments use `slider_with_field(.., Some(reset_button))` with `label_inline(96.0)`.
+- A trailing `on_change` for a pointer that rests mid-drag needs a core hook that calls a widget on the next frame (UIK-341). A pair whose field has a hint, or a slider with tick labels in a pair, does not line up (UIK-344).
+
+### Not verified
+
+- No real desktop, pointer, screen reader or Windows run; drags, keys, cursors and the frame clock were driven by the harness. The frame limit relies on the shell advancing the runtime clock once a frame, read from `app.rs`, not observed.
+
 ## 2026-12-12 — WP-UIK-22: icon buttons, canvas glyphs and the toolbar
 
 ### Done

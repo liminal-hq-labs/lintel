@@ -1,0 +1,6 @@
+Window name="Slider" focused bounds=(0,0 356x84)
+  Slider name="\u{202b}Shadow detail\u{202c}" value="Brightness 20" now=20 min=-100 max=100 actions=[Focus,SetValue] bounds=(140,14 208x32)
+  SpinButton name="Brightness value" value="20" now=20 min=-100 max=100 actions=[Focus,SetValue] bounds=(44,8 88x38)
+    Button name="\u{202b}Increase \u{200f}Brightness value\u{200f}\u{202c}" bounds=(45,9 16x18)
+    Button name="\u{202b}Decrease \u{200f}Brightness value\u{200f}\u{202c}" bounds=(45,27 16x18)
+  Button name="Reset brightness" actions=[Click,Focus] bounds=(8,14 28x28)
