@@ -65,7 +65,8 @@ impl<Msg: 'static> ImageView<Msg> {
 			let part = cx.id().part(3 + index as u64);
 			let mut option = Node::new(Role::ListBoxOption);
 			option.set_label(marquee.name.resolve());
-			if let Some(description) = &marquee.description {
+			let tip = self.chip_tip.as_ref().and_then(|f| f(marquee));
+			if let Some(description) = marquee.description.as_ref().or(tip.as_ref()) {
 				option.set_description(description.resolve());
 			}
 			option.set_position_in_set(index + 1);

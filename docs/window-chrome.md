@@ -20,7 +20,7 @@ Rust ports of `ButtonLayout` (`start` and `end` lists), `ChromeButton` (`appMenu
 
 ## Slots
 
-`start` (app mark and the app menu button, then the quick actions), `center` (the instance name and subtitle; empty without an instance) and `end` (app actions). The centre and the window's title are for the document or instance; the app's name is on the app menu button (UIK-400). The quick actions are a strip of icon buttons after the app menu button (UIK-402 to UIK-405).
+`start` (app mark and the app menu button, then the quick actions), `center` (the instance name and subtitle; empty without an instance) and `end` (app actions). The centre and the window's title are for the document or instance; the app's name is on the app menu button (UIK-400). The quick actions are a strip of icon buttons after the app menu button (UIK-402 to UIK-405). Whether the strip fits is an estimate from three constants (`QUICK_RESERVED_WIDTH`, `QUICK_SLACK_WIDTH`, `QUICK_TITLE_WIDTH`), one figure for every controls style, read through `TitleBar::quick_actions_needed` (UIK-442).
 
 ## Defaults
 

@@ -152,11 +152,19 @@ impl TitleText {
 	}
 }
 
-/// What the start group holds besides the strip, at 1x: the window buttons and the app menu button.
-const QUICK_RESERVED: f64 = 190.0;
-/// Extra room a bar with no title keeps beside the strip, and room a start-aligned title keeps.
-const QUICK_SLACK: f64 = 60.0;
-const QUICK_TITLE: f64 = 140.0;
+/// The room the start group's fixed parts take besides the strip, at a text scale of 1: the window
+/// buttons and the app menu button, in logical pixels. It is one figure for every
+/// [`ControlsStyle`], the largest case: three 46 px caption buttons (Windows) or three 20 px
+/// traffic lights (macOS) at the start, or three 28 px round buttons with their gaps (GNOME), plus
+/// the app menu button the app puts in the start slot. The bar cannot measure those at the moment
+/// it decides, because it decides while the view is built, before layout, and the app menu
+/// button is the app's own widget. A style that has its buttons at the end therefore collapses
+/// the strip a little early, never late.
+pub const QUICK_RESERVED_WIDTH: f64 = 190.0;
+/// The room a bar with no title keeps beside the strip, at a text scale of 1.
+pub const QUICK_SLACK_WIDTH: f64 = 60.0;
+/// The room a start-aligned title keeps beside the strip, at a text scale of 1.
+pub const QUICK_TITLE_WIDTH: f64 = 140.0;
 
 /// How many ems of the title must fit beside a subtitle for the subtitle to stay.
 const MIN_TITLE_EMS: f64 = 6.0;
@@ -529,22 +537,31 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 		self
 	}
 
-	/// Whether the strip fits at `width` with text at `scale`. An estimate that keeps the start
-	/// group (window buttons, the app menu button and the strip) to under half the bar, so a
-	/// centred title never meets it; a bar with its title at the start, or none, needs less.
+	/// Whether the strip fits at `width` with text at `scale`: `width` is at least
+	/// [`quick_actions_needed`](TitleBar::quick_actions_needed).
 	pub fn quick_actions_fit(&self, width: f32, scale: f32) -> bool {
+		f64::from(width) >= self.quick_actions_needed(scale)
+	}
+
+	/// The window width, in logical pixels, from which the strip stays, with text at `scale` (a
+	/// scale under 1 counts as 1); `0` when there is no strip. This is an estimate from the
+	/// constants [`QUICK_RESERVED_WIDTH`], [`QUICK_SLACK_WIDTH`] and [`QUICK_TITLE_WIDTH`] and the
+	/// strip's own width, not a measurement (see [`QUICK_RESERVED_WIDTH`] for why). With a centred
+	/// title it keeps the start group, buttons and strip, to under half the bar, so the title
+	/// never meets it: twice the start group. A bar with no title keeps the start group and the
+	/// slack; one with its title at the start keeps the start group and the title room.
+	pub fn quick_actions_needed(&self, scale: f32) -> f64 {
 		let Some(quick) = &self.quick else {
-			return true;
+			return 0.0;
 		};
 		let scale = f64::from(scale.max(1.0));
-		let reserved = (QUICK_RESERVED + quick.width()) * scale.max(1.0);
-		let needed = match (self.align, self.title.is_some()) {
+		let reserved = (QUICK_RESERVED_WIDTH + quick.width()) * scale;
+		match (self.align, self.title.is_some()) {
 			(TitleAlign::Center, true) => reserved * 2.0,
-			(TitleAlign::Center, false) => reserved + QUICK_SLACK * scale,
-			(TitleAlign::Start, true) => reserved + QUICK_TITLE * scale,
+			(TitleAlign::Center, false) => reserved + QUICK_SLACK_WIDTH * scale,
+			(TitleAlign::Start, true) => reserved + QUICK_TITLE_WIDTH * scale,
 			(TitleAlign::Start, false) => reserved,
-		};
-		f64::from(width) >= needed
+		}
 	}
 
 	/// A quieter line after the title.
@@ -785,6 +802,58 @@ mod tests {
 		assert_eq!(transition_ms(&theme, true), 0);
 		let bar: TitleBar<()> = TitleBar::new().reduced_motion(true);
 		assert_eq!(bar.transition_ms(&theme), 0);
+	}
+
+	/// A strip of `count` buttons in a bar with the given title settings.
+	fn bar_with_strip(count: usize, align: TitleAlign, titled: bool) -> TitleBar<u8> {
+		use crate::quick_actions::{QuickAction, QuickActions};
+		use crate::ribbon::RibbonIcon;
+		let actions = (0..count)
+			.map(|_| {
+				QuickAction::new(
+					"a",
+					UiText::data("A"), // check-i18n: allow
+					RibbonIcon::Save,
+					0_u8,
+				)
+			})
+			.collect();
+		let bar = TitleBar::new()
+			.title_align(align)
+			.quick_actions(QuickActions::new(
+				UiText::data("Quick actions"), // check-i18n: allow
+				actions,
+			));
+		bar.instance_title(titled.then(|| UiText::data("Doc"))) // check-i18n: allow
+	}
+
+	#[test]
+	fn the_strip_needs_a_stated_width_and_flips_exactly_there() {
+		// Three buttons are 3 * 28 + 2 * 2 = 88 px: the start group is 190 + 88 = 278.
+		let cases = [
+			(TitleAlign::Center, true, 556.0),
+			(TitleAlign::Center, false, 338.0),
+			(TitleAlign::Start, true, 418.0),
+			(TitleAlign::Start, false, 278.0),
+		];
+		for style in ControlsStyle::ALL {
+			for (align, titled, needed) in cases {
+				let bar = bar_with_strip(3, align, titled).controls_style(style);
+				assert_eq!(bar.quick_actions_needed(1.0), needed, "{style:?} {align:?}");
+				assert!(bar.quick_actions_fit(needed as f32, 1.0));
+				assert!(!bar.quick_actions_fit(needed as f32 - 1.0, 1.0));
+			}
+		}
+	}
+
+	#[test]
+	fn the_needed_width_grows_with_the_text_scale_and_not_below_one() {
+		let bar = bar_with_strip(3, TitleAlign::Center, true);
+		assert_eq!(bar.quick_actions_needed(2.0), 1112.0);
+		assert_eq!(bar.quick_actions_needed(0.5), 556.0);
+		let none: TitleBar<u8> = TitleBar::new();
+		assert_eq!(none.quick_actions_needed(2.0), 0.0);
+		assert!(none.quick_actions_fit(0.0, 1.0), "no strip always fits");
 	}
 
 	#[test]

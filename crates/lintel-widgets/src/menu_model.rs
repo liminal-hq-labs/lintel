@@ -108,6 +108,12 @@ impl<Msg> MenuItem<Msg> {
 		self.enabled = enabled;
 		self
 	}
+
+	/// The shortcut the item shows and binds, if it has one. Named apart from the builder
+	/// [`shortcut`](MenuItem::shortcut), which sets it.
+	pub fn shortcut_key(&self) -> Option<Shortcut> {
+		self.shortcut
+	}
 }
 
 /// One line of a menu.
@@ -257,6 +263,26 @@ impl<Msg> MenuModel<Msg> {
 	pub fn menus(&self) -> &[Menu<Msg>] {
 		&self.menus
 	}
+
+	/// The shortcuts the menus show, in the order shown, without repeats. An app that binds keys
+	/// of its own checks them against this list instead of keeping a copy of what the menu has.
+	pub fn shown_shortcuts(&self) -> Vec<Shortcut> {
+		let mut out = Vec::new();
+		for menu in &self.menus {
+			listed_shortcuts(&menu.entries, &mut out);
+		}
+		dedup_keep_order(out)
+	}
+}
+
+fn dedup_keep_order(list: Vec<Shortcut>) -> Vec<Shortcut> {
+	let mut seen: Vec<Shortcut> = Vec::with_capacity(list.len());
+	for shortcut in list {
+		if !seen.contains(&shortcut) {
+			seen.push(shortcut);
+		}
+	}
+	seen
 }
 
 impl<Msg: Clone> MenuModel<Msg> {
@@ -294,6 +320,17 @@ impl<Msg: Clone> MenuModel<Msg> {
 			collect_shortcuts(&menu.entries, menu.enabled, &mut table);
 		}
 		table
+	}
+}
+
+/// Every shortcut the items of `entries` show, submenus included, in the order shown.
+fn listed_shortcuts<Msg>(entries: &[MenuEntry<Msg>], out: &mut Vec<Shortcut>) {
+	for entry in entries {
+		match entry {
+			MenuEntry::Item(item) => out.extend(item.shortcut),
+			MenuEntry::Submenu(menu) => listed_shortcuts(&menu.entries, out),
+			MenuEntry::Separator | MenuEntry::Heading(_) | MenuEntry::Header(_) => {}
+		}
 	}
 }
 
@@ -642,6 +679,18 @@ impl<Msg: Clone + 'static> Menus<Msg> {
 	/// Extra shortcuts beside those the menu items show.
 	pub fn with_shortcuts(self, extra: Shortcuts<Msg>) -> Menus<Msg> {
 		self.edit(|inner| inner.extra = extra)
+	}
+
+	/// The shortcuts the menus bind: those of the bar's menus, then those of the app menu's own
+	/// list ([`app_entries`](Menus::app_entries)), in the order shown, without repeats. It is the
+	/// key set of [`shortcut_table`](Menus::shortcut_table) less the app's
+	/// [`with_shortcuts`](Menus::with_shortcuts) extras, so an app that binds keys of its own
+	/// skips these instead of keeping a list of what the menu has. Context menus' keys are shown
+	/// but not bound, and are not in it.
+	pub fn shown_shortcuts(&self) -> Vec<Shortcut> {
+		let mut out = self.inner.model.shown_shortcuts();
+		listed_shortcuts(&self.inner.flat, &mut out);
+		dedup_keep_order(out)
 	}
 
 	/// The table the host runs: the menu items' shortcuts, those of the app menu's own list
@@ -1103,6 +1152,49 @@ mod tests {
 
 	fn item(label: &str, enabled: bool) -> MenuEntry<u8> {
 		MenuItem::new(text(label), 0).enabled(enabled).into()
+	}
+
+	#[test]
+	fn a_menu_says_which_shortcuts_it_shows() {
+		let save = Shortcut::ctrl('s');
+		let open = Shortcut::ctrl('o');
+		let print = Shortcut::ctrl('p');
+		let entries: Vec<MenuEntry<u8>> = vec![
+			MenuItem::new(text("Save"), 1).shortcut(save).into(),
+			MenuEntry::Separator,
+			MenuItem::new(text("Open"), 2).shortcut(open).into(),
+			MenuEntry::Submenu(Menu::new(
+				text("More"),
+				[MenuItem::new(text("Print"), 3).shortcut(print).into()],
+			)),
+		];
+		let model = MenuModel::new([Menu::new(text("File"), entries)]);
+		assert_eq!(model.shown_shortcuts(), vec![save, open, print]);
+		let plain = MenuItem::new(text("Save"), 1);
+		assert_eq!(plain.shortcut_key(), None);
+		assert_eq!(plain.shortcut(save).shortcut_key(), Some(save));
+
+		// The app menu's own list adds its keys, once each, and context menus add none.
+		let state = MenuState::new();
+		let extra: Vec<MenuEntry<u8>> = vec![
+			MenuItem::new(text("Quit"), 4)
+				.shortcut(Shortcut::ctrl('q'))
+				.into(),
+			MenuItem::new(text("Save again"), 1).shortcut(save).into(),
+		];
+		let menus = Menus::new(model, &state, |_| 0)
+			.app_entries(extra)
+			.with_context_menu(Menu::new(
+				text("Context"),
+				[MenuItem::new(text("Copy"), 5)
+					.shortcut(Shortcut::ctrl('c'))
+					.into()],
+			))
+			.with_shortcuts(Shortcuts::new().bind(Shortcut::ctrl('z'), 6));
+		assert_eq!(
+			menus.shown_shortcuts(),
+			vec![save, open, print, Shortcut::ctrl('q')]
+		);
 	}
 
 	#[test]
