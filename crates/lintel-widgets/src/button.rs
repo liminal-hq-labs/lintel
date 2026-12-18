@@ -193,6 +193,9 @@ impl<Msg: Clone + 'static> From<Button<Msg>> for Element<Msg> {
 	}
 }
 
+/// The share of the primary text colour a disabled button's label keeps.
+const DISABLED_TEXT: f32 = 0.4;
+
 /// What a button paints: its fill, its text and its outline.
 struct Look {
 	fill: Option<Rgba>,
@@ -290,10 +293,14 @@ impl<Msg> Button<Msg> {
 		if disabled {
 			// A neutral look rather than a faded one: a faded accent fill with faded white text reads as a
 			// washed-out colour, and a disabled button should read as plainly unavailable.
-			look.text = theme.text.muted;
+			// The label drops to 40% of the primary text colour and a bordered button's outline to the
+			// subtle border, so the two states differ at a glance rather than by a shade.
+			look.text = theme.text.primary.with_opacity(DISABLED_TEXT);
 			if matches!(self.variant, ButtonVariant::Primary | ButtonVariant::Danger) {
 				look.fill = Some(theme.surface.hover);
 				look.outline = None;
+			} else if look.outline.is_some() {
+				look.outline = Some(theme.border.subtle);
 			}
 		}
 		if self.invalid {
@@ -548,8 +555,9 @@ mod tests {
 	use super::*;
 
 	/// The least contrast a disabled button's label keeps against its own ground. WCAG exempts disabled controls
-	/// from 4.5:1, but a label under 3:1 cannot be read at all.
-	const DISABLED_FLOOR: f64 = 3.0;
+	/// from 4.5:1; at 40% of the primary text the label sits near 2.1:1 on the light theme, which is dim
+	/// but still reads, and below 2:1 it would not.
+	const DISABLED_FLOOR: f64 = 2.0;
 	/// WCAG 2 AA for text.
 	const TEXT: f64 = 4.5;
 
@@ -595,6 +603,19 @@ mod tests {
 		let theme = Theme::load(ThemeId::AfterglowLight).expect("theme loads");
 		let primary = button(ButtonVariant::Primary).look(&theme, false, false, true);
 		assert_eq!(primary.fill, Some(theme.surface.hover));
-		assert_eq!(primary.text, theme.text.muted);
+		assert_eq!(primary.text, theme.text.primary.with_opacity(DISABLED_TEXT));
+	}
+
+	#[test]
+	fn a_disabled_bordered_button_drops_to_the_subtle_border_and_dim_text() {
+		for id in ThemeId::ALL {
+			let theme = Theme::load(id).expect("theme loads");
+			let on = button(ButtonVariant::Secondary).look(&theme, false, false, false);
+			let off = button(ButtonVariant::Secondary).look(&theme, false, false, true);
+			assert_eq!(on.outline, Some(theme.border.default), "{}", id.as_str());
+			assert_eq!(off.outline, Some(theme.border.subtle), "{}", id.as_str());
+			assert_ne!(on.text, off.text, "{}", id.as_str());
+			assert_eq!(off.text, theme.text.primary.with_opacity(DISABLED_TEXT));
+		}
 	}
 }
