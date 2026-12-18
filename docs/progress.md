@@ -2,6 +2,21 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-35: flaky idle accounting fix
+
+### Done
+
+- The flaky `a_job_blocked_in_recv_blocking_is_idle_and_an_item_for_it_is_work` was a real race in the executor: the work total read the guards and then the sources, and a job waking from `recv_blocking` moves its count from one to the other, so a read could see it in neither. `Tracker::moving` and a retrying `Tracker::busy_total` close it (UIK-435), with a deterministic unit test in `exec/tracker.rs`.
+- The test failed 5 in 400 runs before and 0 in 1,500 after.
+
+### Next
+
+- Nothing open for this package.
+
+### Not verified
+
+- Other interleavings in the executor beyond the guard and source move are covered by reading the code, not by a model checker.
+
 ## 2026-12-18 — WP-UIK-34: timers and virtual time
 
 ### Done
