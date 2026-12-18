@@ -737,6 +737,13 @@ impl<H: WindowHooks> Shell<H> {
 				// On Windows the system itself refuses the parent's input (a no-op elsewhere).
 				crate::dialog_window::set_parent_enabled(&self.surfaces[parent].window, false);
 			}
+			// Every window the new modal child blocks stops hearing input, so a key or a button held
+			// when it opened would never be released.
+			for index in 0..self.surfaces.len() {
+				if self.modal.blocks(self.surfaces[index].key) {
+					self.surfaces[index].feed([Event::InputInterrupted]);
+				}
+			}
 		}
 		self.surfaces.push(surface);
 		Ok(())
@@ -964,6 +971,9 @@ impl<H: WindowHooks> Shell<H> {
 				}
 				if !blocked {
 					surface.feed([Event::WindowFocused(focused)]);
+				} else if !focused {
+					// A window a modal dialog blocks hears no releases, so what it holds ends now.
+					surface.feed([Event::InputInterrupted]);
 				}
 				if focused && blocked {
 					// A blocked window took the focus: give it back to the modal child.
