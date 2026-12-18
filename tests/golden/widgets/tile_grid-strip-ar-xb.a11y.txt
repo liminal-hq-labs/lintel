@@ -1,0 +1,5 @@
+Window name="Tiles" focused bounds=(0,0 416x190)
+  ListBox name="Pages" actions=[Focus] bounds=(8,8 400x166)
+    ListBoxOption name="Page 1" toggled=True actions=[Click] bounds=(282,8 126x150)
+    ListBoxOption name="Page 2" toggled=False actions=[Click] bounds=(148,8 126x150)
+    ListBoxOption name="Page 3" toggled=True actions=[Click] bounds=(14,8 126x150)

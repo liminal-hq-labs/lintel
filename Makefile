@@ -3,9 +3,9 @@
 # (c) Copyright 2026 Liminal HQ, Scott Morris
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-.PHONY: validate fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget number-field-budget section-split-budget slider-budget scroll-axis-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
+.PHONY: validate fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget number-field-budget section-split-budget slider-budget scroll-axis-budget tile-grid-budget headers i18n tokens size markdown banner deny goldens goldens-host goldens-docker parity gpu-parity gpu-budget parity-docker gallery-linux
 
-validate: fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget number-field-budget section-split-budget slider-budget scroll-axis-budget goldens parity headers i18n tokens size deny markdown banner
+validate: fmt clippy test budget log-budget lists-budget image-view-budget live-image-budget number-field-budget section-split-budget slider-budget scroll-axis-budget tile-grid-budget goldens parity headers i18n tokens size deny markdown banner
 
 fmt:
 	cargo fmt --all -- --check
@@ -76,6 +76,12 @@ slider-budget:
 scroll-axis-budget:
 	cargo test --release --locked -p lintel-test --test scroll_axis --no-run
 	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test scroll_axis a_wheel_step -- --nocapture --test-threads=1
+
+# The tile grid's speed budget (a key step over 200 tiles with pictures in under 8 ms, p95, at 1280 by
+# 800 at 1x: the key, the frame and the raster), release only, capped the same way.
+tile-grid-budget:
+	cargo test --release --locked -p lintel-test --test tile_grid --no-run
+	ulimit -v 6291456 && timeout 300 cargo test --release --locked -p lintel-test --test tile_grid a_key_step -- --nocapture --test-threads=1
 
 i18n:
 	cargo xtask check-i18n

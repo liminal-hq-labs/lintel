@@ -2,6 +2,22 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-28: the tile grid and strip
+
+### Done
+
+- `lintel_widgets::tile_grid`: `Tile`, `TileAction`, `TileLayout` and `TileGrid` (UIK-380 to UIK-387). Tiles with a contained picture, caption, detail, tick and badge; a wrapping grid and a strip; single and multi selection; keys in two dimensions in both reading directions; Rotate and Remove buttons; reorder by Ctrl and the arrows and by drag, with the drop committed by the click after the release so an interruption cancels it; scrolling that follows the highlight; a list box tree with a button per action.
+- The Canvas page's tile section (a grid of five items and a strip of ten pages), `crates/lintel-test/tests/tile_grid.rs` with goldens `widgets/tile_grid-*` (none, one, five, strip, hover, drag, ar-XB, en-XA), the re-recorded `gallery/canvas*` goldens, and `make tile-grid-budget` in `make validate`.
+
+### Next
+
+- Platen swaps `widgets/tile.rs` and `preview/items.rs` for `TileGrid` with `TileLayout::Wrap` (Items view) and `TileLayout::Strip` (page strip); see `lintel-gaps.md`.
+- A wrapped grid inside an outer scroll view does not follow the highlight (UIK-380); an app that wants it gives the grid a bounded height instead.
+
+### Not verified
+
+- No real desktop, touchpad, screen reader or Windows run: pointer drags, the cursor shapes and the tree were exercised through the harness only.
+
 ## 2026-12-18 — WP-UIK-29: held input across focus loss, and frame stamps
 
 ### Done

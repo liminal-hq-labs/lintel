@@ -721,6 +721,30 @@
 # translator: Heading of the tile grid section of the canvas page.
 "gallery.canvas.tile_grid" = "Tile grid"
 
+# translator: Caption of the tile grid section of the canvas page. Describes how to use the grid of items and the strip of pages under it.
+"gallery.canvas.tile_grid.caption" = "Arrow keys move between tiles, Space ticks one, Enter opens it and Delete removes a page. In the strip, drag a page or press Ctrl and an arrow to move it; Escape puts a drag back."
+
+# translator: Name of the grid of items on the canvas page, for a screen reader.
+"gallery.canvas.tile_grid.items" = "Items"
+
+# translator: Name of the strip of scanned pages on the canvas page, for a screen reader.
+"gallery.canvas.tile_grid.pages" = "Pages"
+
+# translator: Text shown in the strip of scanned pages when it holds none.
+"gallery.canvas.tile_grid.empty" = "No pages yet"
+
+# translator: Name and caption of a page tile. {number} is the page's number.
+"gallery.canvas.tile_grid.page" = "Page {number}"
+
+# translator: Name and caption of an item tile. {number} is the item's number.
+"gallery.canvas.tile_grid.item" = "Item {number}"
+
+# translator: Detail line of a tile that has not been turned.
+"gallery.canvas.tile_grid.upright" = "Upright"
+
+# translator: Detail line of a tile whose picture has been turned. {degrees} is how far, in degrees.
+"gallery.canvas.tile_grid.turned" = "Turned {degrees}°"
+
 # translator: Heading of the number field section of the inputs page.
 "gallery.inputs.number_field" = "Number field"
 
@@ -1464,6 +1488,12 @@
 
 # --- tile_grid ---
 # Keys for the tile grid go below this line, as `tile_grid.*`, each with a translator note.
+
+# translator: Accessible name of the small button on a tile that turns its picture a quarter. {name} is the tile's own name, such as "Page 3".
+"tile_grid.rotate" = "Rotate {name}"
+
+# translator: Accessible name of the small button on a tile that takes the tile away. {name} is the tile's own name, such as "Page 3".
+"tile_grid.remove" = "Remove {name}"
 
 # --- toolbar ---
 # Keys for the toolbar go below this line, as `toolbar.*`, each with a translator note.
