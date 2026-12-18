@@ -1,0 +1,2 @@
+Window name="Slider" focused bounds=(0,0 356x52)
+  Slider name="[Ɓŕîĝĥţñéšš ···]" value="20" now=20 min=-100 max=100 actions=[Focus,SetValue] bounds=(8,8 340x28)

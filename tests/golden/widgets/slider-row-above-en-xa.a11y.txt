@@ -1,0 +1,6 @@
+Window name="Slider" focused bounds=(0,0 356x84)
+  Slider name="[Šĥàďöŵ ďéţàîĺ ····]" value="Brightness 20" now=20 min=-100 max=100 actions=[Focus,SetValue] bounds=(8,8 208x56)
+  SpinButton name="Brightness value" value="20" now=20 min=-100 max=100 actions=[Focus,SetValue] bounds=(224,26 88x38)
+    Button name="[Îñçŕéàšé Brightness value ···]" bounds=(295,28 16x18)
+    Button name="[Ďéçŕéàšé Brightness value ···]" bounds=(295,45 16x18)
+  Button name="Reset brightness" actions=[Click,Focus] bounds=(320,32 28x28)

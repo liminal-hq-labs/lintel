@@ -335,7 +335,7 @@ impl Gallery {
 			image_view: image_view::State::default(),
 			tile_grid: tile_grid::State,
 			number_field: number_field::State::default(),
-			slider: slider::State,
+			slider: slider::State::default(),
 			section_split: section_split::State::default(),
 			scroll: scroll::State,
 			persist: None,
