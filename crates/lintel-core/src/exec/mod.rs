@@ -39,7 +39,7 @@ pub use tracker::Busy;
 
 pub(crate) use local::Exec;
 pub(crate) use shared::TaskShared;
-pub(crate) use timer::Timers;
+pub(crate) use timer::{Every, Timers};
 pub(crate) use tracker::{Count, Tracker};
 
 use crate::proxy::Proxy;
@@ -68,11 +68,15 @@ pub(crate) enum Replace {
 /// The work of a blocking stream.
 pub(crate) type StreamWork<Msg> = Box<dyn FnOnce(&Emitter<Msg>, &CancelToken) + Send>;
 
+/// The work of a blocking job: `None` delivers nothing.
+pub(crate) type BlockingWork<Msg> = Box<dyn FnOnce(&CancelToken) -> Option<Msg> + Send>;
+
 /// What a task does.
 pub(crate) enum Kind<Msg> {
 	Future(Pin<Box<dyn Future<Output = Msg> + Send>>),
 	Stream(Pin<Box<dyn Stream<Item = Msg> + Send>>),
-	Blocking(Box<dyn FnOnce(&CancelToken) -> Msg + Send>),
+	/// A job that may deliver nothing (`None`): `Task::blocking` always delivers.
+	Blocking(BlockingWork<Msg>),
 	BlockingStream(StreamWork<Msg>),
 	/// Sends the message once the delay has passed on the runtime's clock, counted from the start.
 	After(Duration, Box<dyn FnOnce() -> Msg + Send>),

@@ -173,6 +173,15 @@ impl Keys {
 		true
 	}
 
+	/// The task the key names, if it is still live.
+	fn live(&mut self, key: TaskKey) -> Option<Arc<TaskShared>> {
+		self.known
+			.iter()
+			.find(|(known, _)| *known == key)
+			.and_then(|(_, held)| held.upgrade())
+			.filter(|held| held.is_live())
+	}
+
 	/// Forgets the key if it still names `shared`.
 	#[inline(never)]
 	fn release(&mut self, key: TaskKey, shared: &Arc<TaskShared>) {
@@ -301,9 +310,10 @@ impl Exec {
 				let proxy = proxy.clone();
 				let task = Arc::clone(&shared);
 				let run = move || match catch_unwind(AssertUnwindSafe(|| work(&token))) {
-					Ok(message) => {
+					Ok(Some(message)) => {
 						proxy.send_from(&task, message);
 					}
+					Ok(None) => {}
 					Err(payload) => proxy.fail(&task, label, panic_text(&*payload)),
 				};
 				self.queue_job(shared, pool, priority, tracked, Box::new(run));
@@ -322,6 +332,20 @@ impl Exec {
 				self.queue_job(shared, pool, priority, tracked, Box::new(run));
 			}
 		}
+	}
+
+	/// Aborts the live task the key names, if any.
+	pub(crate) fn cancel(&mut self, key: TaskKey) {
+		if let Some(held) = self.keys.live(key) {
+			held.abort();
+		}
+	}
+
+	/// Moves the queued job the key names to `priority`; whether it was still queued.
+	pub(crate) fn reprioritise(&mut self, key: TaskKey, priority: u8) -> bool {
+		self.keys
+			.live(key)
+			.is_some_and(|held| held.reprioritise(priority))
 	}
 
 	/// Applies the key and records the task in the scope; whether it may start.
@@ -370,7 +394,13 @@ impl Exec {
 			}
 			task.finish();
 		});
-		let removal = submit_to(self.inline.as_ref(), pool.as_ref(), priority, job);
+		let removal = Arc::new(submit_to(
+			self.inline.as_ref(),
+			pool.as_ref(),
+			priority,
+			job,
+		));
+		shared.set_removal(Arc::clone(&removal));
 		let wake = Arc::clone(&self.wake);
 		shared.set_on_abort(move || {
 			removal.remove();

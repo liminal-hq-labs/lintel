@@ -291,6 +291,31 @@ impl Stream for Interval {
 	}
 }
 
+/// An [`Interval`] that makes a message each tick: what [`Task::every`](crate::task::Task::every)
+/// polls.
+pub(crate) struct Every<Msg> {
+	interval: Interval,
+	make: Box<dyn FnMut() -> Msg + Send>,
+}
+
+impl<Msg> Every<Msg> {
+	pub(crate) fn new(period: Duration, make: Box<dyn FnMut() -> Msg + Send>) -> Every<Msg> {
+		Every {
+			interval: interval(period),
+			make,
+		}
+	}
+}
+
+impl<Msg> Stream for Every<Msg> {
+	type Item = Msg;
+
+	fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Msg>> {
+		let this = self.get_mut();
+		this.interval.poll_tick(cx).map(|()| Some((this.make)()))
+	}
+}
+
 impl std::fmt::Debug for Interval {
 	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 		f.debug_struct("Interval")

@@ -2,6 +2,24 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-18 — WP-UIK-36: the second round of gaps from Platen
+
+### Done
+
+- Tasks: `Task::blocking_maybe`, `Task::every`, `Task::cancel`, `Task::reprioritise` and `TaskHandle::set_priority`; `Task::untracked` says what it leaves uncounted (UIK-436 to UIK-438, UIK-441).
+- Harness: `queue`, `deliver_queued`, `dispatch_burst`, `with_app`, `drain_announcements` and `newest_announcement` (UIK-439, UIK-440).
+- Widgets: `MenuItem::shortcut_key`, `shown_shortcuts`, `toast_above`, `ImageView::chip_tooltip`, and the quick-action fit as public constants with `TitleBar::quick_actions_needed` (UIK-442 to UIK-445).
+- Size (`cargo xtask size --report`): GPU and CPU 18,400,264 (UIK-434) to 18,410,264 bytes (+10,000), CPU only 12,361,240 to 12,371,176 (+9,936); budgets unchanged.
+- Tests in `crates/lintel-test/tests/gaps_two.rs`, `image_view.rs` and unit tests in `menu_model.rs` and `title_bar.rs`; two new goldens (`widgets/toast-above`, `widgets/image_view-chip-tooltip`), no existing golden changed.
+
+### Next
+
+- Platen adopts the new calls in its next package.
+
+### Not verified
+
+- The chip tooltip and `toast_above` in a real window (no display here); the quick-action fit is still an estimate. The harness tree reads already showed the newest announcement on this base, so the reported "oldest shown" was not reproduced.
+
 ## 2026-12-18 — WP-UIK-35: flaky idle accounting fix
 
 ### Done

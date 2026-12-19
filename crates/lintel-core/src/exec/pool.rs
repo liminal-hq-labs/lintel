@@ -52,7 +52,9 @@ pub(crate) struct JobQueue {
 /// Takes a queued job back out.
 pub(crate) struct Removal {
 	queue: Weak<JobQueue>,
-	key: (u8, u64),
+	/// The job's place in the queue: its priority, then its arrival number. It changes when the
+	/// job is moved, and is read and written under the queue's lock.
+	key: Mutex<(u8, u64)>,
 }
 
 impl Removal {
@@ -63,13 +65,33 @@ impl Removal {
 		};
 		let job = {
 			let mut state = lock(&queue.state);
+			let key = *lock(&self.key);
 			state
 				.jobs
-				.binary_search_by_key(&self.key, |(key, _)| *key)
+				.binary_search_by_key(&key, |(key, _)| *key)
 				.ok()
 				.map(|at| state.jobs.remove(at))
 		};
 		job.is_some()
+	}
+
+	/// Moves the job to `priority` if it has not started, keeping its arrival number; whether it
+	/// was still queued.
+	pub(crate) fn reprioritise(&self, priority: u8) -> bool {
+		let Some(queue) = self.queue.upgrade() else {
+			return false;
+		};
+		let mut state = lock(&queue.state);
+		let mut held = lock(&self.key);
+		let Ok(at) = state.jobs.binary_search_by_key(&*held, |(key, _)| *key) else {
+			return false;
+		};
+		let (_, job) = state.jobs.remove(at);
+		let key = (priority, held.1);
+		let to = state.jobs.partition_point(|(queued, _)| *queued < key);
+		state.jobs.insert(to, (key, job));
+		*held = key;
+		true
 	}
 }
 
@@ -102,7 +124,7 @@ impl JobQueue {
 		}
 		let removal = Removal {
 			queue: Arc::downgrade(self),
-			key,
+			key: Mutex::new(key),
 		};
 		(removal, spawn)
 	}

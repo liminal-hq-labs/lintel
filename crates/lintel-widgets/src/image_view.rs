@@ -120,6 +120,9 @@ pub enum MarqueeEvent {
 /// What the viewer's builder methods keep for the callbacks.
 type Callback<In, Msg> = Rc<dyn Fn(In) -> Msg>;
 
+/// What says a chip's tooltip for a marquee.
+type ChipTip = Rc<dyn Fn(&Marquee) -> Option<UiText>>;
+
 /// The context callback's arguments: the marquee under the pointer, the window point and the
 /// content point.
 type ContextCallback<Msg> = Rc<dyn Fn(Option<MarqueeId>, Point, Point) -> Msg>;
@@ -148,6 +151,7 @@ pub struct ImageView<Msg> {
 	chip_style: ChipStyle,
 	chip_placement: ChipPlacement,
 	muted_unticked: bool,
+	chip_tip: Option<ChipTip>,
 	overlays: Vec<RegionOverlay>,
 	marquee_label: Option<UiText>,
 	on_view: Option<Callback<View, Msg>>,
@@ -183,6 +187,7 @@ impl<Msg> ImageView<Msg> {
 			chip_style: ChipStyle::Themed,
 			chip_placement: ChipPlacement::Inside,
 			muted_unticked: false,
+			chip_tip: None,
 			overlays: Vec::new(),
 			marquee_label: None,
 			on_view: None,
@@ -299,6 +304,17 @@ impl<Msg> ImageView<Msg> {
 	/// How the chips are coloured: [`ChipStyle::Dark`] is dark with light text in every theme.
 	pub fn chip_style(mut self, style: ChipStyle) -> Self {
 		self.chip_style = style;
+		self
+	}
+
+	/// The tooltip of a marquee's chip: the badge in words ("Selected, 2 of 3, turned a quarter
+	/// clockwise"). `f` is asked for each marquee as its chip is hovered; `None` gives that chip
+	/// none. It shows after the usual tooltip delay, below the chip (above it when there is no
+	/// room), is drawn inside the viewer's box, and goes when the pointer leaves the chip or a
+	/// button is pressed. It is a mouse affordance: a screen reader gets the same words as the
+	/// description of the marquee's list option when the marquee has none of its own.
+	pub fn chip_tooltip(mut self, f: impl Fn(&Marquee) -> Option<UiText> + 'static) -> Self {
+		self.chip_tip = Some(Rc::new(f));
 		self
 	}
 

@@ -28,7 +28,7 @@ use accesskit::{Node, Role};
 use lintel_core::element::Element;
 use lintel_core::geometry::{BezPath, Rect, Size};
 use lintel_core::layout::{Align, Dim, Padding, Space, column, row, stack};
-use lintel_core::overlay::{Anchor, Overlay, Place};
+use lintel_core::overlay::{Anchor, Overlay, Place, Side};
 use lintel_core::task::{Command, Task};
 use lintel_core::widget::{Access, AccessCx, Bounds, MeasureCx, PaintCx, TextAlign, Widget};
 use lintel_i18n::{UiText, msg, t};
@@ -216,18 +216,12 @@ pub fn toast_layer_inset<Msg: Clone + 'static>(
 	on_dismiss: impl Fn(ToastId) -> Msg,
 	bottom: f32,
 ) -> Element<Msg> {
-	let cards: Vec<Element<Msg>> = queue
-		.entries
-		.iter()
-		.take(MAX_VISIBLE)
-		.map(|entry| card(entry, on_dismiss(entry.id)))
-		.collect();
-	if cards.is_empty() {
+	let Some(cards) = cards(queue, on_dismiss) else {
 		return stack([content]);
-	}
+	};
 	// The toasts float on core's overlay stack at the bottom end of the window, over whatever the
 	// content has, so the app composes nothing (UIK-173).
-	let mut column_children = vec![column(cards).gap(Space::S2)];
+	let mut column_children = vec![cards];
 	if bottom > 0.0 {
 		column_children.push(Element::new(Lift).height(Dim::Px(bottom)).shrink(0.0));
 	}
@@ -239,6 +233,51 @@ pub fn toast_layer_inset<Msg: Clone + 'static>(
 			vertical: Place::End,
 		}));
 	stack([content, host])
+}
+
+/// `target` with the queue's due toasts floating just above it, at its end edge: for an app whose
+/// footer (a status bar, a readout row, a button bar) changes height with the window, so a fixed
+/// inset would guess. The toasts follow the element's laid-out box, and sit 8 px above it, 16 px
+/// in from the window's end edge. Wrap the footer where it is in the view:
+/// `column([page, toast_above(footer, &queue, Msg::DismissToast)])`. The wrapper is a stack that
+/// is as large as `target`; give `target` its size and growth as usual. With no toast due the
+/// wrapper adds nothing. If there is no room above the element the toasts flip below it, and are
+/// kept inside the window.
+pub fn toast_above<Msg: Clone + 'static>(
+	target: Element<Msg>,
+	queue: &ToastQueue<Msg>,
+	on_dismiss: impl Fn(ToastId) -> Msg,
+) -> Element<Msg> {
+	let Some(cards) = cards(queue, on_dismiss) else {
+		return target;
+	};
+	let host = column([cards])
+		.padding(Padding::symmetric(Space::S4, Space::None))
+		.overlay(
+			Overlay::new(Anchor::Parent {
+				side: Side::Above,
+				align: Place::End,
+			})
+			.gap(f64::from(ABOVE_GAP)),
+		);
+	stack([target, host])
+}
+
+/// The space between a footer and the toasts that float above it, in logical pixels.
+const ABOVE_GAP: f32 = 8.0;
+
+/// The column of the queue's visible cards, or `None` when there are none.
+fn cards<Msg: Clone + 'static>(
+	queue: &ToastQueue<Msg>,
+	on_dismiss: impl Fn(ToastId) -> Msg,
+) -> Option<Element<Msg>> {
+	let cards: Vec<Element<Msg>> = queue
+		.entries
+		.iter()
+		.take(MAX_VISIBLE)
+		.map(|entry| card(entry, on_dismiss(entry.id)))
+		.collect();
+	(!cards.is_empty()).then(|| column(cards).gap(Space::S2))
 }
 
 /// The empty space under the toasts that lifts them.

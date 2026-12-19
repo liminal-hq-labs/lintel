@@ -88,9 +88,22 @@ pub(super) struct Interact {
 	reported: Option<Option<Point>>,
 	/// A tick pressed and not yet released.
 	tick: Option<MarqueeId>,
+	/// The chips as the last paint drew them, in window coordinates, so a pointer move can tell
+	/// which one it is over without measuring text.
+	pub chips: std::cell::RefCell<Vec<(MarqueeId, lintel_core::geometry::Rect)>>,
+	/// The pointer's window position while it is over the viewer and no button is down, kept for
+	/// the paint that decides which chip it rests on.
+	pointer: Option<Point>,
+	/// The chip the pointer rests on and when it arrived, on the frame clock. Set by the paint.
+	pub chip_hover: std::cell::Cell<Option<(MarqueeId, std::time::Duration)>>,
 }
 
 impl Interact {
+	/// Where the pointer is over the viewer, for the tooltip of a chip.
+	pub fn pointer(&self) -> Option<Point> {
+		self.pointer
+	}
+
 	/// The rectangles a marquee drag proposes now.
 	pub fn proposal(&self) -> &[(MarqueeId, MarqueeRect)] {
 		match &self.drag {
@@ -188,7 +201,10 @@ impl<Msg: 'static> ImageView<Msg> {
 			WidgetEvent::PointerDown { pos, button } => self.pointer_down(cx, *pos, *button),
 			WidgetEvent::PointerMove { pos } => self.pointer_move(cx, *pos),
 			WidgetEvent::PointerUp { pos, button } => self.pointer_up(cx, *pos, *button),
-			WidgetEvent::PointerLeave => self.report_pointer(cx, None),
+			WidgetEvent::PointerLeave => {
+				self.track_chips(cx, None);
+				self.report_pointer(cx, None);
+			}
 			WidgetEvent::Click {
 				pos,
 				button: PointerButton::Secondary,
@@ -226,7 +242,33 @@ impl<Msg: 'static> ImageView<Msg> {
 		cx.emit(f(content));
 	}
 
+	/// Tells the next paint where the pointer is (`None` when it left or pressed), and asks for
+	/// one when what the chips show may change: the first time (the paint has not recorded the
+	/// chips yet), when the pointer enters or leaves a chip, or when a tooltip must go.
+	fn track_chips(&self, cx: &mut EventCx<'_, Msg>, pointer: Option<Point>) {
+		if self.chip_tip.is_none() {
+			return;
+		}
+		let state = cx.state_mut::<Interact>();
+		state.pointer = pointer;
+		let over = pointer.and_then(|pos| {
+			state
+				.chips
+				.borrow()
+				.iter()
+				.rev()
+				.find(|(_, chip)| chip.contains(pos))
+				.map(|(id, _)| *id)
+		});
+		let shown = state.chip_hover.get().map(|(id, _)| id);
+		let unknown = state.chips.borrow().is_empty();
+		if over != shown || (unknown && pointer.is_some()) {
+			cx.request_repaint();
+		}
+	}
+
 	fn pointer_down(&self, cx: &mut EventCx<'_, Msg>, pos: Point, button: PointerButton) {
+		self.track_chips(cx, None);
 		let rect = cx.rect();
 		let layout = self.layout_in(rect);
 		let rtl = cx.direction() == lintel_i18n::Direction::RightToLeft;
@@ -438,6 +480,8 @@ impl<Msg: 'static> ImageView<Msg> {
 	fn pointer_move(&self, cx: &mut EventCx<'_, Msg>, pos: Point) {
 		let layout = self.layout_in(cx.rect());
 		self.report_pointer(cx, Some(layout.content_at(pos)));
+		let dragging = cx.state_mut::<Interact>().drag.is_some();
+		self.track_chips(cx, (!dragging).then_some(pos));
 		let mods = cx.modifiers();
 		let Some(active) = cx.state_mut::<Interact>().drag.clone() else {
 			return;
