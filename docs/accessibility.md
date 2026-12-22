@@ -9,6 +9,16 @@
 - A screen reader that connects after another one left is sent the whole tree again (UIK-100).
 - Reduced motion is honoured, and a text-scale factor applies.
 
+## Focus, the default button and mnemonics
+
+- A view marks the part its focus starts in with `Element::initial_focus(view)`, where `view` names the page (UIK-446). A new name moves the focus there; a rebuild of the same page does not.
+- The window buttons come last in the Tab order (UIK-447).
+- `Button::default_button` is pressed by Enter unless what has the focus keeps Enter (a button, dropdown, text field, list or tile grid, or an open menu), and by Ctrl+Enter from anywhere (UIK-448).
+- `mnemonic(letter)` on a button, checkbox, switch or radio option is pressed with Alt. The letter is underlined while Alt is held, and the node carries the access key "Alt+letter" (UIK-449).
+- `Element::automation_id` names a node for tests and tools (UIK-452).
+
+`cargo run -p lintel-shell --features atspi --example setup_window` opens a page that has all of these, for a check with Accessibility Insights, Accerciser or a script.
+
 ## Landmarks and F6
 
 An app marks the big parts of its window with `Element::region(Region::new(name, label).landmark(Landmark::Navigation))`: a sidebar, the content, a status bar. Each region is a landmark in the tree (`Navigation`, `Main`, `ContentInfo`, `Banner`, `Complementary`, `Search` or a plain `Region`) named by its label, so a screen reader can list the window's parts and jump between them. The widget's own node keeps its role and takes the region's label only when it has no name; a widget with no node of its own (a column) gets one that holds its children (UIK-236).
@@ -62,7 +72,7 @@ A `Dropdown`'s closed field draws the chosen label on one line and ends it in an
 
 ## Bridges
 
-AT-SPI on Linux and UI Automation on Windows, both through accesskit_winit.
+AT-SPI on Linux and UI Automation on Windows, both through accesskit_winit. The Linux bridge is the `atspi` feature of `lintel-shell`, off by default for its size (UIK-456). `accesskit_windows` is patched to report `AccessKey` and `HeadingLevel` (`third_party/accesskit_windows`, UIK-455). Over AT-SPI, AccessKit reports neither heading levels nor access keys, so Orca hears a heading without its level.
 
 ## Tests
 
@@ -76,7 +86,7 @@ The tree exposes the window, title bar, the three window buttons, heading, parag
 
 ## Out of scope for v0
 
-macOS, rich-text accessibility, high-contrast themes, touch, automated screen-reader runs (manual Orca checks instead) and magnifier caret tracking.
+macOS, rich-text accessibility, high-contrast themes (the setting is read on Linux and Windows and given to the app; no theme is built from it), touch, automated screen-reader runs (manual Orca checks instead) and magnifier caret tracking.
 
 ## Cards
 

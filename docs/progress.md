@@ -2,6 +2,24 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-22 — WP-UIK-37: what an installer's window needs
+
+### Done
+
+- Focus and keys: `Element::initial_focus` and `tab_last`, `Button::default_button`, mnemonics on buttons and choices (UIK-446 to UIK-449).
+- Windows of a fixed size and centred windows (UIK-450, UIK-451); automation ids (UIK-452); high contrast read on Windows.
+- Optional mono and heading faces, `SharedText` in `lintel-text` and PNG pictures in `lintel-render` (UIK-453, UIK-454).
+- `accesskit_windows` patched for `AccessKey` and `HeadingLevel`; an `atspi` feature for the AT-SPI bridge on Linux (UIK-455, UIK-456).
+- Tests in `crates/lintel-test/tests/runner_asks.rs`; one new golden (`widgets/mnemonics-alt`), no existing golden changed. Checked in a real window under a headless mutter (X11) and on Windows 11.
+
+### Next
+
+- The installer pins the merged commit and patches `winit` and `accesskit_windows` from it.
+
+### Not verified
+
+- Narrator and Orca; a real Wayland window; two monitors; Windows 10; a mnemonic outside ASCII or in a right-to-left label.
+
 ## 2026-12-18 — WP-UIK-36: the second round of gaps from Platen
 
 ### Done
