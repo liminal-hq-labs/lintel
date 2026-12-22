@@ -1,0 +1,7 @@
+# Check out every text file with the line endings it was committed with, on Windows too.
+#
+# (c) Copyright 2026 Liminal HQ, Scott Morris
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+# The token hash, the text goldens and the SVG masters are compared and parsed byte for byte.
+* text=auto eol=lf
