@@ -27,7 +27,7 @@ fn shown_in(theme: ThemeId, locale: &str) -> (Harness<AboutDialog>, Opened) {
 	let opened: Opened = Arc::default();
 	let record = Arc::clone(&opened);
 	let app = AboutDialog::new(
-		lintel_gallery::about::model(&Settings::default()),
+		lintel_gallery::about::model_on(&Settings::default(), "linux x86_64".to_string()),
 		ControlsStyle::Gnome,
 		Arc::new(move |url| record.lock().unwrap().push(url.to_string())),
 	);

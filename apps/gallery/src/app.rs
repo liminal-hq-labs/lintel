@@ -284,6 +284,8 @@ pub struct Gallery {
 	/// The real shell can show the system's own window menu (More options…) on this system. Off in
 	/// tests, so the goldens are the same bytes everywhere.
 	pub(crate) shell_system_menu: bool,
+	/// The real shell can size the window from the window menu. Off in tests, as above.
+	pub(crate) shell_sizing: bool,
 	pub(crate) ribbon: RibbonState,
 	/// The window's width, which the ribbon fits its groups to.
 	pub(crate) width: f32,
@@ -339,6 +341,7 @@ impl Gallery {
 			style: STYLE,
 			scale_switch: cfg!(not(windows)),
 			shell_system_menu: false,
+			shell_sizing: false,
 			ribbon: RibbonState::default(),
 			width: 0.0,
 			window_menu: None,
@@ -392,6 +395,12 @@ impl Gallery {
 	/// (Windows always does; the Linux shell does through `show_window_menu`).
 	pub fn with_system_menu(mut self, available: bool) -> Gallery {
 		self.shell_system_menu = available;
+		self
+	}
+
+	/// Says the shell can size the window from the window menu (Windows).
+	pub fn with_sizing(mut self, available: bool) -> Gallery {
+		self.shell_sizing = available;
 		self
 	}
 

@@ -90,7 +90,8 @@ fn run(options: Options) -> ExitCode {
 	});
 	let app = Gallery::new(options.settings, options.page, launcher)
 		.with_persistence(Box::new(settings::save))
-		.with_system_menu(cfg!(any(windows, target_os = "linux")));
+		.with_system_menu(cfg!(any(windows, target_os = "linux")))
+		.with_sizing(cfg!(windows));
 	let slot = app.shell_slot();
 	let shell_options = ShellOptions {
 		window: WindowConfig {
