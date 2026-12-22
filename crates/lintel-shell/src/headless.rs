@@ -156,7 +156,13 @@ pub(crate) fn run<A: App>(
 		#[cfg(feature = "drive")]
 		drive,
 	};
-	state.open(WindowKey::Main, Box::new(runtime), window.size, None);
+	state.open(
+		WindowKey::Main,
+		Box::new(runtime),
+		window.size,
+		window.resizable,
+		None,
+	);
 	loop {
 		let wants_frame = state
 			.surfaces
@@ -213,8 +219,10 @@ impl Loop {
 		key: WindowKey,
 		mut host: Box<dyn Host>,
 		size: (f64, f64),
+		resizable: bool,
 		on_close: Option<Box<dyn FnOnce() + Send>>,
 	) {
+		host.set_resizable(resizable);
 		host.set_viewport(Size::new(size.0, size.1), self.scale);
 		host.handle_event(Event::WindowFocused(true));
 		host.handle_event(Event::Appearance(Default::default()));
@@ -268,7 +276,13 @@ impl Loop {
 		} = request;
 		let host = build(Arc::clone(&self.wake));
 		self.modal.opened(spec.id, spec.parent, spec.modal);
-		self.open(WindowKey::Child(spec.id), host, spec.size, on_close);
+		self.open(
+			WindowKey::Child(spec.id),
+			host,
+			spec.size,
+			spec.resizable,
+			on_close,
+		);
 	}
 
 	fn close_child(&mut self, id: crate::child::ChildId) {

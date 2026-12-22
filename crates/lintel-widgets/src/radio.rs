@@ -33,6 +33,8 @@ use crate::control::{self, HAIRLINE};
 pub struct RadioOption {
 	label: UiText,
 	disabled: bool,
+	mnemonic: Option<char>,
+	automation_id: Option<String>,
 }
 
 impl RadioOption {
@@ -41,7 +43,23 @@ impl RadioOption {
 		RadioOption {
 			label,
 			disabled: false,
+			mnemonic: None,
+			automation_id: None,
 		}
+	}
+
+	/// The letter that, with Alt, chooses the option and moves the focus to it: underlined in
+	/// the label while Alt is held.
+	pub fn mnemonic(mut self, letter: char) -> RadioOption {
+		self.mnemonic = Some(letter);
+		self
+	}
+
+	/// The option's stable identifier (see
+	/// [`Element::automation_id`]).
+	pub fn automation_id(mut self, id: impl Into<String>) -> RadioOption {
+		self.automation_id = Some(id.into());
+		self
 	}
 
 	/// Whether the option cannot be chosen.
@@ -114,8 +132,9 @@ impl<Msg: 'static> From<RadioGroup<Msg>> for Element<Msg> {
 			.iter()
 			.enumerate()
 			.map(|(index, option)| {
-				Element::new(Radio {
+				let radio = Element::new(Radio {
 					label: option.label.clone(),
+					mnemonic: option.mnemonic,
 					index,
 					count,
 					selected: group.selected == Some(index),
@@ -125,7 +144,11 @@ impl<Msg: 'static> From<RadioGroup<Msg>> for Element<Msg> {
 				})
 				// A label wraps in a narrow window, so an option may be squeezed to what its row or column has.
 				.min_width(Dim::Px(0.0))
-				.disabled(option.disabled)
+				.disabled(option.disabled);
+				match &option.automation_id {
+					Some(id) => radio.automation_id(id.clone()),
+					None => radio,
+				}
 			})
 			.collect();
 		let layout = if group.horizontal {
@@ -216,6 +239,7 @@ impl<Msg: 'static> Widget<Msg> for Arrows<Msg> {
 /// One radio button.
 struct Radio<Msg> {
 	label: UiText,
+	mnemonic: Option<char>,
 	index: usize,
 	count: usize,
 	selected: bool,
@@ -294,6 +318,16 @@ impl<Msg: 'static> Widget<Msg> for Radio<Msg> {
 			colour,
 			TextAlign::Start,
 		);
+		if let Some(letter) = self.mnemonic {
+			cx.draw_mnemonic(
+				&self.label.resolve(),
+				&style,
+				area,
+				colour,
+				TextAlign::Start,
+				letter,
+			);
+		}
 		control::end(cx, opened);
 	}
 
@@ -330,11 +364,22 @@ impl<Msg: 'static> Widget<Msg> for Radio<Msg> {
 		node.set_position_in_set(self.index + 1);
 		node.set_size_of_set(self.count);
 		node.add_action(Action::Click);
+		if let Some(letter) = self.mnemonic {
+			node.set_access_key(control::access_key(letter));
+		}
 		Some(Access::new(node))
 	}
 
 	fn focusable(&self) -> bool {
 		self.tab_stop
+	}
+
+	fn mnemonic(&self) -> Option<char> {
+		self.mnemonic
+	}
+
+	fn mnemonic_focuses(&self) -> bool {
+		true
 	}
 
 	fn focus_radius(&self, _theme: &Theme) -> f32 {

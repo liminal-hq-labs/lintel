@@ -25,7 +25,7 @@ use winit::platform::wayland::WindowAttributesExtWayland;
 use winit::platform::x11::{WindowAttributesExtX11, WindowType};
 use winit::window::{Window, WindowAttributes};
 
-use crate::app::{ShellError, ShellOptions, WindowHooks};
+use crate::app::{ScreenArea, ShellError, ShellOptions, WindowHooks};
 use crate::child::ChildSpec;
 use crate::clipboard::Clipboard;
 use crate::platform::{Appearance, Platform, PlatformKind};
@@ -58,6 +58,26 @@ pub fn session_of(display: &dyn HasDisplayHandle) -> Session {
 impl WindowHooks for LinuxPlatform {
 	fn session(&self, display: &dyn HasDisplayHandle) -> Session {
 		session_of(display)
+	}
+
+	/// The monitor under the pointer, on X11. A Wayland client can neither ask where the pointer is
+	/// nor place its window.
+	fn pointer_area(&self, monitors: &[ScreenArea]) -> Option<ScreenArea> {
+		use x11rb::connection::Connection as _;
+		use x11rb::protocol::xproto::ConnectionExt as _;
+
+		if std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
+			return None;
+		}
+		let (connection, screen) = x11rb::connect(None).ok()?;
+		let root = connection.setup().roots.get(screen)?.root;
+		let pointer = connection.query_pointer(root).ok()?.reply().ok()?;
+		let (x, y) = (i32::from(pointer.root_x), i32::from(pointer.root_y));
+		monitors
+			.iter()
+			.find(|area| area.contains(x, y))
+			.or_else(|| monitors.first())
+			.copied()
 	}
 
 	fn configure(

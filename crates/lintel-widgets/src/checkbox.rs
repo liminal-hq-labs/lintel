@@ -58,6 +58,7 @@ pub struct Checkbox<Msg> {
 	label: UiText,
 	state: CheckState,
 	invalid: bool,
+	mnemonic: Option<char>,
 	on_change: Option<Rc<dyn Fn(bool) -> Msg>>,
 }
 
@@ -68,6 +69,7 @@ impl<Msg: 'static> Checkbox<Msg> {
 			label,
 			state: state.into(),
 			invalid: false,
+			mnemonic: None,
 			on_change: None,
 		}
 	}
@@ -75,6 +77,13 @@ impl<Msg: 'static> Checkbox<Msg> {
 	/// Marks the choice as not valid (a required box left off): the border is the error colour.
 	pub fn invalid(mut self, invalid: bool) -> Checkbox<Msg> {
 		self.invalid = invalid;
+		self
+	}
+
+	/// The letter that, with Alt, toggles the box and moves the focus to it: underlined in the
+	/// label while Alt is held.
+	pub fn mnemonic(mut self, letter: char) -> Checkbox<Msg> {
+		self.mnemonic = Some(letter);
 		self
 	}
 
@@ -207,6 +216,16 @@ impl<Msg: 'static> Widget<Msg> for Checkbox<Msg> {
 			colour,
 			TextAlign::Start,
 		);
+		if let Some(letter) = self.mnemonic {
+			cx.draw_mnemonic(
+				&self.label.resolve(),
+				&style,
+				area,
+				colour,
+				TextAlign::Start,
+				letter,
+			);
+		}
 		control::end(cx, opened);
 	}
 
@@ -241,6 +260,9 @@ impl<Msg: 'static> Widget<Msg> for Checkbox<Msg> {
 			CheckState::Mixed => Toggled::Mixed,
 		});
 		node.add_action(Action::Click);
+		if let Some(letter) = self.mnemonic {
+			node.set_access_key(control::access_key(letter));
+		}
 		if self.invalid {
 			node.set_invalid(accesskit::Invalid::True);
 		}
@@ -248,6 +270,14 @@ impl<Msg: 'static> Widget<Msg> for Checkbox<Msg> {
 	}
 
 	fn focusable(&self) -> bool {
+		true
+	}
+
+	fn mnemonic(&self) -> Option<char> {
+		self.mnemonic
+	}
+
+	fn mnemonic_focuses(&self) -> bool {
 		true
 	}
 

@@ -302,7 +302,7 @@ impl<Msg> TitleBarWidget<Msg> {
 	/// Does what `action` says, for a gesture at `at`.
 	fn perform(&self, cx: &mut EventCx<'_, Msg>, action: TitlebarAction, at: Point) {
 		match action.performed() {
-			TitlebarAction::ToggleMaximise => {
+			TitlebarAction::ToggleMaximise if cx.window().resizable => {
 				cx.command(Command::Window(WindowAction::ToggleMaximise));
 			}
 			TitlebarAction::Minimise => cx.command(Command::Window(WindowAction::Minimise)),
@@ -690,8 +690,9 @@ impl<Msg: Clone + 'static> TitleBar<Msg> {
 		let controls = |buttons: &[crate::window_buttons::ChromeButton]| {
 			window_controls(style, buttons, self.state, self.on_always_on_top)
 		};
-		let start_controls = controls(&start_buttons);
-		let end_controls = controls(&end_buttons);
+		// Window buttons come last in the Tab order, whichever side they are drawn on.
+		let start_controls = controls(&start_buttons).map(Element::tab_last);
+		let end_controls = controls(&end_buttons).map(Element::tab_last);
 
 		// A flush style gives the buttons the window's edge, so the bar pads that side by nothing.
 		let flush = style.is_flush();

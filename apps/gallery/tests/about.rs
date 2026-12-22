@@ -104,7 +104,6 @@ fn the_chip_copies_the_build_details_and_says_so_for_a_moment() {
 #[test]
 fn enter_on_the_chip_copies_too() {
 	let (mut ui, _) = shown();
-	ui.tab(); // the title bar's Close
 	ui.tab(); // the chip
 	ui.press(Key::Enter);
 	let commands = ui.take_commands();
@@ -144,7 +143,6 @@ fn a_link_hands_its_address_to_the_app() {
 #[test]
 fn the_switch_is_one_tab_stop_that_the_arrows_move() {
 	let (mut ui, _) = shown();
-	ui.tab(); // the title bar's Close
 	ui.tab(); // the chip
 	ui.tab(); // the switch's track
 	ui.press(Key::ArrowRight);

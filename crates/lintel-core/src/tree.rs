@@ -52,6 +52,12 @@ pub(crate) struct Node<Msg> {
 	/// The children that take part in layout and placement (not the overlays among them), when
 	/// that is not all of them.
 	pub flow: Option<Box<[usize]>>,
+	/// The view key of [`Element::initial_focus`](crate::element::Element::initial_focus).
+	pub initial_focus: Option<u64>,
+	/// This node or an ancestor is visited last by Tab.
+	pub tab_last: bool,
+	/// The element's automation id.
+	pub automation_id: Option<String>,
 }
 
 impl<Msg> Node<Msg> {
@@ -81,6 +87,8 @@ pub(crate) struct Tree<Msg> {
 	scroll_marks: IdMap<f64>,
 	/// Overlays (their roots) that asked to be closed by the last placement.
 	dismissals: Vec<usize>,
+	/// The window cannot be resized, so elements that need it to be are left out.
+	pub fixed_size: bool,
 }
 
 impl<Msg: 'static> Tree<Msg> {
@@ -92,6 +100,7 @@ impl<Msg: 'static> Tree<Msg> {
 			by_id: IdMap::default(),
 			engine: Engine::default(),
 			scroll_marks: IdMap::default(),
+			fixed_size: false,
 			dismissals: Vec::new(),
 		}
 	}
@@ -125,11 +134,13 @@ impl<Msg: 'static> Tree<Msg> {
 			disabled,
 			overlay,
 			region,
+			marks,
 			children,
 			..
 		} = element;
 		let index = self.nodes.len();
 		let disabled = disabled || parent_disabled;
+		let tab_last = marks.tab_last || (parent != NO_PARENT && self.nodes[parent].tab_last);
 		state.touch(id);
 		self.by_id.insert(id, index);
 		self.nodes.push(Node {
@@ -147,11 +158,18 @@ impl<Msg: 'static> Tree<Msg> {
 			overlay,
 			region,
 			flow: None,
+			initial_focus: marks.initial_focus,
+			tab_last,
+			automation_id: marks.automation_id,
 		});
 		if self.nodes[index].overlay.is_some() {
 			self.overlays.push(index);
 		}
-		for (position, child) in children.into_iter().enumerate() {
+		let fixed = self.fixed_size;
+		let children = children
+			.into_iter()
+			.filter(|child| !(fixed && child.marks.needs_resizable));
+		for (position, child) in children.enumerate() {
 			let child_id = match child.key {
 				Some(key) => id.keyed(key),
 				None => id.child(position),
@@ -568,13 +586,29 @@ impl<Msg: 'static> Tree<Msg> {
 	pub fn focus_order(&self) -> Vec<usize> {
 		// A modal overlay keeps Tab inside it.
 		let modal = self.topmost_modal();
-		self.nodes
-			.iter()
-			.enumerate()
-			.filter(|(index, _)| modal.is_none_or(|root| self.is_within(*index, root)))
-			.filter(|(index, _)| self.is_tab_stop(*index))
-			.map(|(index, _)| index)
-			.collect()
+		let mut order: Vec<usize> = (0..self.nodes.len())
+			.filter(|index| modal.is_none_or(|root| self.is_within(*index, root)))
+			.filter(|index| self.is_tab_stop(*index))
+			.collect();
+		// A stable sort: tree order within the content and within what comes last.
+		order.sort_by_key(|index| self.nodes[*index].tab_last);
+		order
+	}
+
+	/// The default button the keyboard can press now: the first enabled one, inside the topmost
+	/// modal overlay when there is one.
+	pub fn default_button(&self) -> Option<usize> {
+		self.find_enabled(|node| node.widget.is_default_button())
+	}
+
+	/// The first enabled node `wanted` accepts, inside the topmost modal overlay when there is
+	/// one.
+	pub fn find_enabled(&self, wanted: impl Fn(&Node<Msg>) -> bool) -> Option<usize> {
+		let modal = self.topmost_modal();
+		(0..self.nodes.len()).find(|index| {
+			let node = &self.nodes[*index];
+			!node.disabled && modal.is_none_or(|root| self.is_within(*index, root)) && wanted(node)
+		})
 	}
 
 	/// The nearest enabled, focusable node from `index` up through its ancestors.
@@ -651,6 +685,7 @@ impl<Msg: 'static> Tree<Msg> {
 			id: node.id,
 			scroll: node.scroll,
 			clock,
+			mnemonics: ui.modifiers.alt && !ui.modifiers.ctrl,
 		});
 		let scrolls = node.scroll.is_some();
 		if scrolls {

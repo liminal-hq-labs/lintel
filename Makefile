@@ -13,8 +13,10 @@ fmt:
 clippy:
 	cargo clippy --workspace --all-targets --locked -- -D warnings
 
+# The second run is the build that leaves out the mono and heading faces (UIK-453).
 test:
 	cargo nextest run --workspace --locked
+	cargo nextest run -p lintel-text --no-default-features --locked
 
 headers:
 	bash scripts/check-headers.sh

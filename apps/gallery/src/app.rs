@@ -18,6 +18,7 @@ use lintel_shell::dialog_window::{
 	AnswerSlot, DialogWindow, FileDialogRequest, FileKind, open, pick_in_background,
 };
 use lintel_shell::proxy::ShellProxy;
+use lintel_text::SharedText;
 use lintel_tokens::Theme;
 use lintel_widgets::about::{ABOUT_WINDOW, AboutDialog};
 use lintel_widgets::checkbox::CheckState;
@@ -33,7 +34,6 @@ use lintel_widgets::window_buttons::ControlsStyle;
 use crate::jobs::Job;
 use crate::pages::Page;
 use crate::settings::{CommandsRow, Settings};
-use crate::text::ShellText;
 use crate::view::canvas::{image_view, tile_grid, toolbar};
 use crate::view::inputs::{number_field, slider};
 use crate::view::layout::{scroll, section_split};
@@ -466,7 +466,7 @@ impl Gallery {
 				&shell,
 				window,
 				theme,
-				ShellText::new,
+				SharedText::new,
 				slot.clone(),
 				DialogAnswer::Dismissed,
 				move |_slot| AboutDialog::new(model, STYLE, Arc::new(crate::about::open_url)),
@@ -492,7 +492,7 @@ impl Gallery {
 				&shell,
 				window,
 				theme,
-				ShellText::new,
+				SharedText::new,
 				slot.clone(),
 				DialogAnswer::Dismissed,
 				move |slot| {

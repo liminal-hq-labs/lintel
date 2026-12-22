@@ -17,10 +17,8 @@ pub mod drive;
 pub mod jobs;
 pub mod pages;
 pub mod settings;
-mod text;
 mod view;
 
 pub use app::{Gallery, Launcher, Msg};
 pub use pages::Page;
 pub use settings::{Renderer, Settings};
-pub use text::ShellText;

@@ -80,6 +80,8 @@ pub struct Button<Msg> {
 	icon: Option<(RibbonIcon, bool)>,
 	toggled: Option<bool>,
 	hold: Option<(Msg, Msg)>,
+	default: bool,
+	mnemonic: Option<char>,
 }
 
 /// How a button is being held.
@@ -107,6 +109,8 @@ impl<Msg: Clone> Button<Msg> {
 			icon: None,
 			toggled: None,
 			hold: None,
+			default: false,
+			mnemonic: None,
 		}
 	}
 
@@ -128,6 +132,22 @@ impl<Msg: Clone> Button<Msg> {
 	/// the error colour and the button is announced as invalid. It still presses.
 	pub fn invalid(mut self, invalid: bool) -> Button<Msg> {
 		self.invalid = invalid;
+		self
+	}
+
+	/// Makes this the window's default button: Enter presses it unless what has the focus keeps
+	/// Enter for itself (a button, a list, a dropdown, a text field with its own submit), and
+	/// Ctrl+Enter presses it from anywhere. A secondary button is drawn as the primary one. Give
+	/// a view one default; with more, the first enabled one answers.
+	pub fn default_button(mut self, default: bool) -> Button<Msg> {
+		self.default = default;
+		self
+	}
+
+	/// The letter that, with Alt, presses the button: underlined in the label while Alt is held,
+	/// and reported to assistive technology as the access key "Alt+letter".
+	pub fn mnemonic(mut self, letter: char) -> Button<Msg> {
+		self.mnemonic = Some(letter);
 		self
 	}
 
@@ -231,7 +251,11 @@ impl<Msg> Button<Msg> {
 			pressed: pressed && !disabled,
 			..Default::default()
 		};
-		let mut look = match self.variant {
+		let variant = match self.variant {
+			ButtonVariant::Secondary if self.default => ButtonVariant::Primary,
+			other => other,
+		};
+		let mut look = match variant {
 			ButtonVariant::Primary => Look {
 				fill: Some(lift_under(
 					theme.chrome.accent,
@@ -279,10 +303,8 @@ impl<Msg> Button<Msg> {
 		};
 		if self.toggled == Some(true)
 			&& !disabled
-			&& matches!(
-				self.variant,
-				ButtonVariant::Secondary | ButtonVariant::Ghost
-			) {
+			&& matches!(variant, ButtonVariant::Secondary | ButtonVariant::Ghost)
+		{
 			// On: the chosen option's raised fill, with the pressed wash kept while it is down.
 			look.text = theme.text.primary;
 			if !interaction.pressed {
@@ -296,7 +318,7 @@ impl<Msg> Button<Msg> {
 			// The label drops to 40% of the primary text colour and a bordered button's outline to the
 			// subtle border, so the two states differ at a glance rather than by a shade.
 			look.text = theme.text.primary.with_opacity(DISABLED_TEXT);
-			if matches!(self.variant, ButtonVariant::Primary | ButtonVariant::Danger) {
+			if matches!(variant, ButtonVariant::Primary | ButtonVariant::Danger) {
 				look.fill = Some(theme.surface.hover);
 				look.outline = None;
 			} else if look.outline.is_some() {
@@ -414,6 +436,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 					look.text,
 					TextAlign::Center,
 				);
+				self.underline(cx, &style, text_area, look.text);
 			}
 			None => {
 				let style = cx.text_style("ui-base");
@@ -426,6 +449,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 					look.text,
 					TextAlign::Center,
 				);
+				self.underline(cx, &style, inner, look.text);
 			}
 		}
 	}
@@ -472,6 +496,9 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 		let mut node = Node::new(Role::Button);
 		node.set_label(self.name.as_ref().unwrap_or(&self.label).resolve());
 		node.add_action(Action::Click);
+		if let Some(letter) = self.mnemonic {
+			node.set_access_key(control::access_key(letter));
+		}
 		if self.invalid {
 			node.set_invalid(accesskit::Invalid::True);
 		}
@@ -485,12 +512,39 @@ impl<Msg: Clone + 'static> Widget<Msg> for Button<Msg> {
 		true
 	}
 
+	fn is_default_button(&self) -> bool {
+		self.default
+	}
+
+	fn mnemonic(&self) -> Option<char> {
+		self.mnemonic
+	}
+
 	fn focus_radius(&self, theme: &Theme) -> f32 {
 		theme.radius.md
 	}
 }
 
 impl<Msg: Clone + 'static> Button<Msg> {
+	fn underline(
+		&self,
+		cx: &mut PaintCx<'_>,
+		style: &lintel_core::text_measure::TextStyle,
+		area: Rect,
+		colour: Rgba,
+	) {
+		if let Some(letter) = self.mnemonic {
+			cx.draw_mnemonic(
+				&self.label.resolve(),
+				style,
+				area,
+				colour,
+				TextAlign::Center,
+				letter,
+			);
+		}
+	}
+
 	/// Handles the events of a holdable button. Returns whether the event is done with.
 	fn hold_event(
 		&self,

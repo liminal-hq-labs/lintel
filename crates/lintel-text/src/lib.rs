@@ -9,6 +9,7 @@
 //! - [`fonts`]: the four bundled OFL fonts, and the opt-in host fallback.
 //! - [`shaping`]: [`TextSystem`], the shaping cache and [`ShapedText`].
 //! - [`measure`]: [`Measurer`], core's `TextMeasure` over a style.
+//! - [`shared`]: [`SharedText`], core's `TextMeasure` with every style and the glyph runs.
 //! - [`bidi`], [`caret`], [`glyph_runs`]: queries on shaped text.
 //!
 //! ```
@@ -26,9 +27,11 @@ pub mod fonts;
 pub mod glyph_runs;
 pub mod measure;
 pub mod shaping;
+pub mod shared;
 
 pub use caret::{Affinity, Caret, CaretStop, Rect};
 pub use fonts::{Face, FontOptions};
 pub use glyph_runs::{Glyph, GlyphRun};
 pub use measure::Measurer;
 pub use shaping::{CacheStats, Direction, ShapedText, TextAlign, TextStyle, TextSystem};
+pub use shared::SharedText;

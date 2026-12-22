@@ -12,12 +12,12 @@
 
 use std::process::{Command, ExitCode};
 
-use lintel_gallery::ShellText;
 use lintel_gallery::settings::{self, Options, Settings};
 use lintel_gallery::{Gallery, Page};
 use lintel_i18n::{msg, t};
 use lintel_shell::app::ShellOptions;
 use lintel_shell::window::WindowConfig;
+use lintel_text::SharedText;
 use lintel_tokens::Theme;
 
 /// The window's logical size.
@@ -108,7 +108,7 @@ fn run(options: Options) -> ExitCode {
 		#[cfg(feature = "drive")]
 		drive: Some(Box::new(lintel_gallery::drive::actions())),
 	};
-	match lintel_shell::run(app, ShellText::new(), shell_options) {
+	match lintel_shell::run(app, SharedText::new(), shell_options) {
 		Ok(()) => ExitCode::SUCCESS,
 		Err(error) => {
 			eprintln!("lintel-gallery: {error}");

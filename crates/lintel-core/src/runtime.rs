@@ -201,6 +201,8 @@ pub struct Runtime<A: App> {
 	roving_origin: std::collections::HashMap<WidgetId, WidgetId>,
 	/// A region the app asked to focus, done once the view is current.
 	region_request: Option<String>,
+	/// The view the focus was last started in (see [`Element::initial_focus`]).
+	initial_focus: Option<u64>,
 	/// The popups the last paint asked for (see [`crate::popup`]).
 	popup_frames: std::cell::RefCell<Vec<crate::popup::PopupFrame>>,
 	stats: Stats,
@@ -271,6 +273,7 @@ impl<A: App> Runtime<A> {
 			roving_focus: std::collections::HashMap::new(),
 			roving_origin: std::collections::HashMap::new(),
 			region_request: None,
+			initial_focus: None,
 			popup_frames: std::cell::RefCell::new(Vec::new()),
 			stats: Stats::default(),
 		}
@@ -503,6 +506,21 @@ impl<A: App> Runtime<A> {
 	pub fn popup_frames(&mut self) -> Vec<crate::popup::PopupFrame> {
 		self.frame();
 		self.popup_frames.borrow().clone()
+	}
+
+	/// Says whether the window can be resized (it can until told otherwise). A fixed-size window
+	/// has no maximise button: elements marked
+	/// [`needs_resizable`](crate::element::Element::needs_resizable) are left out, and a double
+	/// click on the title bar does not maximise.
+	pub fn set_resizable(&mut self, resizable: bool) -> Outcome {
+		if self.ui.window.resizable != resizable {
+			self.ui.window.resizable = resizable;
+			self.tree.fixed_size = !resizable;
+			self.dirty.view = true;
+			self.dirty.paint = true;
+			self.dirty.access = true;
+		}
+		self.outcome()
 	}
 
 	/// Sets the window's logical size and its scale factor (physical pixels per logical pixel).
@@ -1035,16 +1053,20 @@ impl<A: App> Runtime<A> {
 				}
 			}
 			Event::Key(key) => {
-				self.ui.modifiers = key.modifiers;
+				self.take_modifiers(key.modifiers);
 				self.key(key);
 			}
-			Event::ModifiersChanged(modifiers) => self.ui.modifiers = modifiers,
+			Event::ModifiersChanged(modifiers) => self.take_modifiers(modifiers),
 			Event::Ime(ime) => self.send_to_focused(&WidgetEvent::Ime(ime)),
 			Event::Paste(text) => self.send_to_focused(&WidgetEvent::Paste(text)),
-			Event::InputInterrupted => self.release_held_input(),
+			Event::InputInterrupted => {
+				self.release_held_input();
+				self.take_modifiers(crate::event::Modifiers::NONE);
+			}
 			Event::WindowFocused(focused) => {
 				if !focused {
 					self.release_held_input();
+					self.take_modifiers(crate::event::Modifiers::NONE);
 				}
 				if self.ui.window.focused != focused {
 					self.ui.window.focused = focused;
@@ -1385,6 +1407,108 @@ impl<A: App> Runtime<A> {
 		self.clicks.release();
 	}
 
+	/// Keeps the modifiers held. Alt going down or up repaints, for the mnemonic underlines.
+	fn take_modifiers(&mut self, modifiers: crate::event::Modifiers) {
+		let shown = |held: crate::event::Modifiers| held.alt && !held.ctrl;
+		if shown(modifiers) != shown(self.ui.modifiers) {
+			self.dirty.paint = true;
+		}
+		self.ui.modifiers = modifiers;
+	}
+
+	/// Clicks node `index` as the keyboard does.
+	fn activate(&mut self, index: usize) {
+		let pos = centre(self.tree.nodes[index].rect);
+		self.deliver(
+			index,
+			&WidgetEvent::Click {
+				pos,
+				button: PointerButton::Primary,
+			},
+		);
+	}
+
+	/// Enter on the default button: anywhere with Ctrl (`anywhere`), else only when what has the
+	/// focus does not keep Enter for itself. Returns whether the button was pressed.
+	fn press_default(&mut self, anywhere: bool) -> bool {
+		let Some(button) = self.tree.default_button() else {
+			return false;
+		};
+		if !anywhere && let Some(focus) = self.ui.focus.and_then(|id| self.tree.index_of(id)) {
+			let chain = self.tree.chain(focus);
+			// An open menu or list keeps the keyboard to itself.
+			let elsewhere = chain.iter().any(|at| {
+				self.tree.nodes[*at].overlay.is_some() && !self.tree.is_within(button, *at)
+			});
+			if elsewhere
+				|| chain
+					.iter()
+					.any(|at| self.tree.nodes[*at].widget.keeps_enter())
+			{
+				return false;
+			}
+		}
+		self.activate(button);
+		true
+	}
+
+	/// Alt and a letter: presses the widget with that mnemonic.
+	fn press_mnemonic(&mut self, typed: &str) {
+		let mut letters = typed.chars();
+		let (Some(letter), None) = (letters.next(), letters.next()) else {
+			return;
+		};
+		let Some(index) = self.tree.find_enabled(|node| {
+			node.widget
+				.mnemonic()
+				.is_some_and(|own| own.to_lowercase().eq(letter.to_lowercase()))
+		}) else {
+			return;
+		};
+		if self.tree.nodes[index].widget.mnemonic_focuses() {
+			self.set_focus(Some(index), true);
+		}
+		self.activate(index);
+	}
+
+	/// Starts the focus where the view says, when the view it names is a new one.
+	fn start_focus(&mut self, visible: bool) {
+		let Some((marked, view)) = self
+			.tree
+			.nodes
+			.iter()
+			.enumerate()
+			.find_map(|(index, node)| Some((index, node.initial_focus?)))
+		else {
+			self.initial_focus = None;
+			return;
+		};
+		if self.initial_focus == Some(view) {
+			return;
+		}
+		// Behind a modal dialog the page waits its turn.
+		if self
+			.tree
+			.topmost_modal()
+			.is_some_and(|root| !self.tree.is_within(marked, root))
+		{
+			return;
+		}
+		let target = if self.tree.is_tab_stop(marked) {
+			Some(marked)
+		} else {
+			self.tree
+				.first_focusable_within(marked)
+				.or_else(|| self.tree.default_button())
+		};
+		// With nothing to focus yet (a page still busy), the next rebuild tries again.
+		let Some(target) = target else {
+			return;
+		};
+		self.initial_focus = Some(view);
+		self.set_focus(Some(target), visible);
+	}
+
 	fn key(&mut self, key: KeyEvent) {
 		self.held.track(&key);
 		let start = self
@@ -1396,7 +1520,27 @@ impl<A: App> Runtime<A> {
 			self.ui.focus_visible = true;
 			self.dirty.paint = true;
 		}
+		let plain_enter = key.key == Key::Enter && !key.modifiers.alt && !key.modifiers.shift;
+		if plain_enter
+			&& key.pressed
+			&& !key.repeat
+			&& key.modifiers.ctrl
+			&& self.press_default(true)
+		{
+			return;
+		}
 		let consumed = self.bubble(start, &WidgetEvent::Key(key.clone())).is_some();
+		if !consumed && key.pressed && !key.repeat {
+			if plain_enter && !key.modifiers.ctrl && !key.modifiers.logo {
+				self.press_default(false);
+			}
+			if key.modifiers.alt
+				&& !key.modifiers.ctrl
+				&& let Key::Character(typed) = &key.key
+			{
+				self.press_mnemonic(typed);
+			}
+		}
 		// Escape that nothing took closes the topmost overlay that can be closed.
 		if !consumed
 			&& key.pressed
@@ -1868,6 +2012,8 @@ impl<A: App> Runtime<A> {
 	/// Brings the tree up to date: rebuild, layout and placement, as far as they are dirty.
 	fn ensure_current(&mut self) {
 		let rebuilt = self.dirty.view;
+		// Read before a focused widget that left the tree takes the ring with it.
+		let ring = self.ui.focus_visible;
 		if self.dirty.view {
 			let started = std::time::Instant::now();
 			let root = self.app.view();
@@ -1932,6 +2078,9 @@ impl<A: App> Runtime<A> {
 		}
 		if rebuilt {
 			self.settle_overlay_focus();
+		}
+		if rebuilt {
+			self.start_focus(ring);
 		}
 	}
 

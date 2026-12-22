@@ -62,6 +62,10 @@ pub enum WindowKey {
 /// What the shell needs from whatever a window shows. Implemented for core's
 /// [`Runtime`], so the main window and every dialog go through one path.
 pub trait Host {
+	/// Says whether the window can be resized and maximised. A host with no widgets ignores it.
+	fn set_resizable(&mut self, _resizable: bool) -> Outcome {
+		self.outcome()
+	}
 	/// Sets the logical size and the scale factor.
 	fn set_viewport(&mut self, size: Size, scale: f64) -> Outcome;
 	/// Routes an event.
@@ -193,6 +197,10 @@ impl<A: App> Host for Runtime<A> {
 	#[cfg(feature = "drive")]
 	fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
 		Some(self)
+	}
+
+	fn set_resizable(&mut self, resizable: bool) -> Outcome {
+		Runtime::set_resizable(self, resizable)
 	}
 
 	fn set_viewport(&mut self, size: Size, scale: f64) -> Outcome {

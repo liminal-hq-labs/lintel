@@ -18,8 +18,8 @@ use lintel_core::window_controls::WindowControls;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowAttributes};
 
-use super::{Chrome, ChromeLayout, WindowsPlatform};
-use crate::app::{NativeWindow, ShellError, ShellOptions, WindowHooks};
+use super::{Chrome, ChromeLayout, WindowsPlatform, ffi};
+use crate::app::{NativeWindow, ScreenArea, ShellError, ShellOptions, WindowHooks};
 use crate::child::ChildSpec;
 use crate::clipboard::{ArboardClipboard, Clipboard};
 use crate::render::BackendPresenter;
@@ -31,6 +31,30 @@ pub fn hwnd_of(window: &Window) -> Option<isize> {
 		RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
 		_ => None,
 	}
+}
+
+fn work_area_at_pointer() -> Option<ScreenArea> {
+	let mut cursor = ffi::Point::default();
+	let mut info = ffi::MonitorInfo {
+		size: size_of::<ffi::MonitorInfo>() as u32,
+		monitor: ffi::Rect::default(),
+		work: ffi::Rect::default(),
+		flags: 0,
+	};
+	// SAFETY: writes one `POINT` and one `MONITORINFO` we own, the latter with its size set.
+	let ok = unsafe {
+		ffi::GetCursorPos(&mut cursor) != 0
+			&& ffi::GetMonitorInfoW(
+				ffi::MonitorFromPoint(cursor, ffi::MONITOR_DEFAULTTONEAREST),
+				&mut info,
+			) != 0
+	};
+	ok.then(|| ScreenArea {
+		x: info.work.left,
+		y: info.work.top,
+		width: (info.work.right - info.work.left).max(0) as u32,
+		height: (info.work.bottom - info.work.top).max(0) as u32,
+	})
 }
 
 /// The layout a window's caption uses: `base` for the main window, and for a child no caption and
@@ -66,6 +90,11 @@ impl NativeWindow for AttachedChrome {
 impl WindowHooks for WindowsPlatform {
 	fn session(&self, _display: &dyn HasDisplayHandle) -> Session {
 		Session::Other
+	}
+
+	/// The work area (the monitor less the task bar) of the monitor under the pointer.
+	fn pointer_area(&self, _monitors: &[ScreenArea]) -> Option<ScreenArea> {
+		work_area_at_pointer()
 	}
 
 	fn configure(

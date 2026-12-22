@@ -32,7 +32,9 @@ use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
-use winit::window::{CursorIcon, ResizeDirection, Window, WindowAttributes, WindowId, WindowLevel};
+use winit::window::{
+	CursorIcon, ResizeDirection, Window, WindowAttributes, WindowButtons, WindowId, WindowLevel,
+};
 
 use crate::child::{
 	ChildId, ChildRequest, ChildSpec, Host, ModalStack, Wake, WindowKey, centre_on,
@@ -60,6 +62,36 @@ fn clock_instant(time: std::time::Duration) -> std::time::Instant {
 	clock_epoch() + time
 }
 
+/// A rectangle of the screen, in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScreenArea {
+	/// The left edge.
+	pub x: i32,
+	/// The top edge.
+	pub y: i32,
+	/// The width.
+	pub width: u32,
+	/// The height.
+	pub height: u32,
+}
+
+impl ScreenArea {
+	/// Whether the point is inside.
+	pub fn contains(&self, x: i32, y: i32) -> bool {
+		x >= self.x
+			&& y >= self.y
+			&& i64::from(x) < i64::from(self.x) + i64::from(self.width)
+			&& i64::from(y) < i64::from(self.y) + i64::from(self.height)
+	}
+
+	/// Where the top left corner of a window of `size` goes to sit in the middle. A window larger
+	/// than the area starts at the area's corner, so its title bar is on screen.
+	pub fn centre(&self, size: (u32, u32)) -> (i32, i32) {
+		let (x, y) = centre_on((self.x, self.y), (self.width, self.height), size);
+		(x.max(self.x), y.max(self.y))
+	}
+}
+
 /// Logical pixels one wheel notch scrolls.
 pub const LINE_PIXELS: f64 = 40.0;
 
@@ -70,6 +102,12 @@ pub type AppearanceNotify = Box<dyn Fn(lintel_core::appearance::Appearance) + Se
 pub trait WindowHooks: 'static {
 	/// Which windowing system `display` is.
 	fn session(&self, display: &dyn HasDisplayHandle) -> Session;
+	/// The area a centred window goes in: the monitor under the pointer, or its work area, in
+	/// physical pixels. `monitors` are the event loop's monitors. `None` where the window system
+	/// does not say or does not let a client place its window.
+	fn pointer_area(&self, _monitors: &[ScreenArea]) -> Option<ScreenArea> {
+		None
+	}
 
 	/// Adds the attributes only this platform has (an application id, an X11 window type). `child`
 	/// is `Some` for a child window.
@@ -624,6 +662,49 @@ impl<H: WindowHooks> Shell<H> {
 				frame_width + 2.0 * margin,
 				frame_height + 2.0 * margin,
 			));
+		// A centred window: the area under the pointer and the scale of the monitor it is on.
+		let area = (config.centred && child.is_none())
+			.then(|| {
+				let monitors: Vec<(ScreenArea, f64)> = event_loop
+					.available_monitors()
+					.map(|monitor| {
+						let at = monitor.position();
+						let size = monitor.size();
+						let area = ScreenArea {
+							x: at.x,
+							y: at.y,
+							width: size.width,
+							height: size.height,
+						};
+						(area, monitor.scale_factor())
+					})
+					.collect();
+				let areas: Vec<ScreenArea> = monitors.iter().map(|(area, _)| *area).collect();
+				let area = self.hooks.pointer_area(&areas)?;
+				let middle = (
+					area.x.saturating_add((area.width / 2) as i32),
+					area.y.saturating_add((area.height / 2) as i32),
+				);
+				let scale = monitors
+					.iter()
+					.find(|(monitor, _)| monitor.contains(middle.0, middle.1))
+					.map_or(1.0, |(_, scale)| *scale);
+				Some((area, scale))
+			})
+			.flatten();
+		if let Some((area, scale)) = area {
+			let at = area.centre((
+				((frame_width + 2.0 * margin) * scale).round() as u32,
+				((frame_height + 2.0 * margin) * scale).round() as u32,
+			));
+			attributes = attributes.with_position(PhysicalPosition::new(at.0, at.1));
+		}
+		if !config.resizable {
+			// `resizable` alone leaves Windows' maximise box, and with it the double click on the
+			// caption and Win+Up.
+			attributes =
+				attributes.with_enabled_buttons(WindowButtons::CLOSE | WindowButtons::MINIMIZE);
+		}
 		if let Some(child) = child
 			&& child.centre
 			&& let Some(parent) = self
@@ -708,6 +789,12 @@ impl<H: WindowHooks> Shell<H> {
 			&window,
 			self.winit_proxy.clone(),
 		);
+		if let Some((area, _)) = area {
+			// Again with the size the window really has.
+			let size = window.outer_size();
+			let at = area.centre((size.width, size.height));
+			window.set_outer_position(PhysicalPosition::new(at.0, at.1));
+		}
 		window.set_visible(true);
 		let scale = window.scale_factor();
 		log!("session: {session:?}, scale {scale}");
@@ -747,6 +834,7 @@ impl<H: WindowHooks> Shell<H> {
 				surface.host.set_popups(true);
 			}
 		}
+		surface.host.set_resizable(config.resizable);
 		let appearance = self.current_appearance();
 		surface.feed([Event::Appearance(appearance)]);
 		surface.window.request_redraw();
@@ -810,6 +898,7 @@ impl<H: WindowHooks> Shell<H> {
 			size: spec.size,
 			min_size: spec.size,
 			resizable: spec.resizable,
+			centred: false,
 			..self.config.clone()
 		};
 		let config = WindowConfig {
@@ -871,6 +960,9 @@ impl<H: WindowHooks> Shell<H> {
 				match command {
 					Command::Window(action) => {
 						let surface = &mut self.surfaces[index];
+						if action == WindowAction::ToggleMaximise && !surface.resizable {
+							continue;
+						}
 						// The platform's own controls, when it has them, close by asking the window,
 						// which comes back as `CloseRequested`.
 						let native_controls =
@@ -1545,6 +1637,19 @@ mod tests {
 
 	fn press(key: WinitKey, text: Option<&str>, modifiers: Modifiers) -> Option<KeyEvent> {
 		translate_key(&key, true, false, modifiers, text)
+	}
+
+	#[test]
+	fn a_window_is_centred_in_the_area_and_never_starts_off_it() {
+		let area = ScreenArea {
+			x: 1920,
+			y: 40,
+			width: 1000,
+			height: 600,
+		};
+		assert_eq!(area.centre((640, 420)), (2100, 130));
+		assert_eq!(area.centre((1200, 700)), (1920, 40));
+		assert!(area.contains(1920, 40) && !area.contains(2920, 40));
 	}
 
 	#[test]

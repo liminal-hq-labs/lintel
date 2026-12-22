@@ -138,3 +138,7 @@ pub(crate) fn ellipsise(
 
 /// The mark that ends a shortened title.
 pub(crate) const ELLIPSIS: &str = "…"; // check-i18n: allow
+/// The access key assistive technology is told for a mnemonic.
+pub(crate) fn access_key(letter: char) -> String {
+	format!("Alt+{}", letter.to_uppercase())
+}

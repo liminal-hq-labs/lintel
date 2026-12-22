@@ -14,11 +14,17 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["mono-font", "heading-font"]
+# The faces `lintel-text` may leave out.
+mono-font = ["lintel-text/mono-font"]
+heading-font = ["lintel-text/heading-font"]
+
 [dependencies]
 lintel-tokens = { path = "../lintel-tokens" }
 lintel-i18n = { path = "../lintel-i18n" }
 lintel-scene = { path = "../lintel-scene" }
-lintel-text = { path = "../lintel-text" }
+lintel-text = { path = "../lintel-text", default-features = false }
 lintel-core = { path = "../lintel-core" }
 # The accessibility nodes widgets describe themselves with; the version core uses.
 accesskit = "=0.25.2"

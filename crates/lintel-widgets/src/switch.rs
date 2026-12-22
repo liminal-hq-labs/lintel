@@ -38,6 +38,7 @@ fn track_height(theme: &Theme) -> f64 {
 pub struct Switch<Msg> {
 	label: UiText,
 	on: bool,
+	mnemonic: Option<char>,
 	on_change: Option<Rc<dyn Fn(bool) -> Msg>>,
 }
 
@@ -47,8 +48,16 @@ impl<Msg: 'static> Switch<Msg> {
 		Switch {
 			label,
 			on,
+			mnemonic: None,
 			on_change: None,
 		}
+	}
+
+	/// The letter that, with Alt, flips the switch and moves the focus to it: underlined in the
+	/// label while Alt is held.
+	pub fn mnemonic(mut self, letter: char) -> Switch<Msg> {
+		self.mnemonic = Some(letter);
+		self
 	}
 
 	/// What the app receives when the switch is flipped: the value it should now hold.
@@ -140,6 +149,16 @@ impl<Msg: 'static> Widget<Msg> for Switch<Msg> {
 			colour,
 			TextAlign::Start,
 		);
+		if let Some(letter) = self.mnemonic {
+			cx.draw_mnemonic(
+				&self.label.resolve(),
+				&style,
+				area,
+				colour,
+				TextAlign::Start,
+				letter,
+			);
+		}
 		control::end(cx, opened);
 	}
 
@@ -174,10 +193,21 @@ impl<Msg: 'static> Widget<Msg> for Switch<Msg> {
 			Toggled::False
 		});
 		node.add_action(Action::Click);
+		if let Some(letter) = self.mnemonic {
+			node.set_access_key(control::access_key(letter));
+		}
 		Some(Access::new(node))
 	}
 
 	fn focusable(&self) -> bool {
+		true
+	}
+
+	fn mnemonic(&self) -> Option<char> {
+		self.mnemonic
+	}
+
+	fn mnemonic_focuses(&self) -> bool {
 		true
 	}
 
