@@ -254,3 +254,38 @@ fn an_interruption_releases_like_a_focus_loss() {
 	assert!(seen.iter().any(|line| line.starts_with("inner up")));
 	assert!(!seen.iter().any(|line| line.contains("click")));
 }
+
+#[test]
+fn shift_on_its_own_is_a_key_that_leaves_the_focus_ring_and_the_modifiers_alone() {
+	let log = Log::default();
+	let mut app = app(&log);
+	let at = centre(id_rect(&mut app, 1));
+	app.handle_event(Event::PointerPressed {
+		pos: at,
+		button: PointerButton::Primary,
+	});
+	app.handle_event(Event::PointerReleased {
+		pos: at,
+		button: PointerButton::Primary,
+	});
+	lines(&log);
+	assert!(!app.focus_visible());
+	press_key(&mut app, Key::Shift);
+	assert!(!app.focus_visible(), "Shift-click shows no focus ring");
+	assert_eq!(
+		lines(&log),
+		[
+			"inner key Shift pressed=true repeat=false mods=false",
+			"outer key Shift pressed=true repeat=false mods=false",
+		]
+	);
+	// The window going away releases it, as it does any held key.
+	app.handle_event(Event::WindowFocused(false));
+	assert_eq!(
+		lines(&log),
+		[
+			"inner key Shift pressed=false repeat=false mods=false",
+			"outer key Shift pressed=false repeat=false mods=false",
+		]
+	);
+}

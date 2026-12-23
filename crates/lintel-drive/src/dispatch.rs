@@ -756,6 +756,9 @@ pub fn parse_key(name: &str) -> Result<Key, DriveError> {
 		"PageUp" => Key::PageUp,
 		"PageDown" => Key::PageDown,
 		"Alt" => Key::Alt,
+		"Shift" => Key::Shift,
+		"Control" | "Ctrl" => Key::Control,
+		"Super" => Key::Logo,
 		other => {
 			if let Some(number) = other.strip_prefix('F').and_then(|n| n.parse::<u8>().ok())
 				&& (1..=24).contains(&number)
@@ -766,7 +769,7 @@ pub fn parse_key(name: &str) -> Result<Key, DriveError> {
 				return Ok(Key::Character(other.to_string()));
 			}
 			return Err(DriveError::bad(format!(
-				"unknown key {other:?}; use Enter, Tab, Escape, Space, Backspace, Delete, an arrow, Home, End, PageUp, PageDown, F1 to F24 or one character"
+				"unknown key {other:?}; use Enter, Tab, Escape, Space, Backspace, Delete, an arrow, Home, End, PageUp, PageDown, Alt, Shift, Control, Super, F1 to F24 or one character"
 			)));
 		}
 	})

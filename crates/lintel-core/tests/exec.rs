@@ -1026,3 +1026,13 @@ fn a_pool_runs_lower_priorities_first_and_equal_ones_in_order() {
 	settle(&mut app);
 	assert_eq!(seen(&app), vec![0, 4, 2, 3, 1]);
 }
+
+#[test]
+fn a_message_returned_from_started_is_handled_without_waiting_for_an_event() {
+	let runtime = start(Model {
+		start: Some(Box::new(|| Task::done(Msg::Got(7)))),
+		..Model::default()
+	});
+	assert_eq!(seen(&runtime), vec![7]);
+	assert_eq!(runtime.app().calls, ["appearance", "width", "started"]);
+}

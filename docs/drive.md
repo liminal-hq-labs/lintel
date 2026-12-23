@@ -87,7 +87,7 @@ A **selector** has any of `id`, `path`, `role`, `name`, `value`, `level`, `state
 
 `act` takes `action` (`click`, `double_click`, `right_click`, `middle_click`, `hover`, `leave`, `press`, `release`, `scroll`, `drag`, `focus`, `invoke`, `set_value`) and a `target`: a selector, resolved to the middle of the node's box (it must be exactly one visible node), or a point `{x, y}`. `click` on a disabled node is `disabled` unless `force` is set. `scroll` takes `dx` and `dy`; `drag` takes `to` and `steps`; `modifiers` (`ctrl`, `shift`, `alt`, `super`) are held for the action. `focus`, `invoke` and `set_value` are AccessKit's `Focus`, `Click` and `SetValue`, with no pointer path.
 
-`keys` takes `action` and Lintel's key names: `Enter`, `Tab`, `Escape`, `Space`, `Backspace`, `Delete`, the arrows, `Home`, `End`, `PageUp`, `PageDown`, `F1` to `F24`, or one character. `type` sends one typed key press per character; `commit` sends text as an input method does; `target` focuses a node first; `repeat` repeats.
+`keys` takes `action` and Lintel's key names: `Enter`, `Tab`, `Escape`, `Space`, `Backspace`, `Delete`, the arrows, `Home`, `End`, `PageUp`, `PageDown`, `Alt`, `Shift`, `Control`, `Super`, `F1` to `F24`, or one character. `type` sends one typed key press per character; `commit` sends text as an input method does; `target` focuses a node first; `repeat` repeats.
 
 Every mutating call settles: it pumps the app and returns `settled: true` once nothing is queued and no animation wants a frame, or `false` after 250 ms. Work running on another thread is not visible until it posts its result, so to wait for a build, use `wait_for` on a node, text or log line.
 

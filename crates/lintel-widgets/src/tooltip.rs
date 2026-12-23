@@ -191,7 +191,9 @@ impl Hover {
 			WidgetEvent::PointerLeave
 			| WidgetEvent::PointerDown { .. }
 			| WidgetEvent::Click { .. } => Hover::leave(cx),
-			WidgetEvent::Key(key) if key.pressed => Hover::leave(cx),
+			WidgetEvent::Key(key) if key.pressed && !key.key.is_quiet_modifier() => {
+				Hover::leave(cx);
+			}
 			_ => {}
 		}
 	}

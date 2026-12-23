@@ -1499,6 +1499,9 @@ pub fn translate_key(
 			NamedKey::PageUp => Key::PageUp,
 			NamedKey::PageDown => Key::PageDown,
 			NamedKey::Alt => Key::Alt,
+			NamedKey::Shift => Key::Shift,
+			NamedKey::Control => Key::Control,
+			NamedKey::Super => Key::Logo,
 			other => Key::Function(function_number(*other)?),
 		},
 		WinitKey::Character(text) => Key::Character(text.to_string()),
@@ -1583,6 +1586,9 @@ mod tests {
 			(NamedKey::PageDown, Key::PageDown),
 			(NamedKey::F5, Key::Function(5)),
 			(NamedKey::Alt, Key::Alt),
+			(NamedKey::Shift, Key::Shift),
+			(NamedKey::Control, Key::Control),
+			(NamedKey::Super, Key::Logo),
 		] {
 			// winit reports Enter and Tab with control characters as their text.
 			let event =

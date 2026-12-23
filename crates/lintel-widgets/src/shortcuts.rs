@@ -473,7 +473,10 @@ impl<Msg: Clone + 'static> Widget<Msg> for ShortcutHost<Msg> {
 			}
 			if key.key == Key::Alt {
 				let alone = std::mem::take(&mut cx.state_mut::<HostState>().alt_alone);
-				if alone
+				// Alt+Tab, for one: the desktop took the rest of the chord.
+				if cx.interrupted() {
+					self.hint(cx, false);
+				} else if alone
 					&& let Some(menus) = &self.menus
 					&& menus.open_first(cx)
 				{

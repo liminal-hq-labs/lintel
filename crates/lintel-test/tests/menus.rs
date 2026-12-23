@@ -1062,3 +1062,39 @@ fn a_menu_leaves_the_content_alone() {
 	let after = ui.rect_named("Account");
 	assert_eq!(before, after, "an open menu floats; nothing moves down");
 }
+
+#[test]
+fn alt_taken_by_the_window_switcher_opens_nothing() {
+	// The desktop takes Tab for its switcher, so the app sees Alt go down and then the focus go.
+	let mut ui = shown(Demo::new());
+	ui.event(alt_down());
+	ui.window_focus(false);
+	assert_eq!(open(&mut ui), None);
+	assert!(!ui.app().menus.alt_hint(), "the marked letters hide");
+	// Back in the window, the release of that same Alt opens nothing either.
+	ui.window_focus(true);
+	ui.event(alt_up());
+	assert_eq!(open(&mut ui), None);
+	// A lone Alt still opens the first menu.
+	ui.press(Key::Alt);
+	assert!(open(&mut ui).is_some());
+}
+
+#[test]
+fn alt_held_when_something_else_takes_the_input_opens_nothing() {
+	let mut ui = shown(Demo::new());
+	ui.event(alt_down());
+	ui.event(Event::InputInterrupted);
+	assert_eq!(open(&mut ui), None);
+	assert!(!ui.app().menus.alt_hint());
+}
+
+#[test]
+fn alt_with_shift_is_not_a_lone_alt() {
+	// Alt+Shift changes the keyboard layout on many desktops.
+	let mut ui = shown(Demo::new());
+	ui.event(alt_down());
+	ui.press_with(Key::Shift, alt());
+	ui.event(alt_up());
+	assert_eq!(open(&mut ui), None);
+}
