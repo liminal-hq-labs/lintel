@@ -465,6 +465,10 @@ jobs:
           tool: nextest
 
       - name: Run the tests
+        # The hosted runner's software adapter crashes wgpu with an access violation. No adapter has
+        # this name, so the GPU tests skip as they do on Linux; `windows-gpu-parity` covers the GPU.
+        env:
+          WGPU_ADAPTER_NAME: no-adapter-on-this-runner
         run: cargo nextest run --workspace --locked --profile ci
 
       - name: Upload the JUnit report
