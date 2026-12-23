@@ -549,6 +549,7 @@ pub struct EventCx<'a, Msg> {
 	pub(crate) interaction: Interaction,
 	pub(crate) window: WindowState,
 	pub(crate) modifiers: Modifiers,
+	pub(crate) interrupted: bool,
 	pub(crate) state: &'a mut StateMap,
 	pub(crate) children: &'a [WidgetId],
 	pub(crate) stops: &'a [WidgetId],
@@ -623,6 +624,13 @@ impl<Msg> EventCx<'_, Msg> {
 	/// The window's own state.
 	pub fn window(&self) -> WindowState {
 		self.window
+	}
+
+	/// Whether the release being handled is one core made because the input was taken away (see
+	/// [`Event::InputInterrupted`](crate::event::Event::InputInterrupted)), not one the person
+	/// made. End a hold on it as on any release, but do not start anything a tap would start.
+	pub fn interrupted(&self) -> bool {
+		self.interrupted
 	}
 
 	/// The modifier keys held now: Shift and Ctrl for a click that extends or toggles a selection.

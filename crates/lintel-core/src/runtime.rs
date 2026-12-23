@@ -99,6 +99,8 @@ struct Held {
 	button: Option<PointerButton>,
 	/// The last place the pointer was, for the release a lost press gets.
 	pos: Point,
+	/// The releases being delivered are core's own, because the input was taken away.
+	interrupted: bool,
 }
 
 impl Held {
@@ -548,6 +550,8 @@ impl<A: App> Runtime<A> {
 		let task = self.app.started();
 		self.run(task);
 		self.dirty.view = true;
+		// A message it returned is handled now: nothing else would wake the loop for it.
+		self.flush();
 	}
 
 	/// Switches theme: sizes may change, so layout runs again.
@@ -1035,7 +1039,11 @@ impl<A: App> Runtime<A> {
 				}
 			}
 			Event::Key(key) => {
-				self.ui.modifiers = key.modifiers;
+				// Platforms differ on whether a modifier's own press already counts itself, so what
+				// is held comes from `ModifiersChanged`, which follows it.
+				if !key.key.is_quiet_modifier() {
+					self.ui.modifiers = key.modifiers;
+				}
 				self.key(key);
 			}
 			Event::ModifiersChanged(modifiers) => self.ui.modifiers = modifiers,
@@ -1338,6 +1346,7 @@ impl<A: App> Runtime<A> {
 	/// at the last position with the held button. No click follows, so nothing is activated. Does
 	/// nothing when nothing is held.
 	fn release_held_input(&mut self) {
+		self.held.interrupted = true;
 		for key in std::mem::take(&mut self.held.keys) {
 			self.key(KeyEvent {
 				key,
@@ -1361,6 +1370,7 @@ impl<A: App> Runtime<A> {
 			}
 		}
 		self.clicks.release();
+		self.held.interrupted = false;
 	}
 
 	fn pointer_released(&mut self, pos: Point, button: PointerButton) {
@@ -1392,7 +1402,11 @@ impl<A: App> Runtime<A> {
 			.focus
 			.and_then(|id| self.tree.index_of(id))
 			.unwrap_or(0);
-		if key.pressed && self.ui.focus.is_some() && !self.ui.focus_visible {
+		if key.pressed
+			&& !key.key.is_quiet_modifier()
+			&& self.ui.focus.is_some()
+			&& !self.ui.focus_visible
+		{
 			self.ui.focus_visible = true;
 			self.dirty.paint = true;
 		}
@@ -1729,6 +1743,7 @@ impl<A: App> Runtime<A> {
 				interaction,
 				window: self.ui.window,
 				modifiers: self.ui.modifiers,
+				interrupted: self.held.interrupted,
 				state: &mut self.state,
 				children: &children,
 				stops: &stops,

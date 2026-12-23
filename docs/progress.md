@@ -2,6 +2,19 @@
 
 A phase log, newest first. Each entry says what is done and what is next, so a fresh agent can resume from this file and `docs/work-packages.md`.
 
+## 2026-12-23 — Start-up messages, Alt+Tab and Shift on its own
+
+### Done
+
+- A message returned from `App::started` is handled before the first frame (UIK-458).
+- Alt+Tab opens no menu: `EventCx::interrupted` and `ShortcutHost` (UIK-459).
+- `Key::Shift`, `Key::Control` and `Key::Logo` (UIK-460), by name in the drive interface too.
+- Tests in `lintel-core` (`exec.rs`, `held_input.rs`), `lintel-shell` (`app.rs`) and `lintel-test` (`menus.rs`).
+
+### Next
+
+- `a_pool_runs_lower_priorities_first_and_equal_ones_in_order` fails about once in 300 runs, with or without this change: the app is reported idle before the first job's result arrives.
+
 ## 2026-12-18 — WP-UIK-36: the second round of gaps from Platen
 
 ### Done

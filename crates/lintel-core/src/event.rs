@@ -166,8 +166,23 @@ pub enum Key {
 	Function(u8),
 	/// Alt on its own, for the menu bar.
 	Alt,
+	/// Shift on its own, either side. The event's own `modifiers` may not count it yet; the same
+	/// goes for `Control` and `Logo`.
+	Shift,
+	/// Control on its own, either side.
+	Control,
+	/// The logo key (Windows, Super) on its own, either side.
+	Logo,
 	/// A character key, as the layout produces it with the modifiers applied.
 	Character(String),
+}
+
+impl Key {
+	/// Shift, Control or the logo key on its own. They change what other keys and clicks do and do
+	/// nothing by themselves, so pressing one shows no focus ring and closes no tooltip.
+	pub fn is_quiet_modifier(&self) -> bool {
+		matches!(self, Key::Shift | Key::Control | Key::Logo)
+	}
 }
 
 /// A key press or release.
