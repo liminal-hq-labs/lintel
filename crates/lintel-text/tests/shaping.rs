@@ -136,6 +136,7 @@ fn caret_stops_in_right_to_left_text_run_from_the_right_edge() {
 }
 
 #[test]
+#[cfg(feature = "mono-font")]
 fn caret_stops_across_a_contextual_run_in_the_mono_face_stay_in_even_cells() {
 	let system = TextSystem::default();
 	let shaped = system.shape("a=>b", &TextStyle::new(Face::Mono, 20.0), None);
@@ -319,6 +320,7 @@ fn shaped_text_and_the_system_cross_threads() {
 }
 
 #[test]
+#[cfg(all(feature = "mono-font", feature = "heading-font"))]
 fn every_face_resolves_to_its_bundled_font() {
 	let system = TextSystem::default();
 	for (face, text) in [

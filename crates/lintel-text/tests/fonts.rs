@@ -8,7 +8,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lintel_text::fonts::{BUNDLED, bundled_size};
+use lintel_text::fonts::BUNDLED;
+#[cfg(all(feature = "mono-font", feature = "heading-font"))]
+use lintel_text::fonts::bundled_size;
+use lintel_text::{Face, FontOptions, TextStyle, TextSystem};
 use sha2::{Digest, Sha256};
 
 fn fonts_dir() -> PathBuf {
@@ -41,7 +44,8 @@ fn rows(provenance: &str) -> Vec<Vec<String>> {
 fn every_bundled_font_matches_its_provenance_row() {
 	let provenance = fs::read_to_string(fonts_dir().join("PROVENANCE.md")).expect("PROVENANCE.md");
 	let rows = rows(&provenance);
-	assert_eq!(rows.len(), BUNDLED.len(), "one row per bundled font");
+	// One row per font in `fonts/`, whether or not this build carries it.
+	assert_eq!(rows.len(), 4, "one row per bundled font");
 
 	for font in BUNDLED {
 		let row = rows
@@ -112,10 +116,40 @@ fn no_reserved_font_name_is_claimed() {
 }
 
 #[test]
+#[cfg(all(feature = "mono-font", feature = "heading-font"))]
 fn the_fonts_add_about_a_megabyte() {
 	let size = bundled_size();
 	assert!(
 		(1_000_000..=1_100_000).contains(&size),
 		"bundled fonts are {size} bytes; update fonts/PROVENANCE.md and the size decision"
 	);
+}
+
+/// `mono-font` and `heading-font` decide which faces a build carries, and text that asks for a
+/// face left out is still drawn.
+#[test]
+fn a_build_carries_the_faces_it_asked_for_and_draws_the_others_in_inter() {
+	let files: Vec<&str> = BUNDLED.iter().map(|font| font.file).collect();
+	assert_eq!(
+		files.contains(&"JetBrainsMono-Regular.ttf"),
+		cfg!(feature = "mono-font")
+	);
+	assert_eq!(
+		files.contains(&"SpaceGrotesk-Bold.ttf"),
+		cfg!(feature = "heading-font")
+	);
+	let system = TextSystem::new(FontOptions::bundled_only());
+	for face in [Face::Body, Face::Heading, Face::Mono] {
+		let shaped = system.shape("Setup 123", &TextStyle::new(face, 13.0), None);
+		let glyphs: Vec<_> = shaped
+			.glyph_runs()
+			.into_iter()
+			.flat_map(|run| run.glyphs.to_vec())
+			.collect();
+		assert!(!glyphs.is_empty(), "{face:?}");
+		assert!(
+			glyphs.iter().all(|glyph| glyph.id != 0),
+			"{face:?} drew a missing glyph"
+		);
+	}
 }

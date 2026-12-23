@@ -257,7 +257,7 @@ impl Gallery {
 				// Windows has its own system menu; GNOME and KDE show theirs for `show_window_menu`.
 				can_show_system_menu: !self.scale_switch || self.shell_system_menu,
 				// The system menu's Size is `SC_SIZE` on Windows; nothing starts it on Linux.
-				can_size: cfg!(windows),
+				can_size: self.shell_sizing,
 				..WindowMenuOptions::default()
 			},
 			at,

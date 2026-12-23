@@ -239,11 +239,11 @@ fn the_strip_is_one_tab_stop_with_arrows_home_and_end() {
 	assert_eq!(focused_name(&mut ui).as_deref(), Some(OPEN));
 	ui.press(Key::Home);
 	assert_eq!(focused_name(&mut ui).as_deref(), Some(SAVE));
-	// Leave on Open: Tab goes past the strip (to the window buttons) and Shift+Tab comes back to
-	// the same button.
+	// Leave on Open: Tab goes past the strip (to the content) and Shift+Tab comes back to the
+	// same button.
 	ui.press(Key::End);
 	ui.tab();
-	assert_eq!(focused_name(&mut ui).as_deref(), Some("Minimise"));
+	assert_eq!(focused_name(&mut ui).as_deref(), Some("Below"));
 	ui.shift_tab();
 	assert_eq!(focused_name(&mut ui).as_deref(), Some(OPEN));
 }
@@ -251,18 +251,14 @@ fn the_strip_is_one_tab_stop_with_arrows_home_and_end() {
 #[test]
 fn escape_gives_the_focus_back_to_where_it_came_from() {
 	let mut ui = bar(Demo::new(), 620.0);
-	// Focus the button below the bar first, then walk back into the strip through the window
-	// buttons; Escape returns to the one the focus came from.
+	// Focus the button below the bar first, then walk back into the strip; Escape returns to the
+	// one the focus came from.
 	ui.click_named("Below");
-	for _ in 0..3 {
-		ui.shift_tab();
-	}
-	assert_eq!(focused_name(&mut ui).as_deref(), Some("Minimise"));
 	ui.shift_tab();
 	assert_eq!(focused_name(&mut ui).as_deref(), Some(SAVE));
 	ui.press(Key::ArrowRight);
 	ui.press(Key::Escape);
-	assert_eq!(focused_name(&mut ui).as_deref(), Some("Minimise"));
+	assert_eq!(focused_name(&mut ui).as_deref(), Some("Below"));
 }
 
 #[test]

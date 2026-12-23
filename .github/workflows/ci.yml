@@ -137,6 +137,10 @@ jobs:
       - name: Run the tests
         run: cargo nextest run --workspace --locked --profile ci
 
+      # The build that leaves out the mono and heading faces.
+      - name: Test the text crate without the optional faces
+        run: cargo nextest run -p lintel-text --no-default-features --locked
+
       # `publish-test-results.yml` reads these after the run, with the permissions a fork's pull request lacks.
       - name: Upload the JUnit report
         if: always()
@@ -461,6 +465,10 @@ jobs:
           tool: nextest
 
       - name: Run the tests
+        # The hosted runner's software adapter crashes wgpu with an access violation. No adapter has
+        # this name, so the GPU tests skip as they do on Linux; `windows-gpu-parity` covers the GPU.
+        env:
+          WGPU_ADAPTER_NAME: no-adapter-on-this-runner
         run: cargo nextest run --workspace --locked --profile ci
 
       - name: Upload the JUnit report

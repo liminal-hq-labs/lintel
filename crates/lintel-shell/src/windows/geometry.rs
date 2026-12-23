@@ -127,7 +127,9 @@ impl ChromeLayout {
 
 	/// The whole strip of caption buttons.
 	pub fn strip_area(&self, width: f64) -> Area {
-		let length = f64::from(self.button_count) * self.control_width;
+		// A fixed-size window draws no maximise button.
+		let buttons = self.button_count - u32::from(!self.resizable).min(self.button_count);
+		let length = f64::from(buttons) * self.control_width;
 		let (x0, x1) = if self.rtl {
 			(0.0, length)
 		} else {
@@ -178,7 +180,7 @@ impl ChromeLayout {
 		if !maximised && let Some(edge) = self.resize_edge(width, height, x, y) {
 			return Hit::Resize(edge);
 		}
-		if self.maximise_area(width).contains(x, y) {
+		if self.resizable && self.maximise_area(width).contains(x, y) {
 			return Hit::MaximiseButton;
 		}
 		let in_title_bar = (0.0..self.title_bar_height).contains(&y) && (0.0..width).contains(&x);
@@ -286,6 +288,18 @@ mod tests {
 			..ChromeLayout::default()
 		};
 		assert_eq!(hit(&layout, 799.0, 300.0), Hit::Client);
+	}
+
+	#[test]
+	fn a_fixed_size_window_answers_nothing_as_the_maximise_button() {
+		let layout = ChromeLayout {
+			resizable: false,
+			..ChromeLayout::default()
+		};
+		// Where the button was: two buttons make the strip, and the rest is caption.
+		assert_eq!(hit(&layout, 730.0, 8.0), Hit::Client);
+		assert_eq!(hit(&layout, 680.0, 8.0), Hit::Caption);
+		assert_eq!(layout.strip_area(W).x0, W - 92.0);
 	}
 
 	#[test]

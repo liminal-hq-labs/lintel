@@ -18,6 +18,9 @@ workspace = true
 # Passed to `lintel-render`: turn off default features for a CPU-only build.
 default = ["gpu"]
 gpu = ["lintel-render/gpu"]
+# The AT-SPI bridge on Linux (UIK-456), so assistive technology and UI tests see the tree there.
+# Off by default: it adds about 3 MB (`zbus` and `atspi`). Nothing on other systems.
+atspi = ["accesskit_winit/accesskit_unix", "accesskit_winit/async-io"]
 # The drive interface (UIK-243): an opt-in, local-only remote control for dev builds. Off by default
 # and absent from release builds; `LINTEL_DRIVE=1` turns it on at run time.
 drive = ["dep:lintel-drive"]
@@ -56,5 +59,6 @@ x11rb = { version = "0.13", default-features = false }
 [dev-dependencies]
 lintel-i18n = { path = "../lintel-i18n" }
 lintel-widgets = { path = "../lintel-widgets" }
+lintel-text = { path = "../lintel-text" }
 # Real text for the dialog example and its test.
 lintel-test = { path = "../lintel-test" }

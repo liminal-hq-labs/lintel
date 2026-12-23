@@ -48,3 +48,6 @@ codegen-units = 1
 # and the tiled state, which winit does not expose. Drop the patch when winit does.
 [patch.crates-io]
 winit = { path = "third_party/winit" }
+# accesskit_windows with UI Automation's `AccessKey` and `HeadingLevel` (UIK-455), which it does not
+# report. An app that depends on Lintel by git patches both, from the same commit.
+accesskit_windows = { path = "third_party/accesskit_windows" }

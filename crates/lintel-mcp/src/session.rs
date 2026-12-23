@@ -127,6 +127,10 @@ pub struct StartParams {
 /// An app this server started.
 pub struct Owned {
 	child: Child,
+	#[cfg_attr(
+		not(unix),
+		allow(dead_code, reason = "only Unix has process groups to end")
+	)]
 	group: u32,
 	folder: PathBuf,
 	/// What the app wrote to standard output.

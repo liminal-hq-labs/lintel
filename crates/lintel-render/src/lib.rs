@@ -11,12 +11,15 @@
 //!   [`Presenter`](cpu::Presenter).
 //! - [`shadow`]: the nine-slice shadow images and their cache.
 //! - [`choose`]: the `auto`, `cpu` and `gpu` choice.
+//! - `picture` (feature `png`): a display list drawn with no window, and written as a PNG.
 
 pub mod backend;
 pub mod choose;
 pub mod cpu;
 #[cfg(feature = "gpu")]
 pub mod gpu;
+#[cfg(feature = "png")]
+pub mod picture;
 pub mod shadow;
 
 pub use backend::{Backend, BackendKind, Frame, RenderError, Target};

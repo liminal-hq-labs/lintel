@@ -142,6 +142,7 @@ pub struct PaintCx<'a> {
 	pub(crate) id: WidgetId,
 	pub(crate) scroll: Option<ScrollInfo>,
 	pub(crate) clock: Clock<'a>,
+	pub(crate) mnemonics: bool,
 }
 
 impl AnimCx for PaintCx<'_> {
@@ -207,6 +208,7 @@ impl PaintCx<'_> {
 		let mut list = DisplayList::new();
 		{
 			let mut inner = PaintCx {
+				mnemonics: self.mnemonics,
 				list: &mut list,
 				rect: content,
 				theme: self.theme,
@@ -348,6 +350,81 @@ impl PaintCx<'_> {
 	/// Ends the last opacity layer.
 	pub fn pop_layer(&mut self) {
 		self.list.pop_layer();
+	}
+
+	/// Whether Alt is held, so mnemonics are underlined.
+	pub fn show_mnemonics(&self) -> bool {
+		self.mnemonics
+	}
+
+	/// Underlines the first `letter` of `text` (either case) where
+	/// [`draw_text`](PaintCx::draw_text) with the same arguments draws it, while Alt is held.
+	/// Nothing is drawn when the text does not have the letter.
+	pub fn draw_mnemonic(
+		&mut self,
+		text: &str,
+		style: &TextStyle,
+		area: Rect,
+		colour: Rgba,
+		align: TextAlign,
+		letter: char,
+	) {
+		if !self.mnemonics {
+			return;
+		}
+		let same = |found: char| found.to_lowercase().eq(letter.to_lowercase());
+		let Some((at, found)) = text.char_indices().find(|(_, found)| same(*found)) else {
+			return;
+		};
+		let max_width = Some(area.width() as f32);
+		let (width, height) = self.text.measure_styled(text, style, max_width);
+		let (width, height) = (f64::from(width), f64::from(height));
+		let rtl = self.is_rtl();
+		let x = match (align, rtl) {
+			(TextAlign::Center, _) => area.x0 + (area.width() - width) / 2.0,
+			(TextAlign::Start, false) | (TextAlign::End, true) => area.x0,
+			(TextAlign::Start, true) | (TextAlign::End, false) => area.x1 - width,
+		};
+		let y = area.y0 + (area.height() - height) / 2.0;
+		// The line the letter is on, from the shaped runs: a wrapped label has more than one.
+		let runs = self.text.glyph_runs(text, style, max_width);
+		let tolerance = line_tolerance(style);
+		let baseline = runs
+			.iter()
+			.find(|run| run.text_range.contains(&at))
+			.map(|run| run.origin.y);
+		let (start, baseline) = match baseline {
+			Some(baseline) => (
+				runs.iter()
+					.filter(|run| (run.origin.y - baseline).abs() < tolerance)
+					.map(|run| run.text_range.start)
+					.min()
+					.unwrap_or(0),
+				baseline,
+			),
+			// A measurer that draws no glyphs, as a test's may: one line.
+			None => (0, height * 0.8),
+		};
+		let measured = |part: &str| f64::from(self.text.measure_styled(part, style, None).0);
+		let through = measured(&text[start..at + found.len_utf8()]);
+		let letter_width = measured(&text[at..at + found.len_utf8()]);
+		let line = measured(text.get(start..).unwrap_or("")).min(width);
+		let shift = match align {
+			TextAlign::Start => 0.0,
+			TextAlign::Center => (width - line) / 2.0,
+			TextAlign::End => width - line,
+		};
+		// An ASCII letter is in a left-to-right run even in a right-to-left locale.
+		let left = if rtl && !found.is_ascii() {
+			x + width - shift - through
+		} else {
+			x + shift + through - letter_width
+		};
+		let top = (y + baseline + 2.0).round();
+		self.fill(
+			Shape::Rect(Rect::new(left, top, left + letter_width, top + 1.0)),
+			colour,
+		);
 	}
 
 	/// Draws `text` inside `area`, centred vertically and placed horizontally by `align`
@@ -879,6 +956,29 @@ pub trait Widget<Msg>: 'static {
 	/// return a node with a name.
 	fn access(&self, _cx: &AccessCx<'_>) -> Option<Access> {
 		None
+	}
+
+	/// Whether Enter presses this widget when nothing else takes it (see
+	/// [`Button`](crate::reference::Button) and the toolkit's button).
+	fn is_default_button(&self) -> bool {
+		false
+	}
+
+	/// Whether Enter is this widget's own while it, or something inside it, has the focus, even
+	/// when the widget does nothing with a particular press: the default button stays unpressed.
+	fn keeps_enter(&self) -> bool {
+		false
+	}
+
+	/// The letter that, with Alt, presses the widget. The widget underlines it while Alt is
+	/// held ([`PaintCx::draw_mnemonic`]) and tells assistive technology of it.
+	fn mnemonic(&self) -> Option<char> {
+		None
+	}
+
+	/// Whether pressing the mnemonic also moves the focus to the widget, as it does for a choice.
+	fn mnemonic_focuses(&self) -> bool {
+		false
 	}
 
 	/// Whether Tab reaches the widget.

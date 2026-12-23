@@ -181,6 +181,9 @@ fn collect<Msg: 'static>(
 		return children;
 	};
 	let bounds = cx.physical_rect();
+	if let Some(id) = &node.automation_id {
+		out.set_author_id(id.clone());
+	}
 	out.set_bounds(Rect {
 		x0: bounds.x0,
 		y0: bounds.y0,
@@ -234,6 +237,12 @@ fn dump_node(
 	}
 	if let Some(value) = node.value() {
 		let _ = write!(out, " value={value:?}");
+	}
+	if let Some(author) = node.author_id() {
+		let _ = write!(out, " id={author:?}");
+	}
+	if let Some(key) = node.access_key() {
+		let _ = write!(out, " access_key={key:?}");
 	}
 	if let Some(now) = node.numeric_value() {
 		let _ = write!(out, " now={now}");

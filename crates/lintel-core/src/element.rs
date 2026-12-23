@@ -16,6 +16,19 @@ use crate::overlay::Overlay;
 use crate::region::Region;
 use crate::widget::Widget;
 
+/// What an element says about itself to the runtime, beyond its widget and layout.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Marks {
+	/// The view this element starts the focus in, by its key (see [`Element::initial_focus`]).
+	pub initial_focus: Option<u64>,
+	/// This element and everything in it is visited last by Tab.
+	pub tab_last: bool,
+	/// The identifier assistive technology and UI tests find the element by.
+	pub automation_id: Option<String>,
+	/// The element is left out of a window that cannot be resized.
+	pub needs_resizable: bool,
+}
+
 /// One node of the tree a view returns.
 pub struct Element<Msg> {
 	pub(crate) widget: Box<dyn Widget<Msg>>,
@@ -24,6 +37,7 @@ pub struct Element<Msg> {
 	pub(crate) disabled: bool,
 	pub(crate) overlay: Option<Box<Overlay<Msg>>>,
 	pub(crate) region: Option<Region>,
+	pub(crate) marks: Marks,
 	pub(crate) children: Vec<Element<Msg>>,
 }
 
@@ -37,6 +51,7 @@ impl<Msg: 'static> Element<Msg> {
 			disabled: false,
 			overlay: None,
 			region: None,
+			marks: Marks::default(),
 			children: Vec::new(),
 		}
 	}
@@ -68,6 +83,38 @@ impl<Msg: 'static> Element<Msg> {
 	/// [`crate::region`]).
 	pub fn region(mut self, region: Region) -> Self {
 		self.region = Some(region);
+		self
+	}
+
+	/// Says where the focus starts in a view. `view` names the view (a page, a step): when it
+	/// differs from the name the last tree carried, the focus moves to this element if Tab can
+	/// reach it, else to the first element inside it that Tab can reach, else to the window's
+	/// default button. A rebuild of the same view leaves the focus where it is. Only the first
+	/// marked element of a tree counts.
+	pub fn initial_focus(mut self, view: impl Hash) -> Self {
+		self.marks.initial_focus = Some(key_of(view));
+		self
+	}
+
+	/// Puts the element, and everything inside it, at the end of the Tab order, wherever it sits
+	/// in the tree. The title bar does this for its window buttons, so Tab starts in the content.
+	pub fn tab_last(mut self) -> Self {
+		self.marks.tab_last = true;
+		self
+	}
+
+	/// The stable identifier of this element, for assistive technology and UI tests: UI
+	/// Automation's `AutomationId` on Windows and the accessible id over AT-SPI. It is never
+	/// shown or read aloud. It only reaches the tree when the widget has an accessibility node.
+	pub fn automation_id(mut self, id: impl Into<String>) -> Self {
+		self.marks.automation_id = Some(id.into());
+		self
+	}
+
+	/// Leaves the element, and everything inside it, out of the tree while the window is of a
+	/// fixed size. The maximise button does this.
+	pub fn needs_resizable(mut self) -> Self {
+		self.marks.needs_resizable = true;
 		self
 	}
 

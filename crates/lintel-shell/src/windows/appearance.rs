@@ -21,6 +21,8 @@
 //!   switch in Settings. Off means reduced motion.
 //! - Text scale: `HKCU\Software\Microsoft\Accessibility`, `TextScaleFactor`, a percentage from 100
 //!   to 225 (the "Text size" slider). Missing means 100.
+//! - High contrast: `SystemParametersInfo(SPI_GETHIGHCONTRAST)`; a change also writes
+//!   `HKCU\Control Panel\Accessibility\HighContrast`.
 
 use core::ffi::c_void;
 use std::thread::JoinHandle;
@@ -42,6 +44,8 @@ pub struct WindowsAppearance {
 	/// The user's accent colour, if Windows reports one: the same value as `appearance.accent`,
 	/// kept here for the code that read it before the trait had the field.
 	pub accent: Option<Accent>,
+	/// A high contrast theme is on.
+	pub high_contrast: bool,
 }
 
 /// The values as Windows stores them, before any interpretation.
@@ -55,6 +59,8 @@ pub struct Raw {
 	pub client_area_animation: Option<bool>,
 	/// `TextScaleFactor`, in percent.
 	pub text_scale_percent: Option<u32>,
+	/// `HCF_HIGHCONTRASTON` from `SPI_GETHIGHCONTRAST`.
+	pub high_contrast: Option<bool>,
 }
 
 impl Raw {
@@ -85,6 +91,7 @@ impl Raw {
 				accent,
 			},
 			accent,
+			high_contrast: self.high_contrast == Some(true),
 		}
 	}
 }
@@ -128,6 +135,25 @@ fn client_area_animation() -> Option<bool> {
 	(ok != 0).then_some(on != 0)
 }
 
+fn high_contrast() -> Option<bool> {
+	let mut info = ffi::HighContrast {
+		size: size_of::<ffi::HighContrast>() as u32,
+		flags: 0,
+		default_scheme: core::ptr::null_mut(),
+	};
+	// SAFETY: a `HIGHCONTRASTW` we own with its size set; the scheme name it points to is the
+	// system's and is not read.
+	let ok = unsafe {
+		ffi::SystemParametersInfoW(
+			ffi::SPI_GETHIGHCONTRAST,
+			info.size,
+			(&mut info as *mut ffi::HighContrast).cast::<c_void>(),
+			0,
+		)
+	};
+	(ok != 0).then_some(info.flags & ffi::HCF_HIGHCONTRASTON != 0)
+}
+
 /// Reads the stored values from the system.
 pub fn read_raw() -> Raw {
 	Raw {
@@ -138,6 +164,7 @@ pub fn read_raw() -> Raw {
 		accent_abgr: registry_dword(r"Software\Microsoft\Windows\DWM", "AccentColor"),
 		client_area_animation: client_area_animation(),
 		text_scale_percent: registry_dword(r"Software\Microsoft\Accessibility", "TextScaleFactor"),
+		high_contrast: high_contrast(),
 	}
 }
 
@@ -153,12 +180,14 @@ pub fn read() -> Appearance {
 
 /// The appearance as core takes it.
 pub fn read_core() -> lintel_core::appearance::Appearance {
-	let read = read();
+	let full = read_full();
+	let read = full.appearance;
 	lintel_core::appearance::Appearance {
 		scheme: read.scheme,
 		accent: read.accent,
 		reduced_motion: read.reduced_motion,
 		text_scale: read.text_scale,
+		high_contrast: full.high_contrast,
 		..Default::default()
 	}
 }
@@ -166,13 +195,14 @@ pub fn read_core() -> lintel_core::appearance::Appearance {
 // --- Change notification ---------------------------------------------------------------------
 
 /// The registry keys a change to the system's appearance lands in, under `HKEY_CURRENT_USER`: the
-/// app theme, the accent colour, the text size, and the desktop preferences that hold the
-/// animation-effects switch.
-pub const WATCHED_KEYS: [&str; 4] = [
+/// app theme, the accent colour, the text size, the desktop preferences that hold the
+/// animation-effects switch, and the high contrast setting.
+pub const WATCHED_KEYS: [&str; 5] = [
 	r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
 	r"Software\Microsoft\Windows\DWM",
 	r"Software\Microsoft\Accessibility",
 	r"Control Panel\Desktop",
+	r"Control Panel\Accessibility\HighContrast",
 ];
 
 /// How long after a change the read waits, so a burst (Windows writes several values for one
@@ -414,6 +444,17 @@ mod tests {
 		assert_eq!(scale(225), 2.25);
 		assert_eq!(scale(50), 1.0);
 		assert_eq!(scale(400), 2.25);
+	}
+
+	#[test]
+	fn high_contrast_is_on_only_when_the_system_says_so() {
+		let on = Raw {
+			high_contrast: Some(true),
+			..Raw::default()
+		};
+		assert!(on.interpret().high_contrast);
+		assert!(!Raw::default().interpret().high_contrast);
+		assert!(WATCHED_KEYS.contains(&r"Control Panel\Accessibility\HighContrast"));
 	}
 
 	#[test]

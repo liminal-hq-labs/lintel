@@ -16,13 +16,18 @@ const ICON_MASTER: &str = include_str!("../../../assets/icon.svg");
 
 /// What the gallery's About window says, for the running settings.
 pub fn model(settings: &Settings) -> AboutModel {
+	let platform = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+	model_on(settings, platform)
+}
+
+/// [`model`] for a named platform, so a golden drawn on one system is the same on another.
+pub fn model_on(settings: &Settings, platform: String) -> AboutModel {
 	let version = env!("CARGO_PKG_VERSION");
 	let build = if cfg!(debug_assertions) {
 		"debug"
 	} else {
 		"release"
 	};
-	let platform = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
 	let renderer = t(settings.renderer.label()).resolve();
 	AboutModel {
 		title: t(msg::GALLERY_ABOUT_TITLE),

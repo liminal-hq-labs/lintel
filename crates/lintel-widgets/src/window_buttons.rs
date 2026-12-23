@@ -1096,7 +1096,10 @@ pub fn window_controls<Msg: Clone + 'static>(
 			group_hover: group_hover.clone(),
 		})
 		.shrink(0.0);
-		children.push(element);
+		children.push(match kind {
+			Kind::Maximise => element.needs_resizable(),
+			_ => element,
+		});
 	}
 	if children.is_empty() {
 		return None;

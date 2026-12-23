@@ -600,6 +600,10 @@ fn row_parts(theme: &Theme, mode: SelectMode, tree: bool, level: u16, width: f64
 }
 
 impl<Msg: 'static> Widget<Msg> for List<Msg> {
+	fn keeps_enter(&self) -> bool {
+		true
+	}
+
 	fn measure(&self, cx: &MeasureCx<'_>, bounds: Bounds) -> Size {
 		let theme = cx.theme();
 		let row = row_height(theme);

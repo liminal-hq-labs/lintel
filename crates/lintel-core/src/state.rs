@@ -129,6 +129,8 @@ pub struct WindowState {
 	/// The shell can show popup surfaces, so a menu draws its panels as popups and not inside
 	/// the window.
 	pub popups: bool,
+	/// The window can be resized and maximised. A fixed-size window has no maximise button.
+	pub resizable: bool,
 }
 
 impl Default for WindowState {
@@ -137,6 +139,7 @@ impl Default for WindowState {
 			focused: true,
 			maximised: false,
 			popups: false,
+			resizable: true,
 		}
 	}
 }

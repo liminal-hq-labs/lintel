@@ -130,8 +130,14 @@ pub struct WindowConfig {
 	pub size: (f64, f64),
 	/// The smallest the frame may be, logically.
 	pub min_size: (f64, f64),
-	/// Whether the frame may be resized.
+	/// Whether the frame may be resized. A fixed-size window also cannot be maximised: it has no
+	/// maximise button and a double click on its title bar does nothing.
 	pub resizable: bool,
+	/// Open the window centred on the monitor under the pointer (its work area on Windows), rather
+	/// than where the window system would put it. Nothing on Wayland, where a client cannot place
+	/// its window. A child window centres on its parent instead
+	/// ([`ChildSpec::centre`](crate::child::ChildSpec)).
+	pub centred: bool,
 	/// An application id: the Wayland `app_id` and the X11 class, which desktops use to match the
 	/// window to its launcher.
 	pub app_id: String,
@@ -151,6 +157,7 @@ impl Default for WindowConfig {
 			size: (960.0, 640.0),
 			min_size: (360.0, 280.0),
 			resizable: true,
+			centred: false,
 			app_id: "lintel".to_string(),
 			shadow_margin: SHADOW_MARGIN,
 			icon: None,

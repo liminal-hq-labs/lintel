@@ -886,6 +886,10 @@ struct TileState {
 // --- Widget -----------------------------------------------------------------------------------
 
 impl<Msg: 'static> Widget<Msg> for TileGrid<Msg> {
+	fn keeps_enter(&self) -> bool {
+		true
+	}
+
 	fn measure(&self, cx: &MeasureCx<'_>, bounds: Bounds) -> Size {
 		let theme = cx.theme();
 		let scale = cx.appearance().clamped_text_scale();

@@ -110,20 +110,7 @@ impl Goldens {
 	}
 }
 
-/// Encodes a frame as an RGBA PNG with straight alpha.
-pub fn encode_png(frame: &Frame) -> Vec<u8> {
-	let mut out = Vec::new();
-	let mut encoder = png::Encoder::new(&mut out, frame.width, frame.height);
-	encoder.set_color(png::ColorType::Rgba);
-	encoder.set_depth(png::BitDepth::Eight);
-	encoder.set_compression(png::Compression::Default);
-	let mut writer = encoder.write_header().expect("a PNG header");
-	writer
-		.write_image_data(&frame.to_straight())
-		.expect("PNG data");
-	writer.finish().expect("a finished PNG");
-	out
-}
+pub use lintel_render::picture::encode_png;
 
 /// A decoded PNG: its size and its straight-alpha RGBA bytes.
 #[derive(Debug, PartialEq, Eq)]

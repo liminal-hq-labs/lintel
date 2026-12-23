@@ -374,3 +374,8 @@ Report as the rules say.
 - **Finish line.** `afterglow-charcoal` and `ThemeId::LADDER`; `ThemeId::for_system` gives `afterglow-dark` on a dark desktop; `ThemeOverride` with a contrast gate, `Theme::load_with`, `Command::set_theme_override` and `ShellOptions::theme_override`; gallery goldens in every theme; a swatch sheet of Afterglow, Dark, Light and both Charcoal grounds.
 - **Owns.** `themes/afterglow-charcoal.json`, `crates/lintel-tokens/**`, the theme parts of `lintel-core`'s `runtime.rs`, `task.rs` and `app.rs` and of `lintel-shell`'s `app.rs` and `headless.rs`, the gallery's theme labels and `tests/pages.rs`, `docs/theming.md`.
 - **Evidence.** `~/Documents/Liminal HQ/Rust UI toolkit/WP-UIK-30/`.
+
+### WP-UIK-37 — What an installer's window needs
+
+- **Owns.** Core focus and keys, buttons and choices, fixed-size and centred windows, automation ids, high contrast on Windows, font features, headless pictures, `third_party/accesskit_windows` (UIK-446 to UIK-456).
+- **Evidence.** `~/Documents/Liminal HQ/Liminal Installer/runtime-options/WP-RTO-11/b/`.

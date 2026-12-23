@@ -277,8 +277,8 @@ fn a_destructive_dialog_defaults_to_cancel() {
 #[test]
 fn enter_on_a_focused_button_presses_that_button_not_the_default() {
 	let mut harness = ui(Lab::new(confirm()));
-	// The title bar's Close is first in tab order, then Cancel.
-	harness.tab().tab();
+	// Cancel is first in tab order; the title bar's Close is last.
+	harness.tab();
 	harness.press(Key::Enter);
 	assert_eq!(harness.app().answers(), vec![DialogAnswer::Button(CANCEL)]);
 }
@@ -286,7 +286,7 @@ fn enter_on_a_focused_button_presses_that_button_not_the_default() {
 #[test]
 fn the_space_bar_presses_the_focused_button() {
 	let mut harness = ui(Lab::new(danger()));
-	harness.tab().tab().tab();
+	harness.tab().tab();
 	harness.press(Key::Space);
 	assert_eq!(harness.app().answers(), vec![DialogAnswer::Button(ACTION)]);
 }

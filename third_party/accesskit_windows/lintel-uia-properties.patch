@@ -1,0 +1,36 @@
+diff --color -ru '--color=never' a/src/node.rs b/src/node.rs
+--- a/src/node.rs	2026-12-22 16:41:38.562891263 -0500
++++ b/src/node.rs	2026-12-22 16:41:44.876442196 -0500
+@@ -559,6 +559,23 @@
+             .map(|s| StrWrapper::new(s, self.string_buffer))
+     }
+ 
++    // Lintel: the access key, such as "Alt+N".
++    fn access_key(&mut self) -> Option<StrWrapper<'_>> {
++        self.node
++            .data()
++            .access_key()
++            .map(|s| StrWrapper::new(s, self.string_buffer))
++    }
++
++    // Lintel: the heading level of a heading, as UI Automation's `HeadingLevel` values.
++    fn heading_level(&self) -> Option<i32> {
++        if self.node.role() != Role::Heading {
++            return None;
++        }
++        let level = self.node.level().unwrap_or(1).clamp(1, 9) as i32;
++        Some(HeadingLevel_None.0 + level)
++    }
++
+     fn class_name(&mut self) -> Option<StrWrapper<'_>> {
+         self.node
+             .class_name()
+@@ -1318,6 +1335,8 @@
+     (UIA_HasKeyboardFocusPropertyId, is_focused),
+     (UIA_LiveSettingPropertyId, live_setting),
+     (UIA_AutomationIdPropertyId, automation_id),
++    (UIA_AccessKeyPropertyId, access_key),
++    (UIA_HeadingLevelPropertyId, heading_level),
+     (UIA_ClassNamePropertyId, class_name),
+     (UIA_OrientationPropertyId, orientation),
+     (UIA_IsRequiredForFormPropertyId, is_required),

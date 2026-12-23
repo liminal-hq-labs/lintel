@@ -343,7 +343,14 @@ impl<Msg> ItemRow<Msg> {
 	/// Whether the item can be chosen now. The model's answer comes from what the app knows of
 	/// the window; the window's own maximised state, which core tracks, corrects it, so Restore
 	/// and Maximise swap as the window changes.
-	fn live(&self, maximised: bool) -> bool {
+	fn live(&self, maximised: bool, resizable: bool) -> bool {
+		if !resizable
+			&& matches!(
+				self.item.action,
+				WindowMenuAction::Maximise | WindowMenuAction::Size
+			) {
+			return false;
+		}
 		match self.item.action {
 			WindowMenuAction::Restore => self.item.enabled || maximised,
 			WindowMenuAction::Maximise | WindowMenuAction::Move | WindowMenuAction::Size => {
@@ -363,7 +370,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 		let rect = cx.rect();
 		let interaction = cx.interaction();
 		let rtl = cx.is_rtl();
-		let enabled = self.live(cx.window().maximised);
+		let enabled = self.live(cx.window().maximised, cx.window().resizable);
 		let (hover, text, muted, accent, radius, style) = {
 			let theme = cx.theme();
 			(
@@ -415,7 +422,7 @@ impl<Msg: Clone + 'static> Widget<Msg> for ItemRow<Msg> {
 	}
 
 	fn event(&self, cx: &mut EventCx<'_, Msg>, event: &WidgetEvent) {
-		if !self.live(cx.window().maximised) {
+		if !self.live(cx.window().maximised, cx.window().resizable) {
 			// A press on a disabled item is not outside the menu, and does nothing.
 			if matches!(event, WidgetEvent::PointerDown { .. }) {
 				cx.consume();

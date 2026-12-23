@@ -109,8 +109,31 @@ pub const FILE_SHARE_READ_WRITE: u32 = 0x3;
 pub const OPEN_EXISTING: u32 = 3;
 pub const INVALID_HANDLE_VALUE: isize = -1;
 
+/// `MONITORINFO`.
+#[repr(C)]
+pub struct MonitorInfo {
+	pub size: u32,
+	pub monitor: Rect,
+	pub work: Rect,
+	pub flags: u32,
+}
+
+/// `HIGHCONTRASTW`.
+#[repr(C)]
+pub struct HighContrast {
+	pub size: u32,
+	pub flags: u32,
+	pub default_scheme: *mut u16,
+}
+
+pub const MONITOR_DEFAULTTONEAREST: u32 = 2;
+pub const SPI_GETHIGHCONTRAST: u32 = 0x0042;
+pub const HCF_HIGHCONTRASTON: u32 = 0x0001;
+
 #[link(name = "user32")]
 unsafe extern "system" {
+	pub fn MonitorFromPoint(point: Point, flags: u32) -> isize;
+	pub fn GetMonitorInfoW(monitor: isize, info: *mut MonitorInfo) -> i32;
 	pub fn ScreenToClient(hwnd: Hwnd, point: *mut Point) -> i32;
 	pub fn ClientToScreen(hwnd: Hwnd, point: *mut Point) -> i32;
 	pub fn GetClientRect(hwnd: Hwnd, rect: *mut Rect) -> i32;

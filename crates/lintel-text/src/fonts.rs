@@ -5,7 +5,8 @@
 
 //! The bundled fonts and the font context built from them.
 //!
-//! Four OFL 1.1 fonts are embedded in the binary (their provenance is in `fonts/PROVENANCE.md`,
+//! Up to four OFL 1.1 fonts are embedded in the binary (the `mono-font` and `heading-font`
+//! features leave the other two out) (their provenance is in `fonts/PROVENANCE.md`,
 //! checked by `tests/fonts.rs`). By default nothing else is ever read: no system font lookup, so
 //! shaping, measurement and goldens are the same on every host. A host fallback is opt-in twice
 //! over: build with the `system-fonts` feature, then ask for it with
@@ -30,24 +31,28 @@ pub struct BundledFont {
 /// Inter Regular: body text.
 pub const INTER: &[u8] = include_bytes!("../../../fonts/Inter-Regular.ttf");
 /// Space Grotesk Bold: headings.
+#[cfg(feature = "heading-font")]
 pub const SPACE_GROTESK: &[u8] = include_bytes!("../../../fonts/SpaceGrotesk-Bold.ttf");
 /// JetBrains Mono Regular: code and shortcuts.
+#[cfg(feature = "mono-font")]
 pub const JETBRAINS_MONO: &[u8] = include_bytes!("../../../fonts/JetBrainsMono-Regular.ttf");
 /// Noto Sans Arabic Regular: the Arabic fallback in every stack.
 pub const NOTO_SANS_ARABIC: &[u8] = include_bytes!("../../../fonts/NotoSansArabic-Regular.ttf");
 
-/// Every bundled font, in the order they are registered.
-pub const BUNDLED: [BundledFont; 4] = [
+/// Every bundled font this build carries, in the order they are registered.
+pub const BUNDLED: &[BundledFont] = &[
 	BundledFont {
 		file: "Inter-Regular.ttf",
 		family: "Inter",
 		bytes: INTER,
 	},
+	#[cfg(feature = "heading-font")]
 	BundledFont {
 		file: "SpaceGrotesk-Bold.ttf",
 		family: "Space Grotesk",
 		bytes: SPACE_GROTESK,
 	},
+	#[cfg(feature = "mono-font")]
 	BundledFont {
 		file: "JetBrainsMono-Regular.ttf",
 		family: "JetBrains Mono",
@@ -85,12 +90,18 @@ impl Face {
 		match (self, fallback) {
 			(Face::Body, false) => "Inter, 'Noto Sans Arabic'",
 			(Face::Heading, false) => "'Space Grotesk', Inter, 'Noto Sans Arabic'",
-			(Face::Mono, false) => "'JetBrains Mono', 'Noto Sans Arabic'",
+			(Face::Mono, false) if cfg!(feature = "mono-font") => {
+				"'JetBrains Mono', 'Noto Sans Arabic'"
+			}
+			(Face::Mono, false) => "Inter, 'Noto Sans Arabic'",
 			(Face::Body, true) => "Inter, 'Noto Sans Arabic', emoji, sans-serif",
 			(Face::Heading, true) => {
 				"'Space Grotesk', Inter, 'Noto Sans Arabic', emoji, sans-serif"
 			}
-			(Face::Mono, true) => "'JetBrains Mono', 'Noto Sans Arabic', emoji, monospace",
+			(Face::Mono, true) if cfg!(feature = "mono-font") => {
+				"'JetBrains Mono', 'Noto Sans Arabic', emoji, monospace"
+			}
+			(Face::Mono, true) => "Inter, 'Noto Sans Arabic', emoji, monospace",
 		}
 	}
 
